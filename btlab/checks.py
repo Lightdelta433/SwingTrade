@@ -78,8 +78,12 @@ def lookahead_market(build, idx_df, n_cut=3):
         for d in idx_df.index[max(0, cut - 250):cut + 1]:
             tested += 1
             a, b = m_full.state(d), m_cut.state(d)
-            keys = ("trend", "trend_band", "vol", "panic", "chop")
+            keys = ("trend", "trend_band", "trend_f", "band_f", "vol", "panic", "chop")
             diffs = [k for k in keys if a[k] != b[k]]
+            for k in ("vix_ratio", "vix_rank", "term", "er_f"):          # sayısal filtre değerleri
+                x, y = a[k], b[k]
+                if (x == x) != (y == y) or (x == x and abs(x - y) > 1e-9 * max(1.0, abs(x))):
+                    diffs.append(k)
             if a["breadth"] != b["breadth"] and m_full.breadth is not None and m_cut.breadth is not None:
                 diffs.append("breadth")
             if diffs:
@@ -136,11 +140,12 @@ def sample_size(trades):
     return {"ok": not warn, "issues": warn, "text": "Enough trades per side (≥ 30)" if not warn else "; ".join(warn)}
 
 
-def market_builder(vix_df, closes, crypto, qqq_df):
+def market_builder(vix_df, closes, crypto, qqq_df, p=None, vix3m_df=None):
     def build(idx_df):
         cut = idx_df.index[-1]
         v = vix_df[vix_df.index <= cut] if vix_df is not None else None
         cl = closes[closes.index <= cut] if closes is not None else None
         q = qqq_df[qqq_df.index <= cut] if qqq_df is not None else None
-        return flt.Market(idx_df, v, cl, crypto, q)
+        v3 = vix3m_df[vix3m_df.index <= cut] if vix3m_df is not None else None
+        return flt.Market(idx_df, v, cl, crypto, q, p=p, vix3m_df=v3)
     return build

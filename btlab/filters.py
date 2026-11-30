@@ -1,9 +1,8 @@
 """Piyasa rejimi ve giriş filtreleri — HEPSİ yalnız geçmiş veriyle (o günün kapanışına kadar). checks.py bu serileri
 kesilmiş veriyle yeniden hesaplayıp karşılaştırır (lookahead testi).
 
-Market.state(tarih) → {'trend': 'Bull'|'Bear', 'trend_band': ..., 'vol': 'calm'|'elevated'|'stress', 'vix': ..,
-'panic': bool, 'breadth': 'broad'|'mixed'|'weak'|'n/a', 'breadth_pct': .., 'chop': 'choppy'|'normal'|'trending',
-'er': .., 'ai_regime': bool}"""
+Market.state(tarih) → analiz etiketleri (trend, vol, chop, breadth — sabit tanımlar) + filtre değerleri (trend_f,
+band_f, vix_ratio, vix_rank, term, panic, er_f — kullanıcının sayılarıyla)."""
 import numpy as np
 import pandas as pd
 
@@ -32,13 +31,24 @@ def hysteresis(close, sma, band=0.02, confirm=3):
 
 
 class Market:
-    def __init__(self, idx_df, vix_df=None, closes=None, crypto=False, qqq_df=None):
+    """Piyasa serileri. Analiz etiketleri sabit tanımlarla (SMA200, VIX 20 / 30, ER 100) — çalıştırmalar karşılaştırılabilir
+    kalsın; filtreler kullanıcının sayılarıyla (p = cfg['filters']) ayrı serilerden çalışır."""
+
+    def __init__(self, idx_df, vix_df=None, closes=None, crypto=False, qqq_df=None, p=None, vix3m_df=None):
+        from .config import DEFAULTS
+        p = dict(DEFAULTS["filters"], **(p or {}))
+        self.p = p
         c = idx_df["Close"]
         self.crypto = crypto
         self.close = c
         self.sma200 = c.rolling(200, min_periods=200).mean()
         self.bull = (c > self.sma200).where(self.sma200.notna())
         self.bull_band = hysteresis(c, self.sma200)
+        tn = int(p["trend_n"])
+        sma_f = self.sma200 if tn == 200 else c.rolling(tn, min_periods=tn).mean()
+        self.f_bull = (c > sma_f).where(sma_f.notna())
+        self.f_band = self.bull_band if (tn, float(p["trend_band"]), int(p["trend_confirm"])) == (200, 2.0, 3) else \
+            hysteresis(c, sma_f, float(p["trend_band"]) / 100.0, int(p["trend_confirm"]))
         if crypto or vix_df is None:
             self.vol = realized_vol(c, 30, 365)
             self.cuts = VOL_CRYPTO
@@ -47,11 +57,21 @@ class Market:
             self.vol = vix_df["Close"].reindex(c.index).ffill()
             self.cuts = VOL_EQ
             self.vol_name = "VIX"
-        lo10 = c.rolling(10, min_periods=10).min()
-        self.panic = (c < self.sma200) & (self.vol > self.cuts[1]) & (c >= lo10 * 1.05)
-        ch = c.diff(100).abs()
-        noise = c.diff().abs().rolling(100, min_periods=100).sum()
-        self.er = (ch / noise).replace([np.inf, -np.inf], np.nan)
+        vn = int(p["vix_ma_n"])
+        self.vix_ratio = self.vol / self.vol.rolling(vn, min_periods=vn).mean()
+        rn = int(p["vix_rank_n"])
+        self.vix_rank = self.vol.rolling(rn, min_periods=max(20, rn // 2)).rank(pct=True) * 100.0
+        self.term = None
+        if vix3m_df is not None and not crypto and vix_df is not None:
+            self.term = self.vol / vix3m_df["Close"].reindex(c.index).ffill()
+        ps = int(p["panic_sma"])
+        sma_p = self.sma200 if ps == 200 else c.rolling(ps, min_periods=ps).mean()
+        lvl = float(p["panic_rv"] if crypto else p["panic_vix"])
+        lo_n = c.rolling(int(p["panic_n"]), min_periods=int(p["panic_n"])).min()
+        self.panic = (c < sma_p) & (self.vol > lvl) & (c >= lo_n * (1 + float(p["panic_rebound"]) / 100.0))
+        self.er = self._er(c, 100)
+        cn = int(p["chop_n"])
+        self.er_f = self.er if cn == 100 else self._er(c, cn)
         self.breadth = None
         if closes is not None and closes.shape[1] >= 20:
             sm = closes.rolling(200, min_periods=200).mean()
@@ -66,6 +86,12 @@ class Market:
             r &= (q > q.ewm(span=50, adjust=False).mean()).reindex(c.index).fillna(False)
             self.ai_regime = r
 
+    @staticmethod
+    def _er(c, n):
+        ch = c.diff(n).abs()
+        noise = c.diff().abs().rolling(n, min_periods=n).sum()
+        return (ch / noise).replace([np.inf, -np.inf], np.nan)
+
     def _at(self, s, d):
         if s is None or not len(s) or d < s.index[0]:
             return np.nan
@@ -76,55 +102,93 @@ class Market:
         d = pd.Timestamp(date)
         b = self._at(self.bull, d)
         bb = self._at(self.bull_band, d)
+        fb = self._at(self.f_bull, d)
+        fbb = self._at(self.f_band, d)
         v = self._at(self.vol, d)
         er = self._at(self.er, d)
+        erf = self._at(self.er_f, d)
         br = self._at(self.breadth, d) if self.breadth is not None else np.nan
         pn = self._at(self.panic, d)
+        num = (lambda x: float(x) if x == x else np.nan)
+        lab = (lambda x: "n/a" if x != x else ("Bull" if x >= 0.5 else "Bear"))
         return {
-            "trend": "n/a" if b != b else ("Bull" if b else "Bear"),
-            "trend_band": "n/a" if bb != bb else ("Bull" if bb >= 0.5 else "Bear"),
-            "vix": float(v) if v == v else np.nan,
+            "trend": lab(b), "trend_band": lab(bb), "trend_f": lab(fb), "band_f": lab(fbb),
+            "vix": num(v),
             "vol": "n/a" if v != v else ("calm" if v < self.cuts[0] else ("elevated" if v <= self.cuts[1] else "stress")),
+            "vix_ratio": num(self._at(self.vix_ratio, d)), "vix_rank": num(self._at(self.vix_rank, d)),
+            "term": num(self._at(self.term, d)) if self.term is not None else np.nan,
             "panic": bool(pn) if pn == pn else False,
-            "er": float(er) if er == er else np.nan,
+            "er": num(er), "er_f": num(erf),
             "chop": "n/a" if er != er else ("choppy" if er < ER_CUT[0] else ("normal" if er < ER_CUT[1] else "trending")),
-            "breadth_pct": float(br) if br == br else np.nan,
+            "breadth_pct": num(br),
             "breadth": "n/a" if br != br else ("broad" if br > 60 else ("weak" if br < 40 else "mixed")),
         }
 
 
-def allow(f, long_, ms, stock_above, gap_atr):
-    """Giriş serbest mi? → (bool, engelleyen filtre adı). ms = Market.state(sinyal günü)."""
+def allow(f, long_, ms, stock=None, gap_atr=None, crypto=False):
+    """Giriş serbest mi? → (bool, engelleyen filtre, verisi olmayan filtreler). ms = Market.state(sinyal günü).
+    VIX türü filtreler veri yoksa engellemez (sayılır ve uyarı olarak gösterilir); trend filtresi veri yoksa engeller."""
+    nd = []
+    stock = stock or {}
     for side_key, want in (("trend_long", True), ("trend_short", False)):
         mode = f.get(side_key, "off")
         if mode == "off" or long_ != want:
             continue
-        lab = ms["trend"] if mode == "sma200" else ms["trend_band"]
+        lab = ms["trend_f"] if mode == "sma" else ms["band_f"]
         if lab == "n/a" or (want and lab != "Bull") or (not want and lab != "Bear"):
-            return False, side_key
+            return False, side_key, nd
     vm = f.get("vol", "off")
-    if vm != "off" and ms["vol"] != "n/a":
-        if (vm == "calm" and ms["vol"] != "calm") or (vm == "elevated" and ms["vol"] == "calm") or \
-                (vm == "no_stress" and ms["vol"] == "stress"):
-            return False, "vol"
+    if vm != "off":
+        v = ms["vix"]
+        lo = float(f["rv_lo"] if crypto else f["vix_lo"])
+        hi = float(f["rv_hi"] if crypto else f["vix_hi"])
+        if v != v:
+            nd.append("vol")
+        elif (vm == "below" and not v < hi) or (vm == "above" and not v >= lo) or \
+                (vm == "between" and not (lo <= v < hi)):
+            return False, "vol", nd
+    for key, val, cut in (("vix_rel", ms["vix_ratio"], f.get("vix_ratio")), ("vix_rank", ms["vix_rank"], f.get("vix_rank_cut"))):
+        mode = f.get(key, "off")
+        if mode == "off":
+            continue
+        if val != val:
+            nd.append(key)
+        elif (mode == "below" and not val < float(cut)) or (mode == "above" and not val >= float(cut)):
+            return False, key, nd
+    tm = f.get("vix_term", "off")
+    if tm != "off" and not crypto:
+        t = ms["term"]
+        if t != t:
+            nd.append("vix_term")
+        elif (tm == "contango" and not t < float(f["term_ratio"])) or (tm == "backwardation" and not t >= float(f["term_ratio"])):
+            return False, "vix_term", nd
     if f.get("panic", "off") == "on" and not long_ and ms["panic"]:
-        return False, "panic"
+        return False, "panic", nd
     if f.get("breadth", "off") == "on" and ms["breadth"] != "n/a":
-        if (long_ and not ms["breadth_pct"] > 50) or (not long_ and not ms["breadth_pct"] < 50):
-            return False, "breadth"
-    if f.get("chop", "off") == "er" and ms["chop"] == "choppy":
-        return False, "chop"
-    if f.get("stock_trend", "off") == "sma200" and stock_above is not None:
-        if (long_ and not stock_above) or (not long_ and stock_above):
-            return False, "stock_trend"
-    if f.get("gap", "off") == "atr1" and gap_atr is not None and abs(gap_atr) > 1.0:
-        return False, "gap"
-    return True, ""
+        cut = float(f["breadth_cut"])
+        if (long_ and not ms["breadth_pct"] > cut) or (not long_ and not ms["breadth_pct"] < cut):
+            return False, "breadth", nd
+    if f.get("chop", "off") == "on" and ms["er_f"] == ms["er_f"] and ms["er_f"] < float(f["chop_cut"]):
+        return False, "chop", nd
+    if f.get("stock_trend", "off") != "off" and stock.get("above") is not None:
+        if (long_ and not stock["above"]) or (not long_ and stock["above"]):
+            return False, "stock_trend", nd
+    am = f.get("atr_regime", "off")
+    if am != "off":
+        r = stock.get("atr_ratio")
+        if r is None or r != r:
+            nd.append("atr_regime")
+        elif (am == "above" and not r >= float(f["atr_ratio"])) or (am == "below" and not r < float(f["atr_ratio"])):
+            return False, "atr_regime", nd
+    if f.get("gap", "off") == "on" and gap_atr is not None and abs(gap_atr) > float(f["gap_atr"]):
+        return False, "gap", nd
+    return True, "", nd
 
 
-def vol_scale(ms, crypto=False):
-    """Volatiliteye göre pozisyon küçültme: × min(1, 20 / VIX) (kripto: × min(1, 50 / vola))."""
+def vol_scale(ms, crypto=False, target=None):
+    """Volatiliteye göre pozisyon küçültme: × min(1, hedef / VIX) (kripto: hedef / gerçekleşen vola)."""
     v = ms.get("vix")
     if v != v or not v:
         return 1.0
-    return float(min(1.0, (50.0 if crypto else 20.0) / v))
+    t = float(target) if target else (50.0 if crypto else 20.0)
+    return float(min(1.0, t / v))

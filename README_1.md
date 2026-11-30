@@ -1,4 +1,32 @@
-# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.0
+# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.1
+
+## Neu in Backtest Lab v1.1 (Deutsch) — Poluri-Strategie, freie Zahlen, VIX-Filter, alle Exit-Methoden
+
+**Dateien:** `backtest_app.py`, Ordner `btlab/` (geändert: `__init__`, `config`, `exits`, `filters`, `strategies`,
+`sim`, `checks`, `regime`, `cli`), `CLAUDE.md`, `CODEMAP.md`, `README_1.md`. Pulse selbst ist unverändert.
+
+* **Neue Strategie „Donchian breakout · ATR regime (Poluri)“** nach dem Paper: Schlusskurs über dem 55-Tage-Hoch (Short:
+  unter dem Tief), nur mit dem EMA200-Trend und nur solange die ATR(14) mindestens so hoch ist wie ihr 50-Tage-Schnitt.
+  Stop 2 × ATR ab Einstieg, Trailing-Stop Schlusskurs − 2,5 × ATR, bei Gegensignal wird gedreht. Alle Zahlen
+  einstellbar (EMA und ATR-Filter mit 0 abschaltbar). Einziger Unterschied zum Paper: Einstieg am nächsten Open statt am
+  Signal-Schlusskurs (strenger). Test BTC 10 Jahre: 53 Trades, PF 3,39 — die eigene Nachbildung kam auf 59 / 3,5.
+* **Freie Zahlen-Eingaben** statt fester Stufen für alle Parameter, Filter-Schwellen, Exits, Positionsgröße und
+  Kosten. Ein Feld erscheint nur, wenn es wirkt (z. B. VIX-Schwellen nur bei eingeschaltetem VIX-Filter).
+* **VIX-Filter:** Niveau (unter / über / zwischen eigenen Schwellen), VIX im Verhältnis zu seinem Durchschnitt
+  (Angst-Spitze / Beruhigung), Perzentil-Rang, Terminstruktur VIX ÷ VIX3M (Contango / Backwardation), Panik-Filter
+  mit eigenen Zahlen, Positionsgröße nach Ziel-VIX. Bei Krypto gilt die 30-Tage-Volatilität.
+* **Weitere Filter:** Trendfilter mit eigener SMA-Länge, Band und Bestätigungstagen; Aktie über eigener SMA oder EMA;
+  ATR-Regime der Aktie (der Poluri-Filter für jede Strategie); Marktbreite, Seitwärts- und Gap-Filter mit eigenen
+  Schwellen.
+* **Exit-Methoden:** Stop als ATR-Vielfaches, Prozent oder Swing-Tief; Ziel als R, ATR, Prozent oder Teilverkauf
+  (TP1 mit eigenem Anteil, dann TP2 oder Trailing); Trailing als Chandelier, Schlusskurs − k × ATR, Prozent, SuperTrend,
+  Parabolic SAR, Gleitender Durchschnitt (Schluss darunter → Ausstieg am nächsten Open) oder Donchian-Kanal; Trailing
+  ab Einstieg, ab X R oder ab TP1; Break-even nach X R oder nach TP1; Zeitstopp; Ausstieg/Drehen bei Gegensignal.
+* **Neuer Vorschlag:** Waren viele Verlust-Trades vorher ≥ 1 R im Plus, schlägt die App „Break-even nach 1 R“ vor.
+* **Prüfungen:** jede Exit-Methode wurde mit abgeschnittenen Kursen getestet (identische Ausstiege), die neuen Filter
+  laufen durch den Lookahead-Test. Fehlen Daten für einen Filter (z. B. VIX3M), zeigt die App eine Warnung.
+* Mehr Stellschrauben heißen mehr Versuche: Die Deflated Sharpe Ratio zählt jeden Lauf, der Hold-out bleibt
+  verschlossen — eine Änderung pro Lauf bleibt die Regel.
 
 ## Neu: Backtest Lab v1.0 (Deutsch) — eine eigene App für alle Strategien
 

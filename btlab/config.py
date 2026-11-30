@@ -1,5 +1,9 @@
-"""Ayarlar: varsayılanlar, seçenekler (arayüz yalnız bu listelerden seçtirir — kaba ızgara = daha az overfitting),
-normalleştirme, iki çalıştırma arasındaki fark ve çalıştırma kimliği."""
+"""Ayarlar v2 (lab v1.1): her alanın tipi (seçim / sayı), sınırları, varsayılanı ve hangi seçimde görüneceği tek tabloda
+(SPEC). Arayüz formu, normalleştirme, fark (tek değişiklik kuralı), açıklama ve özet bu tablodan çalışır.
+
+Sahibin isteği (v1.1): sayılar serbestçe girilebilir. Overfitting'e karşı korumalar aynı kalır: tek değişiklik kuralı,
+deflated Sharpe (deneme sayısı) ve kilitli hold-out. Görünmeyen alanlar (ör. filtre kapalıyken eşiği) normalleştirmede
+varsayılana döner — böylece etkisiz bir sayı "değişiklik" sayılmaz."""
 import copy
 import hashlib
 import json
@@ -7,14 +11,15 @@ import json
 STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "ai": ("Pattern breakout", ("long",)),
     "donchian2": ("Double Donchian", ("long", "short")),
+    "donch_atr": ("Donchian breakout · ATR regime (Poluri)", ("long", "short")),
     "flag": ("Flag", ("long",)),
     "ichimoku": ("Ichimoku Kumo breakout", ("long", "short")),
     "wavetrend": ("WaveTrend", ("long",)),
     "divergence": ("Divergence", ("long", "short")),
 }
-STRAT_ORDER = ("donchian2", "ai", "flag", "ichimoku", "wavetrend", "divergence")
-STRAT_DIR = {"donchian2": "long", "ai": "long", "flag": "long", "ichimoku": "both", "wavetrend": "long",
-             "divergence": "both"}           # Pulse botundaki yönler (Double Donchian: yalnız long tarafı)
+STRAT_ORDER = ("donchian2", "donch_atr", "ai", "flag", "ichimoku", "wavetrend", "divergence")
+STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
+             "wavetrend": "long", "divergence": "both"}    # Pulse botundaki yönler; Poluri: long + short
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -28,98 +33,351 @@ UNIVERSES = {
 YEARS = (1, 2, 3, 5, 7, 10)
 HOLDOUT = (0, 10, 20, 30)
 DIRECTIONS = {"both": "Long + short", "long": "Long only", "short": "Short only"}
+ONOFF = {"off": "Off", "on": "On"}
 
-# Strateji parametreleri — yalnız birkaç anlamlı kademe (ilk değer = Pulse varsayılanı DEĞİL olabilir; varsayılan
-# engine.strat_params'tan gelir, burada sadece seçilebilir değerler var)
-PARAM_OPTS = {
-    "donchian2": {"n_trend": (60, 120, 200, 250), "n_entry": (10, 20, 55), "n_exit": (10, 20, 55)},
-    "flag": {"vol_x": (1.2, 1.5, 2.0), "tp1_r": (1.5, 2.0, 3.0), "flag_max": (10, 15, 20)},
-    "wavetrend": {"os": (45, 53, 60), "vol_x": (1.0, 1.2, 1.5)},
-    "divergence": {"min_n": (2, 3, 4), "risk_atr": (2.0, 3.0, 4.0), "tp1_r": (1.0, 1.5, 2.0), "tp2_r": (2.0, 3.0, 4.0)},
-    "ichimoku": {"preset": ("market", "9/26/52", "10/30/60", "20/60/120"), "bounce": (1, 0), "max_atr": (1.5, 2.0, 3.0)},
-    "ai": {"min_rr": (1.0, 1.5, 2.0)},
-}
-PARAM_DEFAULTS = {   # Pulse botundaki değerler (v5.15)
-    "donchian2": {"n_trend": 120, "n_entry": 20, "n_exit": 20},
-    "flag": {"vol_x": 1.5, "tp1_r": 2.0, "flag_max": 15},
-    "wavetrend": {"os": 53, "vol_x": 1.2},
-    "divergence": {"min_n": 3, "risk_atr": 3.0, "tp1_r": 1.5, "tp2_r": 3.0},
-    "ichimoku": {"preset": "market", "bounce": 1, "max_atr": 2.0},
-    "ai": {"min_rr": 1.5},
-}
-PARAM_LABELS = {
-    "n_trend": "Trend channel (days)", "n_entry": "Entry channel (days)", "n_exit": "Exit channel (days)",
-    "vol_x": "Volume vs. 20-day average (×)", "tp1_r": "TP1 (R)", "flag_max": "Max. flag length (days)",
-    "os": "Oversold level (−)", "min_n": "Min. indicators with divergence", "risk_atr": "Max. risk (× ATR)",
-    "tp2_r": "TP2 (R)", "preset": "Tenkan / Kijun / Senkou", "bounce": "Kijun bounce as 2nd entry",
-    "max_atr": "Max. distance to Kijun (× ATR)", "min_rr": "Min. reward / risk",
-}
-PRESET_LABELS = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": "9 / 26 / 52",
-                 "10/30/60": "10 / 30 / 60", "20/60/120": "20 / 60 / 120"}
 
-FILTER_OPTS = {
-    "trend_long": {"off": "Off", "sma200": "Longs only while the index is above its SMA200",
-                   "sma200_band": "Longs only above SMA200 (2 % band, 3-day confirmation)"},
-    "trend_short": {"off": "Off", "sma200": "Shorts only while the index is below its SMA200",
-                    "sma200_band": "Shorts only below SMA200 (2 % band, 3-day confirmation)"},
-    "vol": {"off": "Off", "calm": "Only calm markets (VIX < 20)", "elevated": "Only VIX ≥ 20",
-            "no_stress": "No entries at VIX > 30"},
-    "panic": {"off": "Off", "on": "No new shorts in panic phases (index < SMA200, VIX > 30, rebound ≥ 5 %)"},
-    "breadth": {"off": "Off", "on": "Longs only if > 50 % of the universe is above SMA200 (shorts < 50 %)"},
-    "chop": {"off": "Off", "er": "No entries in choppy markets (index efficiency ratio 100 d < 0.10)"},
-    "gap": {"off": "Off", "atr1": "Skip the entry if the open gaps more than 1 × ATR"},
-    "stock_trend": {"off": "Off", "sma200": "Longs only above the stock's own SMA200 (shorts below)"},
+def _c(key, label, opts, default, show=None, help="", asset=None):
+    return {"key": key, "label": label, "type": "choice", "opts": opts, "default": default, "show": show or [],
+            "help": help, "asset": asset}
+
+
+def _n(key, label, lo, hi, step, default, show=None, kind="float", help="", asset=None):
+    return {"key": key, "label": label, "type": kind, "min": lo, "max": hi, "step": step, "default": default,
+            "show": show or [], "help": help, "asset": asset}
+
+
+def _i(key, label, lo, hi, step, default, show=None, help="", asset=None):
+    return _n(key, label, lo, hi, step, default, show, "int", help, asset)
+
+
+# ---------------------------------------------------------------- strateji parametreleri (engine sınırlarıyla aynı)
+ICHI_PRESET = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": "9 / 26 / 52", "10/30/60": "10 / 30 / 60",
+               "20/60/120": "20 / 60 / 120", "custom": "Custom"}
+PARAM_SPEC = {
+    "donchian2": [
+        _i("n_trend", "Trend channel (days)", 40, 300, 5, 120),
+        _i("n_entry", "Entry channel (days)", 5, 100, 1, 20),
+        _i("n_exit", "Exit channel (days)", 5, 100, 1, 20),
+    ],
+    "donch_atr": [
+        _i("n_entry", "Breakout channel (days)", 5, 400, 1, 55, help="Close above the highest high of the last N days"),
+        _i("ema_n", "Trend EMA (days, 0 = off)", 0, 400, 5, 200, help="Longs only above, shorts only below the EMA"),
+        _i("atr_n", "ATR period (days)", 2, 100, 1, 14),
+        _i("atr_avg_n", "ATR average (days, 0 = off)", 0, 300, 5, 50,
+           help="Volatility regime: trade only while the ATR is at least ratio × its average"),
+        _n("atr_ratio", "ATR ≥ ratio × average", 0.3, 3.0, 0.05, 1.0, show=[("atr_avg_n", "nonzero")]),
+        _n("stop_k", "Stop-loss (× ATR from entry)", 0.25, 20.0, 0.25, 2.0),
+        _n("trail_k", "Trailing stop (close − k × ATR)", 0.25, 20.0, 0.25, 2.5),
+        _c("reverse", "Reverse on an opposite signal", {1: "on", 0: "off"}, 1),
+    ],
+    "flag": [
+        _n("min_adv", "Min. pole advance (%)", 10.0, 200.0, 5.0, 30.0),
+        _i("pole_max", "Max. pole length (days)", 5, 80, 1, 40),
+        _i("flag_min", "Min. flag length (days)", 3, 15, 1, 5),
+        _i("flag_max", "Max. flag length (days)", 5, 40, 1, 15),
+        _n("max_depth", "Max. flag depth (%)", 5.0, 45.0, 1.0, 25.0),
+        _n("max_retr", "Max. retracement of the pole (%)", 20.0, 80.0, 5.0, 50.0),
+        _n("vol_x", "Volume vs. 20-day average (×)", 1.0, 5.0, 0.1, 1.5),
+        _n("tp1_r", "TP1 (R)", 0.5, 6.0, 0.25, 2.0),
+    ],
+    "wavetrend": [
+        _i("n1", "WaveTrend channel length", 4, 30, 1, 10),
+        _i("n2", "WaveTrend average length", 8, 60, 1, 21),
+        _i("os", "Oversold level (−)", 30, 80, 1, 53),
+        _n("vol_x", "Volume vs. 20-day average (×)", 1.0, 5.0, 0.1, 1.2),
+        _n("nw_h", "Nadaraya-Watson bandwidth", 2.0, 20.0, 0.5, 8.0),
+        _n("nw_mult", "Nadaraya-Watson band (× MAE)", 1.0, 4.0, 0.1, 2.5),
+    ],
+    "divergence": [
+        _i("prd", "Pivot period (bars)", 2, 20, 1, 5),
+        _i("min_n", "Min. indicators with divergence", 1, 12, 1, 3),
+        _c("kinds", "Divergence type", {0: "regular", 1: "hidden", 2: "both"}, 2),
+        _c("trend", "Only with the 200-day average", {0: "off", 1: "on"}, 0),
+        _n("risk_atr", "Max. risk (× ATR)", 0.5, 8.0, 0.25, 3.0),
+        _n("tp1_r", "TP1 (R)", 0.5, 6.0, 0.25, 1.5),
+        _n("tp2_r", "TP2 (R)", 1.0, 10.0, 0.25, 3.0),
+    ],
+    "ichimoku": [
+        _c("preset", "Tenkan / Kijun / Senkou", ICHI_PRESET, "market"),
+        _i("tenkan", "Tenkan", 5, 60, 1, 9, show=[("preset", ("custom",))]),
+        _i("kijun", "Kijun", 10, 120, 1, 26, show=[("preset", ("custom",))]),
+        _i("senkou", "Senkou B", 20, 240, 1, 52, show=[("preset", ("custom",))]),
+        _c("bounce", "Kijun bounce as 2nd entry", {1: "on", 0: "off"}, 1),
+        _n("max_atr", "Max. distance to Kijun (× ATR)", 0.5, 6.0, 0.25, 2.0),
+        _n("adx_min", "Min. ADX (0 = off)", 0.0, 40.0, 1.0, 0.0),
+    ],
+    "ai": [_n("min_rr", "Min. reward / risk", 0.5, 5.0, 0.1, 1.5)],
 }
-FILTER_LABELS = {"trend_long": "Trend filter · longs", "trend_short": "Trend filter · shorts",
-                 "vol": "Volatility filter", "panic": "Panic filter (shorts)", "breadth": "Market breadth",
-                 "chop": "Sideways / choppy filter", "gap": "Gap filter (entry)", "stock_trend": "Stock trend"}
-EXIT_OPTS = {
-    "stop": {"strategy": "Strategy default", "atr1.5": "1.5 × ATR", "atr2": "2 × ATR", "atr3": "3 × ATR",
-             "pct5": "5 %", "pct8": "8 %", "pct10": "10 %"},
-    "target": {"strategy": "Strategy default", "r1.5": "1.5 R (whole position)", "r2": "2 R (whole position)",
-               "r3": "3 R (whole position)", "none": "No target"},
-    "trail": {"strategy": "Strategy default", "atr2": "2 × ATR from entry", "atr3": "3 × ATR from entry",
-              "atr5": "5 × ATR from entry", "atr10": "10 × ATR from entry", "none": "No trailing stop"},
-    "time": {0: "No time stop", 10: "10 days", 20: "20 days", 40: "40 days", 60: "60 days"},
-}
-EXIT_LABELS = {"stop": "Stop-loss", "target": "Take-profit", "trail": "Trailing stop", "time": "Time stop"}
-SIZING_OPTS = {
-    "amount": (5000, 10000, 20000),
-    "volscale": {"off": "Off — full amount on every trade",
-                 "on": "Smaller positions in high volatility (invest × min(1, 20 / VIX), rest stays cash)"},
-}
-COST_OPTS = {"comm": (0.0, 0.05, 0.10, 0.20), "slip": (0.0, 0.05, 0.10, 0.25)}
+
+# ---------------------------------------------------------------- filtreler
+VOLX = "VIX (crypto: 30-day realized volatility, % p.a.)"
+FILTER_SPEC = [
+    _c("trend_long", "Trend filter · longs", {"off": "Off", "sma": "Longs only while the index is above its SMA",
+                                             "band": "Longs only above the SMA (band + confirmation days)"}, "off"),
+    _c("trend_short", "Trend filter · shorts", {"off": "Off", "sma": "Shorts only while the index is below its SMA",
+                                               "band": "Shorts only below the SMA (band + confirmation days)"}, "off"),
+    _i("trend_n", "Index SMA length (days)", 20, 400, 10, 200,
+       show=[("trend_long", ("sma", "band")), ("trend_short", ("sma", "band"))]),
+    _n("trend_band", "Band around the SMA (%)", 0.0, 10.0, 0.5, 2.0,
+       show=[("trend_long", ("band",)), ("trend_short", ("band",))]),
+    _i("trend_confirm", "Confirmation (days in a row)", 1, 20, 1, 3,
+       show=[("trend_long", ("band",)), ("trend_short", ("band",))]),
+    _c("vol", "Volatility filter — " + VOLX, {"off": "Off", "below": "Only below the upper level",
+                                              "above": "Only at or above the lower level",
+                                              "between": "Only between the lower and the upper level"}, "off"),
+    _n("vix_lo", "Lower VIX level", 5.0, 80.0, 0.5, 20.0, show=[("vol", ("above", "between"))], asset="equity"),
+    _n("vix_hi", "Upper VIX level", 5.0, 100.0, 0.5, 30.0, show=[("vol", ("below", "between"))], asset="equity"),
+    _n("rv_lo", "Lower volatility level (% p.a.)", 5.0, 300.0, 1.0, 50.0, show=[("vol", ("above", "between"))],
+       asset="crypto"),
+    _n("rv_hi", "Upper volatility level (% p.a.)", 5.0, 300.0, 1.0, 80.0, show=[("vol", ("below", "between"))],
+       asset="crypto"),
+    _c("vix_rel", "VIX vs. its own average", {"off": "Off",
+                                              "below": "Only when the VIX is below ratio × its average (fear easing)",
+                                              "above": "Only when the VIX is at or above ratio × its average (fear spike)"},
+       "off"),
+    _i("vix_ma_n", "VIX average (days)", 2, 250, 1, 20, show=[("vix_rel", ("below", "above"))]),
+    _n("vix_ratio", "Ratio (VIX ÷ average)", 0.5, 3.0, 0.05, 1.0, show=[("vix_rel", ("below", "above"))]),
+    _c("vix_rank", "VIX percentile rank", {"off": "Off", "below": "Only when the VIX rank is below the level",
+                                           "above": "Only when the VIX rank is at or above the level"}, "off"),
+    _i("vix_rank_n", "Rank window (days)", 20, 1260, 10, 252, show=[("vix_rank", ("below", "above"))]),
+    _n("vix_rank_cut", "Rank level (%)", 1.0, 99.0, 1.0, 50.0, show=[("vix_rank", ("below", "above"))]),
+    _c("vix_term", "VIX term structure (VIX ÷ VIX3M)", {"off": "Off",
+                                                        "contango": "Only in contango (VIX below ratio × VIX3M — calm)",
+                                                        "backwardation": "Only in backwardation (VIX ≥ ratio × VIX3M — "
+                                                                         "stress)"}, "off", asset="equity"),
+    _n("term_ratio", "Ratio (VIX ÷ VIX3M)", 0.7, 1.3, 0.01, 1.0, show=[("vix_term", ("contango", "backwardation"))],
+       asset="equity"),
+    _c("panic", "Panic filter (shorts)", {"off": "Off", "on": "No new shorts in panic phases (index below its SMA, "
+                                                              "VIX high, rebound from the low)"}, "off"),
+    _i("panic_sma", "Panic · index SMA (days)", 20, 400, 10, 200, show=[("panic", ("on",))]),
+    _n("panic_vix", "Panic · VIX above", 10.0, 100.0, 0.5, 30.0, show=[("panic", ("on",))], asset="equity"),
+    _n("panic_rv", "Panic · volatility above (% p.a.)", 10.0, 300.0, 1.0, 80.0, show=[("panic", ("on",))],
+       asset="crypto"),
+    _n("panic_rebound", "Panic · rebound from the low (%)", 0.5, 30.0, 0.5, 5.0, show=[("panic", ("on",))]),
+    _i("panic_n", "Panic · low of the last N days", 3, 60, 1, 10, show=[("panic", ("on",))]),
+    _c("breadth", "Market breadth", {"off": "Off", "on": "Longs only if more than X % of the universe is above its "
+                                                         "SMA200 (shorts: below X %)"}, "off"),
+    _n("breadth_cut", "Breadth level X (%)", 5.0, 95.0, 1.0, 50.0, show=[("breadth", ("on",))]),
+    _c("chop", "Sideways / choppy filter", {"off": "Off", "on": "No entries while the index efficiency ratio is below "
+                                                               "the level"}, "off"),
+    _i("chop_n", "Efficiency ratio length (days)", 10, 300, 5, 100, show=[("chop", ("on",))]),
+    _n("chop_cut", "Efficiency ratio below", 0.01, 0.9, 0.01, 0.10, show=[("chop", ("on",))]),
+    _c("stock_trend", "Stock trend", {"off": "Off", "sma": "Longs only above the stock's own SMA (shorts below)",
+                                      "ema": "Longs only above the stock's own EMA (shorts below)"}, "off"),
+    _i("stock_n", "Stock MA length (days)", 5, 400, 5, 200, show=[("stock_trend", ("sma", "ema"))]),
+    _c("atr_regime", "Stock ATR regime (Poluri)", {"off": "Off",
+                                                   "above": "Only when the stock's ATR ≥ ratio × its average "
+                                                            "(volatility expanding)",
+                                                   "below": "Only when the stock's ATR < ratio × its average"}, "off"),
+    _i("atr_n", "ATR period (days)", 2, 100, 1, 14, show=[("atr_regime", ("above", "below"))]),
+    _i("atr_avg_n", "ATR average (days)", 5, 300, 5, 50, show=[("atr_regime", ("above", "below"))]),
+    _n("atr_ratio", "Ratio (ATR ÷ average)", 0.3, 3.0, 0.05, 1.0, show=[("atr_regime", ("above", "below"))]),
+    _c("gap", "Gap filter (entry)", {"off": "Off", "on": "Skip the entry if the opening gap exceeds X × ATR"}, "off"),
+    _n("gap_atr", "Max. opening gap (× ATR)", 0.1, 10.0, 0.1, 1.0, show=[("gap", ("on",))]),
+]
+
+# ---------------------------------------------------------------- çıkışlar
+TRAILS = ("chandelier", "atr_close", "pct", "supertrend", "psar", "ma", "channel")
+EXIT_SPEC = [
+    _c("stop", "Stop-loss", {"strategy": "Strategy default", "atr": "ATR multiple from entry", "pct": "Percent from entry",
+                             "swing": "Swing low / high of the last N bars", "none": "No stop-loss (risky)"},
+       "strategy"),
+    _n("stop_atr_k", "Stop · × ATR", 0.25, 20.0, 0.25, 2.0, show=[("stop", ("atr",))]),
+    _i("stop_atr_n", "Stop · ATR period", 2, 100, 1, 14, show=[("stop", ("atr",))]),
+    _n("stop_pct", "Stop · percent", 0.25, 50.0, 0.25, 8.0, show=[("stop", ("pct",))]),
+    _i("stop_swing_n", "Stop · swing window (bars)", 2, 250, 1, 10, show=[("stop", ("swing",))]),
+    _c("target", "Take-profit", {"strategy": "Strategy default", "r": "R multiple (whole position)",
+                                 "atr": "ATR multiple (whole position)", "pct": "Percent (whole position)",
+                                 "partial": "Partial: TP1 for a part, then TP2 or the stop / trailing for the rest",
+                                 "none": "No target"}, "strategy"),
+    _n("tgt_r", "Target · R", 0.25, 50.0, 0.25, 2.0, show=[("target", ("r",))]),
+    _n("tgt_atr_k", "Target · × ATR", 0.25, 50.0, 0.25, 3.0, show=[("target", ("atr",))]),
+    _i("tgt_atr_n", "Target · ATR period", 2, 100, 1, 14, show=[("target", ("atr",))]),
+    _n("tgt_pct", "Target · percent", 0.25, 500.0, 0.25, 10.0, show=[("target", ("pct",))]),
+    _n("part_r", "TP1 · R", 0.25, 20.0, 0.25, 1.5, show=[("target", ("partial",))]),
+    _n("part_pct", "TP1 · share sold (%)", 5.0, 95.0, 5.0, 40.0, show=[("target", ("partial",))]),
+    _n("part_r2", "TP2 · R (0 = none, the rest runs)", 0.0, 50.0, 0.25, 3.0, show=[("target", ("partial",))]),
+    _c("trail", "Trailing stop", {"strategy": "Strategy default",
+                                  "chandelier": "Chandelier: highest high since entry − k × ATR",
+                                  "atr_close": "Close − k × ATR (Poluri)", "pct": "Percent below the highest high",
+                                  "supertrend": "SuperTrend band: mid-price − k × ATR", "psar": "Parabolic SAR",
+                                  "ma": "Exit when the close crosses the moving average",
+                                  "channel": "Donchian channel: lowest low of the last N bars",
+                                  "none": "No trailing stop"}, "strategy"),
+    _n("trail_k", "Trail · k (× ATR)", 0.25, 20.0, 0.25, 3.0, show=[("trail", ("chandelier", "atr_close"))]),
+    _i("trail_n", "Trail · ATR period", 2, 100, 1, 14, show=[("trail", ("chandelier", "atr_close"))]),
+    _n("trail_pct", "Trail · percent below the high", 0.5, 50.0, 0.5, 10.0, show=[("trail", ("pct",))]),
+    _n("st_k", "SuperTrend · multiplier", 0.5, 10.0, 0.25, 3.0, show=[("trail", ("supertrend",))]),
+    _i("st_n", "SuperTrend · ATR period", 2, 100, 1, 10, show=[("trail", ("supertrend",))]),
+    _n("psar_step", "Parabolic SAR · step", 0.005, 0.2, 0.005, 0.02, show=[("trail", ("psar",))]),
+    _n("psar_max", "Parabolic SAR · maximum", 0.05, 1.0, 0.01, 0.2, show=[("trail", ("psar",))]),
+    _c("ma_kind", "Moving average type", {"ema": "EMA", "sma": "SMA"}, "ema", show=[("trail", ("ma",))]),
+    _i("ma_n", "Moving average length", 2, 400, 1, 20, show=[("trail", ("ma",))]),
+    _i("ch_n", "Channel length (bars)", 2, 250, 1, 20, show=[("trail", ("channel",))]),
+    _c("trail_start", "Trailing starts", {"now": "From entry", "r": "After the price has reached X R",
+                                          "tp1": "After TP1"}, "now", show=[("trail", TRAILS)]),
+    _n("trail_after_r", "Trailing starts after (R)", 0.25, 20.0, 0.25, 1.0, show=[("trail_start", ("r",))]),
+    _c("breakeven", "Break-even stop", {"strategy": "Strategy default", "off": "Off",
+                                        "r": "Move the stop to entry after X R", "tp1": "Move the stop to entry after TP1"},
+       "strategy"),
+    _n("be_r", "Break-even after (R)", 0.25, 20.0, 0.25, 1.0, show=[("breakeven", ("r",))]),
+    _i("time", "Time stop (days, 0 = off)", 0, 1000, 1, 0),
+    _c("reverse", "Opposite signal", {"strategy": "Strategy default", "on": "Exit (and reverse if allowed)",
+                                      "off": "Ignore"}, "strategy"),
+]
+
+SIZING_SPEC = [
+    _n("amount", "Amount per trade ($)", 100.0, 10_000_000.0, 1000.0, 10000.0),
+    _c("volscale", "Volatility sizing", {"off": "Off — full amount on every trade",
+                                         "on": "Smaller positions in high volatility (× min(1, target ÷ VIX), rest cash)"},
+       "off"),
+    _n("vs_target", "Sizing · target VIX", 5.0, 100.0, 0.5, 20.0, show=[("volscale", ("on",))], asset="equity"),
+    _n("vs_target_rv", "Sizing · target volatility (% p.a.)", 5.0, 300.0, 1.0, 50.0, show=[("volscale", ("on",))],
+       asset="crypto"),
+]
+COST_SPEC = [
+    _n("comm", "Commission per side (%)", 0.0, 5.0, 0.01, 0.10),
+    _n("slip", "Slippage per side (%)", 0.0, 5.0, 0.01, 0.05),
+]
+GROUPS = {"filters": FILTER_SPEC, "exits": EXIT_SPEC, "sizing": SIZING_SPEC, "costs": COST_SPEC}
+GROUP_LABELS = {"filters": "Filters", "exits": "Exits", "sizing": "Sizing", "costs": "Costs", "params": "Parameters"}
 
 DEFAULTS = {
-    "strategy": "donchian2",
-    "params": {},
-    "universe": "sp500",
-    "tickers": [],
-    "years": 5,
-    "holdout": 20,
+    "strategy": "donchian2", "params": {}, "universe": "sp500", "tickers": [], "years": 5, "holdout": 20,
     "direction": "auto",
-    "filters": {k: "off" for k in FILTER_OPTS},
-    "exits": {"stop": "strategy", "target": "strategy", "trail": "strategy", "time": 0},
-    "sizing": {"amount": 10000, "volscale": "off"},
-    "costs": {"comm": 0.10, "slip": 0.05},
+    "filters": {f["key"]: f["default"] for f in FILTER_SPEC},
+    "exits": {f["key"]: f["default"] for f in EXIT_SPEC},
+    "sizing": {f["key"]: f["default"] for f in SIZING_SPEC},
+    "costs": {f["key"]: f["default"] for f in COST_SPEC},
 }
+PARAM_DEFAULTS = {k: {f["key"]: f["default"] for f in v} for k, v in PARAM_SPEC.items()}
 
 
 def strat_label(key):
     return STRATEGIES.get(key, (key,))[0]
 
 
+def spec_of(grp, strategy=None):
+    return PARAM_SPEC.get(strategy, []) if grp == "params" else GROUPS.get(grp, [])
+
+
+def field(grp, key, strategy=None):
+    if grp == "params" and strategy is None:
+        for lst in PARAM_SPEC.values():
+            for f in lst:
+                if f["key"] == key:
+                    return f
+        return None
+    return next((f for f in spec_of(grp, strategy) if f["key"] == key), None)
+
+
+def is_crypto(cfg):
+    u = cfg.get("universe")
+    if u in ("btc", "crypto"):
+        return True
+    t = cfg.get("tickers") or []
+    return u == "custom" and bool(t) and all(str(x).upper().endswith("-USD") for x in t)
+
+
+def visible(f, vals, crypto):
+    """Alan bu ayarlarda etkili mi? (varlık sınıfı + 'show' koşullarından biri)"""
+    if f.get("asset") == "equity" and crypto or f.get("asset") == "crypto" and not crypto:
+        return False
+    if not f["show"]:
+        return True
+    for k, want in f["show"]:
+        v = vals.get(k)
+        if want == "nonzero":
+            if v not in (0, 0.0, None):
+                return True
+        elif v in want:
+            return True
+    return False
+
+
+def _cast(f, v):
+    if f["type"] == "choice":
+        keys = list(f["opts"])
+        if v in keys:
+            return v
+        for k in keys:                        # 1 / "1" / 1.0 → aynı seçenek
+            if str(k) == str(v) or (isinstance(k, int) and _num(v) is not None and _num(v) == k):
+                return k
+        return f["default"]
+    x = _num(v)
+    if x is None:
+        return f["default"]
+    x = min(max(x, f["min"]), f["max"])
+    return int(round(x)) if f["type"] == "int" else round(float(x), 6)
+
+
+def _num(v):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if x != x else x
+
+
+def norm_group(spec, src, crypto):
+    vals = {}
+    for f in spec:
+        vals[f["key"]] = _cast(f, (src or {}).get(f["key"], f["default"]))
+    for f in spec:                            # etkisiz alanlar varsayılana (fark sayılmasın)
+        if not visible(f, vals, crypto):
+            vals[f["key"]] = f["default"]
+    return vals
+
+
+# Eski (v1.0) kayıtların seçenek adları → v1.1
+_OLD_FILTER = {
+    ("trend_long", "sma200"): {"trend_long": "sma"}, ("trend_long", "sma200_band"): {"trend_long": "band"},
+    ("trend_short", "sma200"): {"trend_short": "sma"}, ("trend_short", "sma200_band"): {"trend_short": "band"},
+    ("vol", "calm"): {"vol": "below", "vix_hi": 20.0, "rv_hi": 50.0}, ("vol", "elevated"): {"vol": "above"},
+    ("vol", "no_stress"): {"vol": "below"}, ("chop", "er"): {"chop": "on"}, ("gap", "atr1"): {"gap": "on"},
+    ("stock_trend", "sma200"): {"stock_trend": "sma"},
+}
+
+
+def _compat(cfg):
+    f = dict(cfg.get("filters") or {})
+    for (k, old), new in _OLD_FILTER.items():
+        if f.get(k) == old:
+            f.update(new)
+    x = dict(cfg.get("exits") or {})
+    s = str(x.get("stop", ""))
+    if s.startswith("atr") and s != "atr":
+        x.update(stop="atr", stop_atr_k=_num(s[3:]) or 2.0)
+    elif s.startswith("pct") and s != "pct":
+        x.update(stop="pct", stop_pct=_num(s[3:]) or 8.0)
+    t = str(x.get("target", ""))
+    if t.startswith("r") and t not in ("r",):
+        x.update(target="r", tgt_r=_num(t[1:]) or 2.0)
+    tr = str(x.get("trail", ""))
+    if tr.startswith("atr") and tr not in ("atr_close",):
+        x.update(trail="chandelier", trail_k=_num(tr[3:]) or 3.0)
+    cfg = dict(cfg, filters=f, exits=x)
+    p = dict(cfg.get("params") or {})
+    if cfg.get("strategy") == "ichimoku" and p.get("preset") not in (None, *ICHI_PRESET):
+        p["preset"] = "market"
+    cfg["params"] = p
+    return cfg
+
+
 def default_cfg(**over):
     c = copy.deepcopy(DEFAULTS)
     for k, v in over.items():
-        c[k] = copy.deepcopy(v)
+        if k in GROUPS and isinstance(v, dict):
+            c[k] = dict(c[k], **copy.deepcopy(v))
+        else:
+            c[k] = copy.deepcopy(v)
     return normalize(c)
 
 
 def normalize(cfg):
-    """Eksik alanları doldur, bilinmeyen seçenekleri varsayılana çek, parametreleri stratejinin değerleriyle tamamla."""
+    """Eksik alanları doldur, sayıları sınırlara çek, etkisiz alanları varsayılana döndür."""
+    cfg = _compat(copy.deepcopy(cfg or {}))
     c = copy.deepcopy(DEFAULTS)
-    cfg = copy.deepcopy(cfg or {})
     for k in ("strategy", "universe", "years", "holdout", "direction"):
         if k in cfg:
             c[k] = cfg[k]
@@ -127,33 +385,16 @@ def normalize(cfg):
         c["strategy"] = DEFAULTS["strategy"]
     if c["universe"] not in UNIVERSES:
         c["universe"] = DEFAULTS["universe"]
-    c["years"] = int(c["years"]) if int(c["years"]) in YEARS else DEFAULTS["years"]
-    c["holdout"] = int(c["holdout"]) if int(c["holdout"]) in HOLDOUT else DEFAULTS["holdout"]
+    c["years"] = int(c["years"]) if _num(c["years"]) in YEARS else DEFAULTS["years"]
+    c["holdout"] = int(c["holdout"]) if _num(c["holdout"]) in HOLDOUT else DEFAULTS["holdout"]
     sides = STRATEGIES[c["strategy"]][1]
     if c["direction"] not in DIRECTIONS or (c["direction"] != "long" and "short" not in sides):
         c["direction"] = STRAT_DIR[c["strategy"]]
     c["tickers"] = clean_tickers(cfg.get("tickers") or []) if c["universe"] == "custom" else []
-    p = dict(PARAM_DEFAULTS.get(c["strategy"], {}))
-    for k, v in (cfg.get("params") or {}).items():
-        if k in PARAM_OPTS.get(c["strategy"], {}) and v in PARAM_OPTS[c["strategy"]][k]:
-            p[k] = v
-    c["params"] = p
-    for grp, opts in (("filters", FILTER_OPTS), ("exits", EXIT_OPTS)):
-        src = cfg.get(grp) or {}
-        for k, o in opts.items():
-            v = src.get(k, c[grp][k])
-            if k == "time":
-                try:
-                    v = int(v)
-                except (TypeError, ValueError):
-                    v = 0
-            c[grp][k] = v if v in o else c[grp][k]
-    s = cfg.get("sizing") or {}
-    c["sizing"]["amount"] = float(s.get("amount", 10000) or 10000)
-    c["sizing"]["volscale"] = s.get("volscale", "off") if s.get("volscale", "off") in SIZING_OPTS["volscale"] else "off"
-    k_ = cfg.get("costs") or {}
-    c["costs"]["comm"] = float(k_.get("comm", 0.10))
-    c["costs"]["slip"] = float(k_.get("slip", 0.05))
+    crypto = is_crypto(c)
+    c["params"] = norm_group(PARAM_SPEC.get(c["strategy"], []), cfg.get("params"), crypto)
+    for grp, spec in GROUPS.items():
+        c[grp] = norm_group(spec, cfg.get(grp), crypto)
     return c
 
 
@@ -190,41 +431,43 @@ def diff(parent, child):
     return [(k, a.get(k), b.get(k)) for k in keys if a.get(k) != b.get(k)]
 
 
-def describe(key, old, new):
-    return f"{nice_key(key)}: {nice_val(key, old)} → {nice_val(key, new)}"
+def describe(key, old, new, strategy=None):
+    return f"{nice_key(key, strategy)}: {nice_val(key, old, strategy)} → {nice_val(key, new, strategy)}"
 
 
-def nice_key(key):
+_TOP = {"strategy": "Strategy", "universe": "Universe", "years": "Lookback (years)", "holdout": "Hold-out (%)",
+        "direction": "Direction", "tickers": "Tickers"}
+
+
+def nice_key(key, strategy=None):
     grp, _, k = key.partition(".")
-    if grp == "filters":
-        return FILTER_LABELS.get(k, k)
-    if grp == "exits":
-        return EXIT_LABELS.get(k, k)
-    if grp == "params":
-        return PARAM_LABELS.get(k, k)
-    return {"strategy": "Strategy", "universe": "Universe", "years": "Lookback (years)", "holdout": "Hold-out (%)",
-            "direction": "Direction", "tickers": "Tickers", "sizing.amount": "Amount per trade",
-            "sizing.volscale": "Volatility sizing",
-            "costs.comm": "Commission (%)", "costs.slip": "Slippage (%)"}.get(key, key)
+    f = (field(grp, k, strategy) or field(grp, k)) if k else None
+    return f["label"] if f else _TOP.get(key, key)
 
 
-def nice_val(key, v):
+def fmt_num(v):
+    x = _num(v)
+    if x is None:
+        return str(v)
+    return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 and abs(x) >= 1000 else f"{x:g}"
+
+
+def nice_val(key, v, strategy=None):
     grp, _, k = key.partition(".")
-    if grp == "filters":
-        return FILTER_OPTS.get(k, {}).get(v, v)
-    if grp == "exits":
-        return EXIT_OPTS.get(k, {}).get(v, v)
-    if key == "strategy":
-        return strat_label(v)
-    if key == "universe":
-        return UNIVERSES.get(v, v)
-    if key == "direction":
-        return DIRECTIONS.get(v, v)
-    if key == "params.preset":
-        return PRESET_LABELS.get(v, v)
-    if key == "sizing.volscale":
-        return SIZING_OPTS["volscale"].get(v, v)
-    return v
+    if not k:
+        if key == "strategy":
+            return strat_label(v)
+        if key == "universe":
+            return UNIVERSES.get(v, v)
+        if key == "direction":
+            return DIRECTIONS.get(v, v)
+        return v
+    f = field(grp, k, strategy) or field(grp, k)
+    if f is None:
+        return v
+    if f["type"] == "choice":
+        return f["opts"].get(v, v)
+    return fmt_num(v)
 
 
 def cfg_hash(cfg):
@@ -232,11 +475,27 @@ def cfg_hash(cfg):
     return hashlib.sha1(s.encode("utf-8")).hexdigest()[:6]
 
 
+def _active(grp, vals, crypto, skip_default=True):
+    """Bir grubun etkili ve varsayılandan farklı ayarları → ['ad=değer', …] (özet için)."""
+    out = []
+    for f in GROUPS[grp]:
+        if not visible(f, vals, crypto):
+            continue
+        v = vals.get(f["key"])
+        if skip_default and v == f["default"]:
+            continue
+        out.append(f"{f['key']}={fmt_num(v) if f['type'] != 'choice' else v}")
+    return out
+
+
 def summary(cfg):
     """Tek satırlık özet (ledger / notlar için)."""
     c = normalize(cfg)
-    on = [f"{FILTER_LABELS[k]}={v}" for k, v in c["filters"].items() if v != "off"]
-    ex = [f"{EXIT_LABELS[k]}={v}" for k, v in c["exits"].items() if v not in ("strategy", 0)]
-    p = ", ".join(f"{k}={v}" for k, v in c["params"].items())
+    cr = is_crypto(c)
+    p = ", ".join(f"{k}={fmt_num(v)}" for k, v in c["params"].items())
+    fl = _active("filters", c["filters"], cr)
+    ex = _active("exits", c["exits"], cr)
+    sz = _active("sizing", c["sizing"], cr) + _active("costs", c["costs"], cr)
     return (f"{strat_label(c['strategy'])} · {UNIVERSES[c['universe']]} · {c['years']}y · hold-out {c['holdout']} % · "
-            f"{c['direction']} · params [{p}] · filters [{', '.join(on) or 'none'}] · exits [{', '.join(ex) or 'strategy'}]")
+            f"{c['direction']} · params [{p}] · filters [{', '.join(fl) or 'none'}] · exits [{', '.join(ex) or 'strategy'}]"
+            + (f" · sizing/costs [{', '.join(sz)}]" if sz else ""))

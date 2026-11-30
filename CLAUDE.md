@@ -37,7 +37,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.0)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.1)
+- v1.1: settings are a typed spec in `config.py` (`PARAM_SPEC`, `FILTER_SPEC`, `EXIT_SPEC`, `SIZING_SPEC`,
+  `COST_SPEC`: choice or number with limits and `show` conditions). The form, `normalize`, `diff` and `summary` all
+  read it; fields that have no effect are reset to their default so they never count as a change. Old v1.0 option
+  names are translated in `config._compat`. Lab-only strategy `donch_atr` (Poluri 2026). Exits: `exits.simulate`
+  (strategy defaults unchanged + ATR / % / swing stop, R / ATR / % / partial targets, chandelier, close − k·ATR, %,
+  SuperTrend, PSAR, MA, channel trailing, trailing start, break-even, time, opposite signal).
 - A second Streamlit app in this repo (Streamlit Cloud: same repo, main file `backtest_app.py`). It imports
   `engine.py` for the signals and nothing else from Pulse. Storage: `[pulse_store]` secrets → private data repo,
   folder `btlab/` only (Pulse uses `pulse/`); without secrets a local folder (`BTLAB_STORE`, default `.btlab_runs/`).

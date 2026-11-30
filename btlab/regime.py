@@ -132,11 +132,11 @@ def suggestions(trades, mats, gaps, cfg, crypto=False):
         if side == "Short" and bull.get("n", 0) >= 20 and bull.get("pf", 9) < 0.9 and f["trend_short"] == "off":
             add(side, f"Shorts in bull markets lose (PF {bull['pf']:.2f}, {bull['n']} trades, P/L {bull['pnl']:,.0f} $). "
                       "Test: shorts only while the index is below its SMA200.",
-                {"filters.trend_short": "sma200"}, -min(0.0, bull["pnl"]))
+                {"filters.trend_short": "sma"}, -min(0.0, bull["pnl"]))
         if side == "Long" and bear.get("n", 0) >= 20 and bear.get("pf", 9) < 0.9 and f["trend_long"] == "off":
             add(side, f"Longs while the index is below its SMA200 lose (PF {bear['pf']:.2f}, {bear['n']} trades). "
                       "Test: longs only above the SMA200.",
-                {"filters.trend_long": "sma200"}, -min(0.0, bear["pnl"]))
+                {"filters.trend_long": "sma"}, -min(0.0, bear["pnl"]))
         if side == "Long" and xb.get("n", 0) >= 10 and xb.get("pf", 9) < 0.8 and bear.get("pf", 0) >= 1.0 \
                 and cfg["sizing"]["volscale"] == "off":
             add(side, f"Longs lose in true bear phases (ex post PF {xb['pf']:.2f}), but an SMA200 lock would also remove "
@@ -156,14 +156,14 @@ def suggestions(trades, mats, gaps, cfg, crypto=False):
                      if el else 0)
             if pf_el > 1.5 and f["vol"] == "off":
                 add(side, f"Longs barely earn in calm markets (PF {calm['pf']:.2f}, {calm['n']} trades) but do well when "
-                          f"{vname} is higher. Test: entries only at {vname} ≥ 20.",
-                    {"filters.vol": "elevated"}, -min(0.0, calm["pnl"]),
+                          f"{vname} is higher. Test: entries only at {vname} ≥ {50 if crypto else 20}.",
+                    {"filters.vol": "above"}, -min(0.0, calm["pnl"]),
                     "Based on few market episodes — check that the effect holds in other years.")
         ch = _row(mats.get("chop", {}), side, "choppy")
         if ch.get("n", 0) >= 30 and ch.get("pf", 9) < 0.85 and f["chop"] == "off":
             add(side, f"{side}s lose in sideways markets (PF {ch['pf']:.2f}, {ch['n']} trades). "
                       "Test: no entries when the index efficiency ratio is below 0.10.",
-                {"filters.chop": "er"}, -min(0.0, ch["pnl"]),
+                {"filters.chop": "on"}, -min(0.0, ch["pnl"]),
                 "Studies find chop indicators unreliable — check neighbouring settings before trusting it.")
         wk = _row(mats.get("breadth", {}), side, "weak" if side == "Long" else "broad")
         if wk.get("n", 0) >= 20 and wk.get("pf", 9) < 0.8 and f["breadth"] == "off":
@@ -172,11 +172,24 @@ def suggestions(trades, mats, gaps, cfg, crypto=False):
         stk = _row(mats.get("stock", {}), side, "below" if side == "Long" else "above")
         if stk.get("n", 0) >= 20 and stk.get("pf", 9) < 0.85 and f["stock_trend"] == "off":
             add(side, f"{side}s against the stock's own SMA200 lose (PF {stk['pf']:.2f}, {stk['n']} trades). "
-                      "Test the stock-trend filter.", {"filters.stock_trend": "sma200"}, -min(0.0, stk["pnl"]))
+                      "Test the stock-trend filter.", {"filters.stock_trend": "sma"}, -min(0.0, stk["pnl"]))
         bg = _row(mats.get("gap_entry", {}), side, "big (> 1 ATR)")
         if bg.get("n", 0) >= 15 and bg.get("pf", 9) < 0.85 and f["gap"] == "off":
             add(side, f"Entries after a big opening gap lose (PF {bg['pf']:.2f}, {bg['n']} trades). "
-                      "Test the entry gap filter.", {"filters.gap": "atr1"}, -min(0.0, bg["pnl"]))
+                      "Test the entry gap filter.", {"filters.gap": "on"}, -min(0.0, bg["pnl"]))
+        losers = []
+        for t in trades:
+            if t["side"] != side or t["pnl"] >= 0:
+                continue
+            risk = abs(t["entry_price"] - t["stop"]) if np.isfinite(t["stop"]) else 0.0
+            if risk > 0:
+                losers.append((t["mfe_pct"] / 100.0 * t["entry_price"] / risk, t["pnl"]))
+        gave = [x for x in losers if x[0] >= 1.0]
+        if len(losers) >= 30 and len(gave) / len(losers) >= 0.25 and cfg["exits"].get("breakeven") in ("strategy", "off"):
+            add(side, f"{len(gave)} of {len(losers)} losing {side.lower()}s were at least 1 R in profit before they "
+                      "turned. Test: move the stop to break-even after 1 R.",
+                {"exits.breakeven": "r"}, -sum(p_ for _, p_ in gave) * 0.5,
+                "Break-even stops also cut trades that dip and recover — compare the profit factor, not only the win rate.")
         g = gaps.get(side, {})
         if g.get("gap_extra_share_of_losses", 0) > 15:
             add(side, f"Overnight gaps through the stop cost {-g['gap_extra_loss']:,.0f} $ beyond the stop "

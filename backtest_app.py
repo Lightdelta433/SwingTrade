@@ -173,6 +173,36 @@ def _opt(label, options, labels, cur, key):
                         else str(k), key=key)
 
 
+def _decimals(step):
+    t = f"{step:.6f}".rstrip("0").rstrip(".")
+    return len(t.split(".")[1]) if "." in t else 0
+
+
+def group_inputs(spec, cur, crypto, prefix, fv):
+    """Bir ayar grubunun alanları: seçimler tıklamalı liste, sayılar serbest giriş (sınırlar içinde). Bir alan yalnız
+    etkiliyken görünür (ör. VIX eşiği yalnız VIX filtresi açıkken)."""
+    vals = {}
+    for f in spec:
+        if not C.visible(f, vals, crypto):
+            vals[f["key"]] = f["default"]
+            continue
+        v = cur.get(f["key"], f["default"])
+        key = f"w_{prefix}_{f['key']}_{fv}"
+        if f["type"] == "choice":
+            vals[f["key"]] = _opt(f["label"], list(f["opts"]), f["opts"], v, key)
+        elif f["type"] == "int":
+            vals[f["key"]] = int(st.number_input(f["label"], min_value=int(f["min"]), max_value=int(f["max"]),
+                                                 value=int(min(max(int(v), f["min"]), f["max"])), step=int(f["step"]),
+                                                 key=key, help=f.get("help") or None))
+        else:
+            d = _decimals(f["step"])
+            vals[f["key"]] = float(st.number_input(f["label"], min_value=float(f["min"]), max_value=float(f["max"]),
+                                                   value=float(min(max(float(v), f["min"]), f["max"])),
+                                                   step=float(f["step"]), format=f"%.{d}f", key=key,
+                                                   help=f.get("help") or None))
+    return vals
+
+
 def form(ledger):
     fv = ss.setdefault("fv", 0)
     cur = C.normalize(ss.get("form_cfg") or C.default_cfg())
@@ -211,39 +241,29 @@ def form(ledger):
         sides = C.STRATEGIES[c["strategy"]][1]
         if len(sides) > 1:
             d_ = cur["direction"] if cur["strategy"] == c["strategy"] else C.STRAT_DIR[c["strategy"]]
-            c["direction"] = _opt("Direction", C.DIRECTIONS, C.DIRECTIONS, d_, f"w_dir_{fv}")
+            c["direction"] = _opt("Direction", C.DIRECTIONS, C.DIRECTIONS, d_, f"w_dir_{c['strategy']}_{fv}")
         else:
             c["direction"] = "long"
+        crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
         with st.expander("Strategy parameters", expanded=False):
-            c["params"] = {}
-            for k, opts in C.PARAM_OPTS.get(c["strategy"], {}).items():
-                lab_ = C.PRESET_LABELS if k == "preset" else ({1: "on", 0: "off"} if k == "bounce" else {})
-                c["params"][k] = _opt(C.PARAM_LABELS.get(k, k), opts, lab_, p_cur.get(k), f"w_p_{c['strategy']}_{k}_{fv}")
+            if c["strategy"] == "donch_atr":
+                st.caption("Poluri (2026): close beyond the N-day channel, with the EMA trend and only while the ATR is at "
+                           "least ratio × its average. Stop k × ATR from entry, trailing stop close − k × ATR, reversal on "
+                           "an opposite signal. Entry here at the next open (the paper uses the signal close).")
+            c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv)
+        f_spec = [f for f in C.FILTER_SPEC if not (c["direction"] == "long" and f["key"] in ("trend_short", "panic"))]
         with st.expander("Filters (regime and entry)", expanded=False):
-            c["filters"] = {}
-            for k, opts in C.FILTER_OPTS.items():
-                if k == "trend_short" and c["direction"] == "long":
-                    c["filters"][k] = "off"
-                    continue
-                if k == "panic" and c["direction"] == "long":
-                    c["filters"][k] = "off"
-                    continue
-                c["filters"][k] = _opt(C.FILTER_LABELS[k], opts, opts, cur["filters"].get(k, "off"), f"w_f_{k}_{fv}")
+            st.caption("VIX filters use the VIX for stocks and the 30-day realized volatility (% p.a.) for crypto. "
+                       "All values are known at the signal day's close.")
+            c["filters"] = group_inputs(f_spec, cur["filters"], crypto, "f", fv)
         with st.expander("Exits", expanded=False):
-            c["exits"] = {}
-            for k, opts in C.EXIT_OPTS.items():
-                c["exits"][k] = _opt(C.EXIT_LABELS[k], opts, opts, cur["exits"].get(k), f"w_x_{k}_{fv}")
+            st.caption("“Strategy default” keeps the Pulse bot's rules. Trailing levels are updated after each close and "
+                       "apply from the next day; stop and target in the same candle → stop first.")
+            c["exits"] = group_inputs(C.EXIT_SPEC, cur["exits"], crypto, "x", fv)
         with st.expander("Position size and costs", expanded=False):
-            c["sizing"] = {"amount": _opt("Amount per trade ($)", C.SIZING_OPTS["amount"], {a: f"{a:,.0f} $" for a in
-                                                                                          C.SIZING_OPTS["amount"]},
-                                          int(cur["sizing"]["amount"]), f"w_amt_{fv}"),
-                           "volscale": _opt("Volatility sizing", C.SIZING_OPTS["volscale"], C.SIZING_OPTS["volscale"],
-                                            cur["sizing"]["volscale"], f"w_vs_{fv}")}
-            c["costs"] = {"comm": _opt("Commission per side", C.COST_OPTS["comm"], {x: f"{x:.2f} %" for x in C.COST_OPTS["comm"]},
-                                       float(cur["costs"]["comm"]), f"w_comm_{fv}"),
-                          "slip": _opt("Slippage per side", C.COST_OPTS["slip"], {x: f"{x:.2f} %" for x in C.COST_OPTS["slip"]},
-                                       float(cur["costs"]["slip"]), f"w_slip_{fv}")}
+            c["sizing"] = group_inputs(C.SIZING_SPEC, cur["sizing"], crypto, "s", fv)
+            c["costs"] = group_inputs(C.COST_SPEC, cur["costs"], crypto, "k", fv)
         cfg = C.normalize(c)
         ss.form_cfg = cfg
         parent = load_rec(ss.parent_id) if ss.get("parent_id") else None
@@ -254,10 +274,10 @@ def form(ledger):
                 st.info("No change yet against the parent run — change exactly one setting.")
                 ok_run = False
             elif len(dd) == 1:
-                st.success("One change: " + C.describe(*dd[0]))
+                st.success("One change: " + C.describe(*dd[0], cfg["strategy"]))
             else:
                 st.warning(f"{len(dd)} changes against the parent — the comparison will not show which change "
-                           "did what:\n\n" + "\n".join("• " + C.describe(*x) for x in dd))
+                           "did what:\n\n" + "\n".join("• " + C.describe(*x, cfg["strategy"]) for x in dd))
                 ok_run = st.checkbox("Run anyway (marked as not comparable)", key=f"w_force_{fv}")
         if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
             st.caption("⏱ Pattern breakout checks every candidate day with the full pattern engine — on a large "
@@ -384,7 +404,8 @@ def regime_tables(rec):
                      .style.format({"Share %": "{:.1f}", "Loss beyond the stop $": "{:,.0f}",
                                     "Share of the side's losses %": "{:.0f}"}), hide_index=True, width="stretch")
     if rec.get("blocked"):
-        names = dict(C.FILTER_LABELS, plan="No valid trade plan (stop / target)", not_in_index="Not in the index on that day")
+        names = dict({f["key"]: f["label"] for f in C.FILTER_SPEC}, plan="No valid trade plan (stop / target)",
+                     not_in_index="Not in the index on that day")
         st.markdown("#### Signals removed by filters")
         st.dataframe(pd.DataFrame([{"Reason": names.get(k, k), "Signals": v} for k, v in rec["blocked"].items()]),
                      hide_index=True, width="stretch")
@@ -484,6 +505,8 @@ def show_result(res):
             continue
         v = ck.get(k) or {}
         b += badge(bool(v.get("ok")), v.get("text", t), warn=k in ("sample", "data"))
+    for w_ in rec.get("warnings") or []:
+        b += badge(False, w_, warn=True)
     st.markdown(f'<div class="bt-card">{b}<div class="bt-mut" style="margin-top:6px">Universe: {u.get("source", "")} · '
                 f'{"point-in-time membership" if u.get("pit") else "current list only"}. {u.get("survivorship", "")}'
                 f'{(" · ⚠ " + u["error"]) if u.get("error") else ""}</div></div>', unsafe_allow_html=True)

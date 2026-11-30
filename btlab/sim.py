@@ -61,7 +61,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     tickers = list(uni.get("tickers") or [])
     crypto = bool(tickers) and all(t.endswith("-USD") for t in tickers)
     idx_sym = "BTC-USD" if crypto else uni["index"]
-    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else [])
+    fl = cfg["filters"]
+    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
+        (["^VIX3M"] if fl["vix_term"] != "off" and not crypto else [])
     warm = start - pd.Timedelta(days=WARMUP_DAYS)
     prog(0.05, f"Prices for {len(tickers)} symbols")
     data = source.load(list(dict.fromkeys(tickers + extra)), warm, end,
@@ -75,7 +77,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     closes = None
     if len(have) >= 20:
         closes = pd.DataFrame({t: data[t]["Close"] for t in have}).reindex(idx_df.index).ffill(limit=5)
-    market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None)
+    vix3m_df = data.get("^VIX3M") if fl["vix_term"] != "off" and not crypto else None
+    market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None, p=fl, vix3m_df=vix3m_df)
     ctx = {"ai_regime": market.ai_regime}
     span = end - start
     cal = calendar({s_: data[s_] for s_ in have}, start, end)
@@ -93,7 +96,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         rg.expost_phases(ic[(ic.index >= warm) & (ic.index <= dev_end)])
     members = uni.get("members")
     ctx_tag = "" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}"
-    blocked, h_blocked = {}, {}
+    blocked, h_blocked, nodata, n_eval = {}, {}, {}, 0
     trades = []
     n_sig, h_sig = 0, 0
     t_sig = time.time()
@@ -132,7 +135,18 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
             above = (G.c[i] > sm) if sm == sm else None
             a_i = G.atr_at(i)
             gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0
-            ok, why = flt.allow(cfg["filters"], sg["long"], ms, above, gap_atr)
+            stock = {"above": None, "atr_ratio": None}
+            if fl["stock_trend"] != "off":
+                m_ = G.ma(fl["stock_trend"], fl["stock_n"])[i]
+                stock["above"] = bool(G.c[i] > m_) if m_ == m_ else None
+            if fl["atr_regime"] != "off":
+                av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])[i]
+                stock["atr_ratio"] = float(G.atr_n(fl["atr_n"])[i] / av_) if av_ == av_ and av_ > 0 else None
+            ok, why, nd = flt.allow(fl, sg["long"], ms, stock, gap_atr, crypto)
+            if is_dev:
+                n_eval += 1
+                for k_ in nd:
+                    nodata[k_] = nodata.get(k_, 0) + 1
             if not ok:
                 bl[why] = bl.get(why, 0) + 1
                 i += 1
@@ -143,12 +157,18 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                 bl["plan"] = bl.get("plan", 0) + 1
                 i += 1
                 continue
-            parts, xi, stop0, sd2 = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap if is_dev else None)
+            sim_ = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap if is_dev else None,
+                                opp=(lambda j, _l=sg["long"]: G.opposite(j, _l)))
+            if sim_ is None:
+                bl["plan"] = bl.get("plan", 0) + 1
+                i += 1
+                continue
+            parts, xi, stop0, sd2 = sim_
             tr = _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd2, ms, above, gap_atr, xp_dev if is_dev else xp_all,
                         crypto, market)
             tr["period"] = "dev" if is_dev else "holdout"
             trades.append(tr)
-            i = max(xi, i + 1)
+            i = (xi - 1) if parts[-1][3] == "Reverse" else max(xi, i + 1)   # ters sinyal: aynı açılışta yeni giriş
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
     dev = [t for t in trades if t["period"] == "dev"]
@@ -205,7 +225,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     checks = {}
     if run_checks:
         prog(0.92, "Lookahead test")
-        checks = _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, crypto, qqq_df)
+        checks = _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, crypto, qqq_df, vix3m_df)
     checks["holdout_seal"] = _seal(dev, equity, hold_start, dev_end, bool(cfg["holdout"]))
     if "lookahead_ok" in checks:
         checks["lookahead_ok"] = bool(checks["lookahead_ok"]) and bool(checks["holdout_seal"]["ok"])
@@ -216,7 +236,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     if parent is not None:
         dd = C.diff(parent["cfg"], cfg)
         n_changes = len(dd)
-        change = [{"key": k, "old": o, "new": n, "text": C.describe(k, o, n)} for k, o, n in dd]
+        change = [{"key": k, "old": o, "new": n, "text": C.describe(k, o, n, cfg["strategy"])} for k, o, n in dd]
     rec = {
         "run_id": rid, "created": created, "source": source_tag, "btlab_version": BTLAB_VERSION,
         "engine_version": getattr(stg.en, "ENGINE_VERSION", ""), "cfg": cfg, "summary": C.summary(cfg),
@@ -230,6 +250,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                  "prices": "Yahoo daily candles, auto_adjust=False (split-adjusted close, like Pulse)"},
         "metrics": {"dev": res_dev}, "holdout_viewed": False, "holdout_sealed": hold_out is not None,
         "signals": n_sig, "blocked": blocked, "regime": reg, "suggestions": sugg, "checks": checks,
+        "warnings": _warnings(nodata, n_eval, cfg, crypto),
         "timing": {"total_s": round(time.time() - t_start, 1), "signals_s": round(t_sig, 1)},
     }
     rec["verdict"] = verdict(rec, parent)
@@ -248,7 +269,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     entry = float(G.o[ei])
     sz = cfg["sizing"]
     qty = float(sz["amount"]) / entry
-    inv = flt.vol_scale(ms, crypto) if sz["volscale"] == "on" else 1.0
+    inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
     qty *= inv
     rate = (cfg["costs"]["comm"] + cfg["costs"]["slip"]) / 100.0
     costs = [(d[ei], rate * qty * entry)]
@@ -261,12 +282,12 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         xp_sum += q * px
         q_sum += q
         pp.append((d[j], float(px), float(q)))
-        w = ext.why_text(G.key, why, cfg["exits"])
+        w = ext.why_text(G.key, why, cfg["exits"], G.P, lng)
         if why in ("TP1",) and len(parts) > 1:
             txt.append(f"{w} {q * 100:.0f} % @ {px:.2f} ({d[j].date()})")
         else:
             txt.append(w + (" — gap through the stop, filled at the open" if gap else ""))
-        if why in ("SL", "BE", "Trail"):
+        if why in ("SL", "BE", "Trail", "TrailLoss"):
             stop_exit = True
             if gap and lvl is not None:
                 gap_exit = True
@@ -277,7 +298,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     last = parts[-1]
     if last[3] in ("Open", "End"):
         xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
-    elif last[4] or last[3] == "Time":
+    elif last[4] or last[3] in ("Time", "MA", "Reverse"):
         xt = "00:00 UTC (open)" if crypto else "09:30 (open)"
     else:
         xt = "intraday"
@@ -319,7 +340,7 @@ def trades_frame(trades):
     return df.sort_values(["entry_date", "ticker"]).reset_index(drop=True)
 
 
-def _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, crypto, qqq_df):
+def _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, crypto, qqq_df, vix3m_df=None):
     by = {}
     for t in trades:
         by[t["ticker"]] = by.get(t["ticker"], 0) + 1
@@ -336,7 +357,8 @@ def _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, cr
     except Exception as ex:
         out["lookahead_signals"] = {"ok": False, "text": f"Lookahead test failed to run ({type(ex).__name__}: {ex})"}
     try:
-        out["lookahead_filters"] = chk.lookahead_market(chk.market_builder(vix_df, closes, crypto, qqq_df), idx_df)
+        out["lookahead_filters"] = chk.lookahead_market(
+            chk.market_builder(vix_df, closes, crypto, qqq_df, cfg["filters"], vix3m_df), idx_df)
     except Exception as ex:
         out["lookahead_filters"] = {"ok": False, "text": f"Filter test failed to run ({type(ex).__name__}: {ex})"}
     out["execution"] = chk.execution(trades, data)
@@ -344,6 +366,18 @@ def _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, cr
     out["sample"] = chk.sample_size([t for t in trades if t["period"] == "dev"])
     out["lookahead_ok"] = bool(out["lookahead_signals"].get("ok")) and bool(out["lookahead_filters"].get("ok")) \
         and bool(out["execution"].get("ok"))
+    return out
+
+
+def _warnings(nodata, n_eval, cfg, crypto):
+    """Veri olmadığı için çoğu sinyalde çalışamayan filtreler (ör. VIX3M eksik) — sonuç bu filtreyi test etmiş sayılmaz."""
+    out = []
+    for k, v in nodata.items():
+        share = 100.0 * v / max(1, n_eval)
+        if share >= 5:
+            f = C.field("filters", k)
+            out.append(f"{f['label'] if f else k}: no data for {share:.0f} % of the signals — the filter did not act there"
+                       + (" (VIX3M prices missing)" if k == "vix_term" else ""))
     return out
 
 

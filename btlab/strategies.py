@@ -19,19 +19,26 @@ ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (
 
 
 def strat_params(key, sym, cfg_params):
-    """engine parametreleri + arayüzde seçilen değerler."""
+    """engine parametreleri + arayüzde girilen değerler."""
     p = dict(cfg_params or {})
+    if key == "donch_atr":            # yalnız lab'de (engine'de yok)
+        return {k: (int(v) if k in ("n_entry", "ema_n", "atr_n", "atr_avg_n", "reverse") else float(v)) for k, v in p.items()}
     if key == "ichimoku":
         pre = p.pop("preset", "market")
+        tk = {k: p.pop(k) for k in ("tenkan", "kijun", "senkou") if k in p}
         if pre == "market":
-            P = (en.ichi_market_params(sym, en.ICHI_BOT_BTC, en.ICHI_BOT_MODE) if sym == "BTC-USD"
-                 else en.strat_params("ichimoku", {}))
+            P = (en.ichi_market_params(sym, getattr(en, "ICHI_BOT_BTC", "btc1030"), getattr(en, "ICHI_BOT_MODE", 0))
+                 if sym == "BTC-USD" else en.strat_params("ichimoku", {}))
+        elif pre == "custom":
+            P = en.strat_params("ichimoku", tk)
         else:
             t_, k_, s_ = ICHI_PRESETS[pre]
             P = en.strat_params("ichimoku", {"tenkan": t_, "kijun": k_, "senkou": s_})
         P = dict(P)
         P.update({"bounce": int(p.get("bounce", P.get("bounce", 1))), "max_atr": float(p.get("max_atr", P["max_atr"])),
                   "mode": 0})
+        if float(p.get("adx_min", 0) or 0) > 0:
+            P["adx_min"] = float(p["adx_min"])
         return P
     if key == "ai":
         return {"min_rr": float(p.get("min_rr", 1.5))}
@@ -58,13 +65,60 @@ class _Base:
         a = self.av[i]
         return a if a == a and a > 0 else self.c[i] * 0.02
 
+    # ---- çıkış / filtre yardımcıları (hepsi geçmişe bakar, önbellekli)
+    def atr_n(self, n):
+        """Wilder ATR(n) (RMA) — TradingView ta.atr ile aynı."""
+        cache = self.__dict__.setdefault("_atr_c", {})
+        n = int(n)
+        if n not in cache:
+            cache[n] = self.av if n == 14 else en.atr(self.df, n).to_numpy(dtype=float)
+        return cache[n]
+
+    def atr_avg(self, n, m):
+        cache = self.__dict__.setdefault("_atra_c", {})
+        k = (int(n), int(m))
+        if k not in cache:
+            cache[k] = pd.Series(self.atr_n(n)).rolling(int(m), min_periods=int(m)).mean().to_numpy(float)
+        return cache[k]
+
+    def ma(self, kind, n):
+        cache = self.__dict__.setdefault("_ma_c", {})
+        k = (kind, int(n))
+        if k not in cache:
+            c = self.df["Close"].astype(float)
+            s = c.ewm(span=int(n), adjust=False).mean() if kind == "ema" else c.rolling(int(n), min_periods=int(n)).mean()
+            cache[k] = s.to_numpy(float)
+        return cache[k]
+
+    def opposite(self, j, long_):
+        """j. kapanışta ters yönde (ham) sinyal var mı? — 'Opposite signal' çıkışı için. Yön ayarından bağımsız."""
+        if getattr(self, "key", "") == "ai":
+            return False
+        sl, ss = self.side_long, self.side_short
+        self.side_long, self.side_short = (not long_), (long_ and self.can_short)
+        try:
+            s_ = self.at(j)
+        finally:
+            self.side_long, self.side_short = sl, ss
+        return bool(s_) and s_["long"] != long_
+
 
 class Gen(_Base):
     def __init__(self, df, key, P, direction="both", sym=""):
         self._arrays(df)
         self.key, self.P, self.sym = key, P, sym
         self.side_long = direction in ("both", "long")
-        self.side_short = direction in ("both", "short") and key in ("donchian2", "ichimoku", "divergence")
+        self.can_short = key in ("donchian2", "ichimoku", "divergence", "donch_atr")
+        self.side_short = direction in ("both", "short") and self.can_short
+        if key == "donch_atr":           # Poluri (2026): kanal kırılımı + EMA trendi + ATR rejimi
+            H, L = df["High"].astype(float), df["Low"].astype(float)
+            ne = int(P["n_entry"])
+            self.d_hi = H.rolling(ne, min_periods=ne).max().shift(1).to_numpy(float)
+            self.d_lo = L.rolling(ne, min_periods=ne).min().shift(1).to_numpy(float)
+            en_ = int(P["ema_n"])
+            self.d_ema = df["Close"].astype(float).ewm(span=en_, adjust=False).mean().to_numpy(float) if en_ > 0 else None
+            self.d_atr = self.atr_n(P["atr_n"])
+            self.d_avg = self.atr_avg(P["atr_n"], P["atr_avg_n"]) if int(P["atr_avg_n"]) > 0 else None
         if key == "ichimoku":
             self.rule_l, self.rule_s = en._ichi_rule_masks(df, P)
             self.ichi = en.ichimoku_series(df, P["tenkan"], P["kijun"], P["senkou"])
@@ -80,6 +134,8 @@ class Gen(_Base):
 
     def at(self, i):
         key, P, c, h, l, v = self.key, self.P, self.c, self.h, self.l, self.v
+        if key == "donch_atr":
+            return self._donch_atr(i)
         if key == "donchian2":
             s, nx = self.s, P["n_exit"]
             if self.side_long and s["dir"][i] == 1 and s["hi_e"][i] == s["hi_e"][i] and c[i] > s["hi_e"][i]:
@@ -159,7 +215,33 @@ class Gen(_Base):
                 "reason": (f"Breakout above the flag high {g['base_hi']:.2f} after a +{g['adv']:.0f} % pole · "
                            f"volume {v[i] / m:.1f}× the 20-day average")}
 
+    def _donch_atr(self, i):
+        P, c = self.P, self.c
+        a = self.d_atr[i]
+        if not (a == a and a > 0):
+            return None
+        avg = self.d_avg[i] if self.d_avg is not None else np.nan
+        if self.d_avg is not None and not (avg == avg and a >= float(P["atr_ratio"]) * avg):
+            return None
+        ema = self.d_ema[i] if self.d_ema is not None else np.nan
+        tag = (f" · ATR{int(P['atr_n'])} {a:.2f} ≥ {float(P['atr_ratio']):g} × its {int(P['atr_avg_n'])}-day average {avg:.2f}"
+               if self.d_avg is not None else "")
+        n_ = int(P["n_entry"])
+        risk = float(P["stop_k"]) * a
+        hi, lo = self.d_hi[i], self.d_lo[i]
+        if self.side_long and hi == hi and c[i] > hi and (self.d_ema is None or c[i] > ema):
+            return {"long": True, "stop": None, "risk": risk, "tp1": None, "tp2": None, "kind": f"{n_}-day breakout",
+                    "reason": (f"Close {c[i]:.2f} above the {n_}-day high {hi:.2f}"
+                               + (f" · above EMA{int(P['ema_n'])} {ema:.2f}" if self.d_ema is not None else "") + tag)}
+        if self.side_short and lo == lo and c[i] < lo and (self.d_ema is None or c[i] < ema):
+            return {"long": False, "stop": None, "risk": risk, "tp1": None, "tp2": None, "kind": f"{n_}-day breakdown",
+                    "reason": (f"Close {c[i]:.2f} below the {n_}-day low {lo:.2f}"
+                               + (f" · below EMA{int(P['ema_n'])} {ema:.2f}" if self.d_ema is not None else "") + tag)}
+        return None
+
     def plan(self, sg, px):
+        if sg.get("risk"):                       # risk = k × ATR (stop girişten hesaplanır)
+            return float(sg["risk"]), None, None
         return plan(sg, px, self.P)
 
 
@@ -167,6 +249,8 @@ class AIGen(_Base):
     """Pattern breakout (Pulse AI botu): aday günlerde en.ai_evaluate son 252 mum üzerinde (botun period='1y' gibi),
     en.bot_signal_ai kararı; strateji kuralı olarak piyasa filtresi (SPY ve QQQ EMA50 üstünde) ve min. R/R."""
     key = "ai"
+    can_short = False
+    side_long, side_short = True, False
 
     def __init__(self, df, sym, P, ctx, i_from=0):
         self._arrays(df)

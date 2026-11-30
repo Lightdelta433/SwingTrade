@@ -130,7 +130,7 @@ def main(argv=None):
     elif a.cmd == "compare":
         x, y = (st.load_run(i)["rec"] for i in a.ids[:2])
         for k, o, n in C.diff(x["cfg"], y["cfg"]):
-            print("change:", C.describe(k, o, n))
+            print("change:", C.describe(k, o, n, y["cfg"]["strategy"]))
         for side in ("all", "long", "short"):
             mx, my = x["metrics"]["dev"][side], y["metrics"]["dev"][side]
             print(side, {m: (round(mx.get(m, 0), 3), round(my.get(m, 0), 3))
