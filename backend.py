@@ -38,7 +38,7 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
-BACKEND_VERSION = "5.13"
+BACKEND_VERSION = "5.15"
 
 _LOCK = threading.RLock()
 CFG = {"store": {}, "mail": {}, "push": {}, "app_url": ""}
@@ -964,12 +964,53 @@ def _demo_user(raw):
         a.setdefault("eq", [[time.time(), a.get("start", 25000)]])
         a.setdefault("guard", guard_default())      # v5.4: her hesapta devre kesici (varsayılan 5.000)
         a.setdefault("pend", [])                    # v5.5: bekleyen limit emirleri
+        for b in a.get("bots") or []:               # v5.14 / v5.15: eski botlar yeni kurallara (bir kez)
+            _bot_v514(b)
+            _bot_v515(b)
     order = [i for i in (u.get("order") or []) if i in acc]
     order += [i for i in acc if i not in order]
     u["order"] = order
     if u.get("active") not in acc:
         u["active"] = order[0]
     return u
+
+
+def _bot_v514(b):
+    """v5.14 (sahibin kararları) — eski botlar bir kez taşınır: formasyon botu yalnızca long + piyasa filtresi ·
+    Ichimoku yalnızca Bitcoin · çift botu yeni giriş / pencere (açık çift varken beklenir, sonra taşınır).
+    Süre sınırı ve pozisyon sayısı motorda zaten kalktı (eski cfg değerleri yok sayılır)."""
+    if not isinstance(b, dict) or b.get("v514"):
+        return
+    en = _engine()
+    src = b.get("src")
+    if src == "ai":
+        b["cfg"] = dict(b.get("cfg") or {}, ai_dir="long", regime=True)
+    elif src == "ichimoku":
+        b["ichi"] = dict(b.get("ichi") or {}, mkts=list(en.ICHI_BOT_MARKETS))
+    elif src == "pairs":
+        if b.get("pt"):
+            return
+        pr = dict(b.get("pairs") or {})
+        p_ = dict(pr.get("p") or {})
+        if abs(float(p_.get("entry", 2.0)) - 2.0) < 1e-9:
+            p_["entry"] = en.PAIR_DEFAULTS["entry"]
+        if int(p_.get("win", 60)) == 60:
+            p_["win"] = en.PAIR_DEFAULTS["win"]
+        pr["p"] = en.pair_cfg(p_)
+        b["pairs"] = pr
+    b["v514"] = True
+
+
+def _bot_v515(b):
+    """v5.15 (sahibin kararı): Ichimoku botu sabit Kumo breakout — otomatik aşama kapalı, mod 0, Bitcoin 10/30/60."""
+    if not isinstance(b, dict) or b.get("v515"):
+        return
+    if b.get("src") == "ichimoku":
+        en = _engine()
+        b["ichi"] = dict(b.get("ichi") or {}, auto=False, btc=en.ICHI_BOT_BTC, mkts=list(en.ICHI_BOT_MARKETS))
+        b["params"] = dict(b.get("params") or {}, mode=int(en.ICHI_BOT_MODE))
+        b.pop("auto", None)
+    b["v515"] = True
 
 
 def demo_user(email):
@@ -1967,18 +2008,20 @@ def _eq_point(acct, equity, now, gap=840):
 
 def bot_new(name, src, universe, cfg=None, flt=None, params=None, ichi=None, pairs=None, rot=None):
     """src: 'ai' (formasyon kırılımı) · 'filter' (kendi filtren) · v4.9: 'donchian2' · 'flag' (hazır stratejiler).
-    v5.3: Ichimoku botu yalnızca seçilen piyasalarda (altın, gümüş, petrol, Bitcoin) long + short işlem yapar;
-    ichi = {'mkts': [...], 'btc': 'btc1030'} — her piyasa kendi ön ayarıyla."""
+    v5.3: Ichimoku botu yalnızca seçilen piyasalarda long + short işlem yapar; ichi = {'mkts': [...], 'btc': ...}.
+    v5.14: Ichimoku botu yalnızca Bitcoin (ICHI_BOT_MARKETS); formasyon botu yalnızca long + piyasa filtresi."""
     en = _engine()
     src = src if (src in ("filter", "pairs", "rotation") or src in en.STRAT_PARAMS) else "ai"
+    if src == "ai":                          # v5.14: yalnızca long, piyasa filtresi her zaman açık
+        cfg = dict(cfg or {}, ai_dir="long", regime=True)
     b = {"id": secrets.token_hex(4), "name": str(name or "Bot").strip()[:40] or "Bot",
          "on": True, "src": src,
          "universe": "scan" if universe == "scan" else "demo", "cfg": en.bot_cfg(cfg),
          "flt": flt if (src == "filter" and isinstance(flt, dict)) else None,
          "params": en.strat_params(src, params) if src in en.STRAT_PARAMS else None,
-         "created": time.time(), "last": None, "cool": {}}
+         "created": time.time(), "last": None, "cool": {}, "v514": True, "v515": True}
     if src == "ichimoku":
-        ok_ = [m[0] for m in en.ICHI_MARKETS]
+        ok_ = list(en.ICHI_BOT_MARKETS)               # v5.14: Ichimoku botu yalnızca Bitcoin
         mk = [s_ for s_ in ((ichi or {}).get("mkts") or ok_) if s_ in ok_] or ok_
         btc = (ichi or {}).get("btc")
         b["ichi"] = {"mkts": mk, "btc": btc if btc in en.ICHI_BTC else "btc1030",
@@ -2068,7 +2111,8 @@ PAIRS_AUTO_GROUPS = ("US stocks", "ETFs")
 
 
 def ichi_auto_pick(sym, df, bp=None):
-    """v5.12 — Ichimoku-'Stage' automatisch: pro Markt der Modus (0 = Kumo-Ausbruch + Kijun-Trail, 1 = gestaffelt
+    """v5.15: Der Ichimoku-Bot nutzt das nicht mehr (fest Kumo breakout, en.ICHI_BOT_MODE) — bleibt für Vergleiche.
+    v5.12 — Ichimoku-'Stage' automatisch: pro Markt der Modus (0 = Kumo-Ausbruch + Kijun-Trail, 1 = gestaffelt
     ⅓ + ⅔) und bei Bitcoin zusätzlich die Einstellung, die in den letzten 3 Jahren im Backtest besser war
     (Rendite ÷ max. Drawdown, mindestens 3 Trades). Einmal pro Tag und Markt."""
     en = _engine()
@@ -2207,7 +2251,7 @@ def bots_collect(md, acct):
         try:
             if b["src"] == "ai":
                 meta, sides = {}, {}
-                both = en.bot_cfg(b.get("cfg")).get("ai_dir") == "both"      # v5.11: ayı formasyonlarında short
+                both = False                                       # v5.14: formasyon botu yalnızca long
                 if b["universe"] == "scan":
                     snap_ = md.get_market_snapshot()
                     cand, _ = en.ai_prefilter(snap_, None)
@@ -2286,7 +2330,8 @@ def bots_collect(md, acct):
                 evals[b["id"]] = ("rotation", [])
             elif b["src"] == "ichimoku":                           # v5.3: yalnızca altın / gümüş / petrol / Bitcoin
                 ich = b.get("ichi") or {}
-                syms = [s_ for s_ in (ich.get("mkts") or [m[0] for m in en.ICHI_MARKETS]) if inst_ccy(s_)]
+                syms = [s_ for s_ in (ich.get("mkts") or list(en.ICHI_BOT_MARKETS))
+                        if inst_ccy(s_) and s_ in en.ICHI_BOT_MARKETS] or list(en.ICHI_BOT_MARKETS)   # v5.14: Bitcoin
                 daily = md.get_daily_batch(tuple(syms), period="5y") if syms else {}
                 bp = b.get("params") or {}
                 rs, n_ok = [], 0
@@ -2295,14 +2340,12 @@ def bots_collect(md, acct):
                     if not _real(df):
                         continue
                     n_ok += 1
-                    mode_, btc_ = int(bp.get("mode") or 0), ich.get("btc") or "btc1030"
-                    if ich.get("auto"):                            # v5.12: Stage wählt der Bot (Backtest, täglich)
-                        held = (acct.get("pos") or {}).get(f"{t}|{b['id']}")
-                        pk_ = ichi_auto_pick(t, df, bp)
-                        mode_, btc_ = int(pk_["mode"]), pk_["btc"]
-                        if held is not None:                       # offene Position: Modus bleibt, bis sie zu ist
-                            mode_ = 1 if held.get("stage") else 0
-                        data.setdefault("ichi_auto", {}).setdefault(b["id"], {})[t] = dict(pk_, mode=mode_)
+                    # v5.15: sabit Kumo breakout (mod 0, Bitcoin 10/30/60) — otomatik aşama seçimi yok. Eski kademeli
+                    #   pozisyon açıksa kapanana kadar mod 1 kalır (2. kademe tamamlanabilsin).
+                    mode_, btc_ = int(en.ICHI_BOT_MODE), en.ICHI_BOT_BTC
+                    held = (acct.get("pos") or {}).get(f"{t}|{b['id']}")
+                    if held is not None and held.get("stage"):
+                        mode_ = 1
                     P = en.ichi_market_params(t, btc_, mode_,
                                               int(bp.get("bounce", 1)), float(bp.get("max_atr") or 2.0))
                     r = en.strat_evaluate("ichimoku", t, df, meta={"name": en.ichi_market_name(t)}, params=P)
@@ -2506,10 +2549,7 @@ def bots_apply(acct, data, now=None):
                 cur_p = acct["pos"].get(f"{sym}|{bid}")
                 add = bool(cur_p and int(s.get("stage") or 0) == 2 and int(cur_p.get("stage") or 0) == 1
                            and cur_p.get("side", "long") == s.get("side", "long"))      # v5.3: aşama 2 ekleme
-                have = sum(1 for p in acct["pos"].values() if p["owner"] == bid)
-                if have >= cfg["max_pos"] and not add:
-                    note = note or f"position limit reached ({cfg['max_pos']})"
-                    break
+                # v5.14: pozisyon SAYISI sınırı yok — sınır yalnızca para (strateji payı, nakit, %1 risk)
                 if (cur_p and not add) or (sym in cool and not add):
                     continue
                 df = data["i15"].get(sym)
@@ -2525,7 +2565,8 @@ def bots_apply(acct, data, now=None):
                 frac = str(sym).upper().endswith("-USD")             # kripto: kesirli adet
                 short = s.get("side") == "short"
                 used = _bot_used(acct, bid, data["px"], eurusd)      # v5.12: strateji payının dolu kısmı
-                qty = en.bot_size(eq, pend_free(acct), s["entry"], s["stop"], fxm, cfg, frac=frac, used=used)
+                qty = en.bot_size(eq, pend_free(acct), s["entry"], s["stop"], fxm, cfg, frac=frac, used=used,
+                                  pos_max=(100.0 if b["src"] == "ichimoku" else None))    # v5.14: tek piyasa → tavan yok
                 if qty < (0.0001 if frac else 1) and used > 0 and \
                         used >= eq * cfg["strat_pct"] / 100.0 - float(s["entry"]) * fxm:
                     note = note or "strategy size reached (%d %% of the account)" % round(cfg["strat_pct"])
@@ -2536,7 +2577,7 @@ def bots_apply(acct, data, now=None):
                 if qty < (0.0001 if frac else 1):
                     log(b["name"], sym, "skipped — not enough cash for one unit at this risk")
                     continue
-                plan = dict(s, cfg={k: cfg[k] for k in ("trail_atr", "max_days", "tp1_part")}, checked=bars[-1][0])
+                plan = dict(s, cfg={k: cfg[k] for k in ("trail_atr", "tp1_part")}, checked=bars[-1][0])   # v5.14: süre yok
                 if add:                                              # birleşik pozisyonun stopu geri gitmez
                     old = float(cur_p.get("stop") or 0)
                     if old > 0:
@@ -2646,9 +2687,6 @@ def _pairs_apply(acct, b, data, now, eurusd, log, entries=True):
     for k, zz in sorted(zs.items(), key=lambda kv: -abs(kv[1]["z"])):  # 2) girişler — en uç z önce
         if k in openp or k in cool or k in just_closed:
             continue
-        if len(openp) >= cfg["max_pos"]:
-            notes.append("pair limit reached (%d)" % cfg["max_pos"])
-            break
         a_, b_ = k.split("/", 1)
         z, beta = float(zz["z"]), float(zz["beta"])
         d = 1 if z <= -pc["entry"] else (-1 if z >= pc["entry"] else 0)
@@ -2665,7 +2703,12 @@ def _pairs_apply(acct, b, data, now, eurusd, log, entries=True):
         if not (pa and pb and fa and fb):
             notes.append("%s: no live price" % k)
             continue
-        gross = min(en.bot_slot(cfg, val["equity"]), max(0.0, pend_free(acct)) * 0.98)   # v5.12: Anteil ÷ Paare
+        # v5.14: keine feste Paar-Anzahl — jedes Paar ⅓ des Strategie-Anteils, solange der Anteil Platz hat
+        left = val["equity"] * cfg["strat_pct"] / 100.0 - _bot_used(acct, bid, px, eurusd)
+        gross = min(en.pair_slot(cfg, val["equity"]), max(0.0, left), max(0.0, pend_free(acct)) * 0.98)
+        if gross < 0.5 * en.pair_slot(cfg, val["equity"]):
+            notes.append("strategy size reached (%d %% of the account)" % round(cfg["strat_pct"]))
+            break
         na = gross / (1.0 + beta)
         qa, qb = na / (pa * fa), (gross - na) / (pb * fb)
         qa = (int(qa * 10000) / 10000.0) if a_.endswith("-USD") else int(qa)

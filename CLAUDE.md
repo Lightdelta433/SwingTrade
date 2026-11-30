@@ -1,0 +1,70 @@
+# CLAUDE.md — Pulse (Streamlit swing-trade dashboard)
+
+Read this first. Then find code through **CODEMAP.md** (sections, functions, line numbers) and read only the lines you
+need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
+
+## Project
+- Pulse is a Streamlit market / swing-trade dashboard, live on Streamlit Community Cloud from this public repo. The
+  owner uploads changed files by hand through the GitHub web page.
+- Modules: `app.py` (UI and pages), `backend.py` (storage, logins, profiles, demo accounts, bots, monitor, mail),
+  `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
+  FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
+  `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
+- Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
+  expressions.
+
+## Conventions
+- Code comments Turkish (some German), UI texts English, README with a German "Neu in vX.Y" section on top.
+- Answer the owner in his language (German or Turkish).
+- Versions stay in sync: APP / ENGINE / DATA / CHART / UI / BACKEND / MACRO / WORKER / BROKER `_VERSION` and
+  `<meta name="pulse-ui">` in `pulse_chart/index.html`. The `pulse-macro` and `pulse-list` metas change only when
+  those files change.
+- New code lines at most ~140 characters.
+- Each version delivers: the changed files (`pulse_chart/index.html` as `pulse_chart_index.html`), `README.md`, a zip
+  with the full folder structure, a preview image and a short summary.
+- After changing code run `python tools/codemap.py` so CODEMAP.md stays correct.
+
+## Fixed UI rules (owner's decisions)
+- Black background.
+- All dropdowns are click-only (no text cursor, no typing) — except "Company" in the position calculator, where new
+  tickers are typed.
+- Entry and order-block markers sit to the right of the chart, not on top of the candles.
+- Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
+  the 15-minute confirmation; Momentum rotation keeps its own settings.
+- Bot rules (v5.14): Pattern breakout trades long only and only while SPY and QQQ are above their 50-day EMA (no
+  Direction / filter choice). No fixed number of positions and no time limit — limits are money only (1 % risk to the
+  stop, at most 10 % of the account per position, the strategy share, cash). The Ichimoku bot trades Bitcoin only.
+- Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
+  short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
+
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.0)
+- A second Streamlit app in this repo (Streamlit Cloud: same repo, main file `backtest_app.py`). It imports
+  `engine.py` for the signals and nothing else from Pulse. Storage: `[pulse_store]` secrets → private data repo,
+  folder `btlab/` only (Pulse uses `pulse/`); without secrets a local folder (`BTLAB_STORE`, default `.btlab_runs/`).
+- Modules: `config` (options, normalize, one-change `diff`), `universe` (S&P 500 / Nasdaq-100 point-in-time from the
+  Wikipedia change lists, Russell 2000 = current IWM list), `data` (Yahoo `auto_adjust=False` / pickle), `strategies`
+  (engine-exact signals: decision at the close of bar i, entry at the open of i+1), `exits` (Pulse bot v5.14 defaults
+  + overrides), `filters` (causal regime: SMA200 ± band, VIX 20/30, panic, breadth, efficiency ratio, gap),
+  `metrics` (equal-capital portfolio, deflated Sharpe), `regime` (matrices, ex-post phases, one-change suggestions),
+  `checks` (truncated-data lookahead tests), `sim` (one run), `store` (Local / GitHub), `cli`.
+- **New chat about backtests:** read `btlab/LAB_NOTES.md` in the private data repo first (every run, its single change
+  and its effect), then `ledger.csv`, then only the runs you need: `runs/<id>/run.json`, `trades_long.csv`,
+  `trades_short.csv` (`.csv.gz` when large; every trade carries its regime labels, MAE / MFE and gap flags).
+- Rules: one change per run (the verdict compares with the parent; more changes = "not comparable"). The hold-out is
+  sealed: development trades close at the last development close, and hold-out results live only in
+  `holdout.json.gz` — never read or open it unless the owner asks for that run (`python -m btlab.cli holdout <id>
+  --yes` records the opening). Every run counts as a trial in the deflated Sharpe, so do not re-run configurations
+  just to check. Any new signal or filter must be causal and must pass `checks.lookahead_signals` /
+  `lookahead_market`.
+- CLI: `python -m btlab.cli run|ledger|show|compare|holdout … --github owner/repo` (token from `GITHUB_TOKEN` or
+  `gh auth token`); prices via `--yahoo` (often blocked in Claude's sandbox) or `--pickle FILE`.
+
+## Data and safety
+- Storage: kv stores `auth`, `profiles`, `demo`, `state`, `shortint` — local `DATA_DIR`, or the private GitHub data
+  repo through `[pulse_store]` (files under `pulse/`). One writer per store: never run the Cloud app and a local / VPS
+  instance on the same data store at the same time (each keeps its own copy, the last write wins, bots trade twice).
+- Passwords and one-time codes only as hashes; the browser backup never contains passwords. Never disable TLS or
+  unset proxies.
+- Never send the owner's e-mail address to external services; the SEC User-Agent stays generic. No secrets in this
+  public repo — `.streamlit/secrets.toml` is git-ignored and must never be uploaded.
+- Commit or push only when the owner asks.

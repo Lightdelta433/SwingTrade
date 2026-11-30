@@ -1,0 +1,17 @@
+"""Pulse Backtest Lab — bir uygulama, tüm stratejiler (giriş: backtest_app.py).
+
+Modüller
+  config      ayarlar, varsayılanlar, iki çalıştırma arasındaki fark (tek değişiklik kuralı)
+  universe    işlem evreni (S&P 500 / Nasdaq-100 tarihsel üyelikle, Russell 2000, kripto, Pulse 175, özel liste)
+  data        fiyatlar (Yahoo veya yerel pickle), veri parmak izi
+  strategies  sinyaller — engine.py ile birebir (Pulse botu ile aynı kurallar)
+  exits       çıkış motoru (strateji varsayılanı + stop / hedef / trailing / süre değişiklikleri)
+  filters     piyasa rejimi (yalnız geçmiş veriyle) ve giriş filtreleri
+  sim         bir çalıştırma: evren → veri → sinyal → filtre → çıkış → işlemler → kennzahlen → rejim → kontroller
+  metrics     Total Return, CAGR, Max Drawdown, Sharpe, Sortino, Win Rate, Profit Factor, DSR …
+  regime      rejim analizi (Bull / Bear, volatilite, genişlik, chop, gap), sonradan tarihleme, öneriler
+  checks      lookahead testi (kesilmiş veriyle aynı sinyaller mi?), yürütme ve veri kontrolleri
+  store       kayıt (yerel klasör veya özel GitHub deposu [pulse_store]), ledger.csv, LAB_NOTES.md
+  cli         Claude için komut satırı (python -m btlab.cli …)
+"""
+BTLAB_VERSION = "1.0"

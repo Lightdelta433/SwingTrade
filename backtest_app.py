@@ -1,0 +1,656 @@
+"""Pulse Backtest Lab — eigene Streamlit-App (zweite App auf Streamlit Cloud, gleiches Repo, Hauptdatei backtest_app.py).
+Eine App für alle Strategien. Rechnen in btlab/, hier nur Oberfläche.
+
+Speicher: [pulse_store] aus den Secrets (privates Daten-Repo, Ordner 'btlab/') — sonst lokal (nicht dauerhaft).
+Optional: [btlab] password_sha256 = "<sha256 des Passworts>" → Passwortabfrage. Daten: Yahoo (lokal: BTLAB_PICKLE)."""
+import hashlib
+import hmac
+import json
+import math
+import os
+
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+
+from btlab import BTLAB_VERSION
+from btlab import config as C
+from btlab import data as D
+from btlab import sim
+from btlab import store as S
+
+st.set_page_config(page_title="Pulse Backtest Lab", page_icon="🧪", layout="wide")
+ss = st.session_state
+
+CSS = """<style>
+.block-container{padding-top:1.4rem;max-width:1500px}
+[data-baseweb="select"]>div,[data-baseweb="select"] input,[data-testid="stSelectbox"] input{cursor:pointer !important}
+[data-baseweb="select"] input,[data-testid="stSelectbox"] input{caret-color:transparent !important;user-select:none}
+.bt-h{font-size:1.65rem;font-weight:700;letter-spacing:-.01em;margin:0;line-height:1.25}
+.bt-sub{color:#9AA3AF;font-size:.86rem;margin:.1rem 0 1rem}
+.bt-card{background:#111317;border:1px solid #1F232A;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.bt-badge{display:inline-block;border-radius:999px;padding:2px 10px;margin:2px 6px 2px 0;font-size:.8rem;
+  border:1px solid #2A2F37}
+.ok{color:#3DDC97;border-color:#1E5A43}.bad{color:#FF6B6B;border-color:#6A2A2A}.warn{color:#F5B544;border-color:#5C4718}
+.bt-k{color:#9AA3AF;font-size:.78rem}.bt-v{font-size:1.15rem;font-weight:650}
+.bt-mut{color:#9AA3AF;font-size:.85rem}
+table.bt{border-collapse:collapse;width:100%;font-size:.9rem}
+table.bt th{color:#9AA3AF;font-weight:600;text-align:right;padding:6px 10px;border-bottom:1px solid #1F232A}
+table.bt th:first-child,table.bt td:first-child{text-align:left}
+table.bt td{text-align:right;padding:6px 10px;border-bottom:1px solid #16191E}
+.pos{color:#3DDC97}.neg{color:#FF6B6B}
+</style>"""
+
+RO_JS = """<script>
+(function(){
+  try {
+    var D = window.parent.document;
+    if (!D || D.getElementById('btlab-ro-js')) return;
+    var s = D.createElement('script');
+    s.id = 'btlab-ro-js';
+    s.textContent = '(' + function(){
+      var D = document, t = null;
+      function fix(){
+        t = null;
+        var l = D.querySelectorAll('[data-baseweb="select"] input, [data-testid="stSelectbox"] input');
+        for (var i = 0; i < l.length; i++) {
+          if (!l[i].readOnly) l[i].readOnly = true;
+          if (l[i].getAttribute('inputmode') !== 'none') l[i].setAttribute('inputmode', 'none');
+        }
+      }
+      fix();
+      new MutationObserver(function(){ if (!t) t = setTimeout(fix, 40); }).observe(D.body, {childList: true, subtree: true});
+    } + ')();';
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>"""
+
+METRIC_ROWS = [("total_return", "Total return", "{:+.1f} %"), ("cagr", "CAGR", "{:+.1f} %"),
+               ("max_drawdown", "Max drawdown", "{:.1f} %"), ("sharpe", "Sharpe ratio", "{:.2f}"),
+               ("sortino", "Sortino ratio", "{:.2f}"), ("win_rate", "Win rate", "{:.1f} %"),
+               ("profit_factor", "Profit factor", "{:.2f}"), ("avg_days", "Avg. trade duration", "{:.1f} days"),
+               ("trades", "Total number of trades", "{:,.0f}"), ("avg_r", "Avg. result per trade", "{:+.2f} R"),
+               ("pnl", "P/L at the amount per trade", "{:+,.0f} $")]
+DELTA_FMT = {"total_return": "{:+.1f} pts", "cagr": "{:+.1f} pts", "max_drawdown": "{:+.1f} pts", "sharpe": "{:+.2f}",
+             "sortino": "{:+.2f}", "win_rate": "{:+.1f} pts", "profit_factor": "{:+.2f}", "avg_days": "{:+.1f} days",
+             "trades": "{:+,.0f}", "avg_r": "{:+.2f} R", "pnl": "{:+,.0f} $"}
+TRADE_VIEW = {"ticker": "Ticker", "entry_date": "Entry date", "entry_time": "Entry time", "entry_price": "Entry price",
+              "entry_reason": "Entry reason", "exit_date": "Exit date", "exit_time": "Exit time", "exit_price": "Exit price",
+              "exit_reason": "Exit reason", "pnl": "P/L $", "pnl_pct": "P/L %", "r_mult": "R", "days": "Days",
+              "setup": "Setup", "qty": "Qty", "stop": "Initial stop", "reg_trend": "Trend (SMA200)",
+              "reg_expost": "Phase (ex post)", "reg_vol": "Volatility", "vix": "VIX / vola", "reg_breadth": "Breadth",
+              "reg_chop": "Chop", "reg_stock": "Stock vs SMA200", "gap_exit": "Gap through stop", "mae_pct": "MAE %",
+              "mfe_pct": "MFE %", "period": "Period", "signal_date": "Signal date"}
+
+
+# ---------------------------------------------------------------- Speicher, Daten, Zugang
+def _secret(section):
+    try:
+        return dict(st.secrets[section])
+    except Exception:
+        return {}
+
+
+@st.cache_resource
+def get_store():
+    s = _secret("pulse_store")
+    if s.get("repo") and s.get("token"):
+        return S.GitHubStore(s["repo"], s["token"], s.get("branch", ""), "btlab")
+    return S.LocalStore(os.environ.get("BTLAB_STORE", ".btlab_runs"))
+
+
+@st.cache_data(ttl=6 * 3600, max_entries=3, show_spinner=False)   # Speicher der Cloud-App (1 GB) schonen
+def _yahoo(tickers, start, end):
+    return D.YahooSource().load(list(tickers), start, end)
+
+
+class CachedYahoo(D.YahooSource):
+    def load(self, tickers, start, end, progress=None):
+        if progress:
+            progress(0.1, f"Prices for {len(tickers)} symbols (Yahoo)")
+        out = _yahoo(tuple(sorted(set(tickers))), str(pd.Timestamp(start).date()), str(pd.Timestamp(end).date()))
+        if progress:
+            progress(1.0, f"Prices loaded ({len(out)} symbols)")
+        return out
+
+
+def get_source():
+    p = os.environ.get("BTLAB_PICKLE")
+    if p and os.path.exists(p):
+        return D.PickleSource(p)
+    return CachedYahoo()
+
+
+def gate():
+    want = _secret("btlab").get("password_sha256", "")
+    if not want or ss.get("bt_auth"):
+        return True
+    st.markdown('<div class="bt-h">🧪 Pulse Backtest Lab</div>', unsafe_allow_html=True)
+    pw = st.text_input("Password", type="password")
+    if pw:
+        if hmac.compare_digest(hashlib.sha256(pw.encode()).hexdigest(), str(want).lower()):
+            ss.bt_auth = True
+            st.rerun()
+        st.error("Wrong password")
+    return False
+
+
+# ---------------------------------------------------------------- Formatierung
+def fmt(v, f="{:.2f}"):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "–"
+    if v != v:
+        return "–"
+    if math.isinf(v) or abs(v) >= 1e8:
+        return "∞"
+    return f.format(v)
+
+
+def cls(v, good_up=True):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return ""
+    if v != v or v == 0:
+        return ""
+    return "pos" if (v > 0) == good_up else "neg"
+
+
+def badge(ok, text, warn=False):
+    c = "ok" if ok else ("warn" if warn else "bad")
+    icon = "✓" if ok else ("!" if warn else "✗")
+    return f'<span class="bt-badge {c}">{icon} {text}</span>'
+
+
+# ---------------------------------------------------------------- Formular
+def _opt(label, options, labels, cur, key):
+    keys = list(options)
+    idx = keys.index(cur) if cur in keys else 0
+    return st.selectbox(label, keys, index=idx, format_func=lambda k: labels.get(k, str(k)) if isinstance(labels, dict)
+                        else str(k), key=key)
+
+
+def form(ledger):
+    fv = ss.setdefault("fv", 0)
+    cur = C.normalize(ss.get("form_cfg") or C.default_cfg())
+    sb = st.sidebar
+    with sb:
+        st.markdown("### Run setup")
+        runs = ledger.sort_values("run_id", ascending=False).head(60) if len(ledger) else ledger
+        ids = ["__new__"] + (list(runs["run_id"]) if len(runs) else [])
+        lab = {"__new__": "New baseline (no parent)"}
+        for _, r in (runs.iterrows() if len(runs) else []):
+            ch = r["change"] if isinstance(r["change"], str) and r["change"] else "baseline"
+            lab[r["run_id"]] = f"{r['run_id'][:15]} · {C.strat_label(r['strategy'])} · {ch[:40]}"
+        pid = ss.get("parent_id") or "__new__"
+        sel = st.selectbox("Start from", ids, index=ids.index(pid) if pid in ids else 0, format_func=lambda k: lab.get(k, k),
+                           key=f"w_parent_{fv}", help="Pick an earlier run to change exactly one thing against it.")
+        if sel != pid:
+            ss.parent_id = None if sel == "__new__" else sel
+            if sel != "__new__":
+                rec = load_rec(sel)
+                if rec:
+                    ss.form_cfg = rec["cfg"]
+            ss.fv += 1
+            st.rerun()
+        c = {}
+        c["strategy"] = _opt("Strategy", C.STRAT_ORDER, {k: C.strat_label(k) for k in C.STRAT_ORDER}, cur["strategy"],
+                             f"w_strategy_{fv}")
+        c["universe"] = _opt("Universe", C.UNIVERSES, C.UNIVERSES, cur["universe"], f"w_universe_{fv}")
+        if c["universe"] == "custom":
+            txt = st.text_area("Tickers (comma or space separated)", ", ".join(cur["tickers"]), key=f"w_tickers_{fv}")
+            c["tickers"] = [x for x in txt.replace(",", " ").split() if x]
+        c["years"] = _opt("Lookback", C.YEARS, {y: f"{y} year{'s' if y > 1 else ''}" for y in C.YEARS}, cur["years"],
+                          f"w_years_{fv}")
+        c["holdout"] = _opt("Locked hold-out test", C.HOLDOUT,
+                            {h: ("none — use the whole period" if h == 0 else f"last {h} % of the period") for h in C.HOLDOUT},
+                            cur["holdout"], f"w_holdout_{fv}")
+        sides = C.STRATEGIES[c["strategy"]][1]
+        if len(sides) > 1:
+            d_ = cur["direction"] if cur["strategy"] == c["strategy"] else C.STRAT_DIR[c["strategy"]]
+            c["direction"] = _opt("Direction", C.DIRECTIONS, C.DIRECTIONS, d_, f"w_dir_{fv}")
+        else:
+            c["direction"] = "long"
+        p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
+        with st.expander("Strategy parameters", expanded=False):
+            c["params"] = {}
+            for k, opts in C.PARAM_OPTS.get(c["strategy"], {}).items():
+                lab_ = C.PRESET_LABELS if k == "preset" else ({1: "on", 0: "off"} if k == "bounce" else {})
+                c["params"][k] = _opt(C.PARAM_LABELS.get(k, k), opts, lab_, p_cur.get(k), f"w_p_{c['strategy']}_{k}_{fv}")
+        with st.expander("Filters (regime and entry)", expanded=False):
+            c["filters"] = {}
+            for k, opts in C.FILTER_OPTS.items():
+                if k == "trend_short" and c["direction"] == "long":
+                    c["filters"][k] = "off"
+                    continue
+                if k == "panic" and c["direction"] == "long":
+                    c["filters"][k] = "off"
+                    continue
+                c["filters"][k] = _opt(C.FILTER_LABELS[k], opts, opts, cur["filters"].get(k, "off"), f"w_f_{k}_{fv}")
+        with st.expander("Exits", expanded=False):
+            c["exits"] = {}
+            for k, opts in C.EXIT_OPTS.items():
+                c["exits"][k] = _opt(C.EXIT_LABELS[k], opts, opts, cur["exits"].get(k), f"w_x_{k}_{fv}")
+        with st.expander("Position size and costs", expanded=False):
+            c["sizing"] = {"amount": _opt("Amount per trade ($)", C.SIZING_OPTS["amount"], {a: f"{a:,.0f} $" for a in
+                                                                                          C.SIZING_OPTS["amount"]},
+                                          int(cur["sizing"]["amount"]), f"w_amt_{fv}"),
+                           "volscale": _opt("Volatility sizing", C.SIZING_OPTS["volscale"], C.SIZING_OPTS["volscale"],
+                                            cur["sizing"]["volscale"], f"w_vs_{fv}")}
+            c["costs"] = {"comm": _opt("Commission per side", C.COST_OPTS["comm"], {x: f"{x:.2f} %" for x in C.COST_OPTS["comm"]},
+                                       float(cur["costs"]["comm"]), f"w_comm_{fv}"),
+                          "slip": _opt("Slippage per side", C.COST_OPTS["slip"], {x: f"{x:.2f} %" for x in C.COST_OPTS["slip"]},
+                                       float(cur["costs"]["slip"]), f"w_slip_{fv}")}
+        cfg = C.normalize(c)
+        ss.form_cfg = cfg
+        parent = load_rec(ss.parent_id) if ss.get("parent_id") else None
+        ok_run = True
+        if parent:
+            dd = C.diff(parent["cfg"], cfg)
+            if not dd:
+                st.info("No change yet against the parent run — change exactly one setting.")
+                ok_run = False
+            elif len(dd) == 1:
+                st.success("One change: " + C.describe(*dd[0]))
+            else:
+                st.warning(f"{len(dd)} changes against the parent — the comparison will not show which change "
+                           "did what:\n\n" + "\n".join("• " + C.describe(*x) for x in dd))
+                ok_run = st.checkbox("Run anyway (marked as not comparable)", key=f"w_force_{fv}")
+        if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
+            st.caption("⏱ Pattern breakout checks every candidate day with the full pattern engine — on a large "
+                       "universe the first run can take 20–60 minutes. Later runs with only filter or exit changes reuse it.")
+        if cfg["strategy"] == "divergence" and cfg["universe"] in ("sp500", "r2000"):
+            st.caption("⏱ Divergence scans 12 indicators per stock — expect several minutes on this universe.")
+        go = st.button("▶ Run backtest", type="primary", width="stretch", disabled=not ok_run)
+        st.caption(f"Saved to: {get_store().where()}")
+    return cfg, parent, go
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _load_rec_cached(run_id, nonce):
+    r = get_store().load_run(run_id)
+    return r["rec"] if r else None
+
+
+def load_rec(run_id):
+    if not run_id:
+        return None
+    return _load_rec_cached(run_id, ss.get("nonce", 0))
+
+
+def ledger_df():
+    try:
+        return get_store().ledger()
+    except Exception as ex:
+        st.sidebar.error(f"Could not read the run history: {ex}")
+        return pd.DataFrame(columns=S.LEDGER_COLS)
+
+
+# ---------------------------------------------------------------- Ergebnisse
+def metrics_table(m, parent_m=None, delta_name="Δ vs parent (all)"):
+    cols = [("all", "All trades"), ("long", "Long"), ("short", "Short")]
+    head = "<tr><th>Metric</th>" + "".join(f"<th>{n}</th>" for _, n in cols)
+    head += f"<th>{delta_name}</th></tr>" if parent_m else "</tr>"
+    rows = []
+    for k, name, f in METRIC_ROWS:
+        tds = []
+        for s, _ in cols:
+            v = (m.get(s) or {}).get(k)
+            good = k != "max_drawdown"
+            c_ = cls(v, good) if k in ("total_return", "cagr", "pnl", "avg_r") else ""
+            tds.append(f'<td class="{c_}">{fmt(v, f) if (m.get(s) or {}).get("trades") else "–"}</td>')
+        dlt = ""
+        if parent_m:
+            a, b = (m.get("all") or {}).get(k), (parent_m.get("all") or {}).get(k)
+            try:
+                dv = float(a) - float(b)
+                c_ = "" if k in ("trades", "avg_days") else ("pos" if dv > 0 else "neg")
+                dlt = f'<td class="{c_}">{fmt(dv, DELTA_FMT.get(k, "{:+.2f}"))}</td>' if abs(dv) > 1e-9 else "<td>0</td>"
+            except (TypeError, ValueError):
+                dlt = "<td>–</td>"
+        rows.append(f"<tr><td>{name}</td>{''.join(tds)}{dlt}</tr>")
+    return f'<table class="bt">{head}{"".join(rows)}</table>'
+
+
+def equity_chart(eq, title):
+    import plotly.graph_objects as go
+    fig = go.Figure()
+    for col, name, color in (("all", "All", "#5B8CFF"), ("long", "Long", "#3DDC97"), ("short", "Short", "#FF8A65")):
+        if col in eq and eq[col].nunique() > 1:
+            fig.add_trace(go.Scatter(x=eq.index, y=eq[col], name=name, line=dict(color=color, width=2 if col == "all" else 1.3)))
+    fig.update_layout(template="plotly_dark", height=330, margin=dict(l=10, r=10, t=44, b=10), title=title,
+                      paper_bgcolor="#0A0B0D", plot_bgcolor="#0A0B0D", yaxis_title="Growth of 100",
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
+    return fig
+
+
+def dd_chart(eq):
+    import plotly.graph_objects as go
+    fig = go.Figure(go.Scatter(x=eq.index, y=eq["drawdown"], fill="tozeroy", line=dict(color="#FF6B6B", width=1),
+                               name="Drawdown"))
+    if "open_positions" in eq:
+        fig.add_trace(go.Scatter(x=eq.index, y=eq["open_positions"], name="Open positions", yaxis="y2",
+                                 line=dict(color="#9AA3AF", width=1)))
+    fig.update_layout(template="plotly_dark", height=240, margin=dict(l=10, r=10, t=44, b=10),
+                      paper_bgcolor="#0A0B0D", plot_bgcolor="#0A0B0D", title="Drawdown (%) and open positions",
+                      yaxis2=dict(overlaying="y", side="right", showgrid=False, rangemode="tozero", tickformat=",d"),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))
+    return fig
+
+
+def regime_tables(rec):
+    reg = rec.get("regime") or {}
+    st.markdown("#### Bull and bear markets — long and short separately")
+    bb = pd.DataFrame(reg.get("bull_bear") or [])
+    if len(bb):
+        bb = bb.rename(columns={"phase": "Phase", "side": "Side", "trades": "Trades", "win_rate": "Win rate %",
+                                "profit_factor": "Profit factor", "pnl": "P/L $", "loss_share": "Share of the side's losses %"})
+        st.dataframe(bb.style.format({"Win rate %": "{:.1f}", "Profit factor": "{:.2f}", "P/L $": "{:,.0f}",
+                                      "Share of the side's losses %": "{:.0f}"}), hide_index=True, width="stretch")
+    st.caption("“Known at the signal” uses only data up to the signal day — it can be used as a filter. “Ex post” dates "
+               "bull and bear phases with hindsight (peak to trough ≥ 15 %) and is for analysis only.")
+    ph = pd.DataFrame(reg.get("phases") or [])
+    if len(ph):
+        st.markdown("#### Bear phases and how late the SMA200 reacted")
+        st.dataframe(ph.rename(columns={"peak": "Peak", "trough": "Trough", "drawdown_pct": "Drop %",
+                                        "bear_seen_after_days": "SMA200 showed bear after (days)",
+                                        "bull_seen_after_days": "SMA200 showed bull again after (days)"}),
+                     hide_index=True, width="stretch")
+    from btlab.regime import DIMS
+    vname = reg.get("vol_name", "VIX")
+    for dim in ("vol", "chop", "breadth", "stock", "gap_entry"):
+        mx = (reg.get("matrices") or {}).get(dim) or {}
+        rows = []
+        for side, lst in mx.items():
+            for r in lst:
+                if r.get("n"):
+                    rows.append({"Side": side, "State": r["label"], "Trades": r["n"], "Win rate %": r["win"],
+                                 "Profit factor": r["pf"], "P/L $": r["pnl"], "Share of the side's losses %": r["loss_share"]})
+        if rows:
+            title = DIMS[dim][0] + (f" — {vname}: calm / elevated / stress" if dim == "vol" else "")
+            st.markdown(f"#### {title}")
+            st.dataframe(pd.DataFrame(rows).style.format({"Win rate %": "{:.1f}", "Profit factor": "{:.2f}",
+                                                          "P/L $": "{:,.0f}", "Share of the side's losses %": "{:.0f}"}),
+                         hide_index=True, width="stretch")
+    g = reg.get("gaps") or {}
+    if g:
+        st.markdown("#### Overnight gaps through the stop")
+        st.dataframe(pd.DataFrame([{"Side": s, "Stop exits": v["stop_exits"], "Filled at the open (gap)": v["gap_exits"],
+                                    "Share %": v["gap_share_pct"], "Loss beyond the stop $": v["gap_extra_loss"],
+                                    "Share of the side's losses %": v["gap_extra_share_of_losses"]} for s, v in g.items()])
+                     .style.format({"Share %": "{:.1f}", "Loss beyond the stop $": "{:,.0f}",
+                                    "Share of the side's losses %": "{:.0f}"}), hide_index=True, width="stretch")
+    if rec.get("blocked"):
+        names = dict(C.FILTER_LABELS, plan="No valid trade plan (stop / target)", not_in_index="Not in the index on that day")
+        st.markdown("#### Signals removed by filters")
+        st.dataframe(pd.DataFrame([{"Reason": names.get(k, k), "Signals": v} for k, v in rec["blocked"].items()]),
+                     hide_index=True, width="stretch")
+
+
+def trade_log(t_, side, key):
+    """Ein Trade-Log (Long oder Short) mit CSV-Download."""
+    t_ = t_[t_["side"] == side] if len(t_) else t_
+    if not len(t_):
+        st.info(f"No {side.lower()} trades.")
+        return
+    cols = [k for k in TRADE_VIEW if k in t_.columns]
+    st.dataframe(t_[cols].rename(columns=TRADE_VIEW), hide_index=True, width="stretch", height=420,
+                 column_config={"Entry price": st.column_config.NumberColumn(format="%.2f"),
+                                "Exit price": st.column_config.NumberColumn(format="%.2f"),
+                                "P/L $": st.column_config.NumberColumn(format="%.0f"),
+                                "P/L %": st.column_config.NumberColumn(format="%.2f"),
+                                "R": st.column_config.NumberColumn(format="%.2f")})
+    st.download_button(f"Download {side.lower()} trades (CSV)", t_.to_csv(index=False).encode(),
+                       file_name=f"{key}_{side.lower()}.csv", key=f"dl_{key}_{side}")
+
+
+def hold_tab(res):
+    """Kilitlenmiş hold-out: Ergebnisse werden erst nach dem Klick geladen und angezeigt (Öffnung wird gespeichert)."""
+    rec = res["rec"]
+    per = rec.get("period") or {}
+    rid = rec["run_id"]
+    if not per.get("holdout_start"):
+        st.info("This run has no hold-out period (set “Locked hold-out test” before running).")
+        return
+    if not rec.get("holdout_viewed"):
+        st.markdown(f"The last {per.get('holdout_pct')} % of the period ({per.get('holdout_start')} → {per.get('end')}) "
+                    "is locked so that your iterations cannot fit it. Nothing from it is shown or used anywhere else in "
+                    "this run. Open it only for a candidate you would really use — each opening is recorded in the run "
+                    "history and in LAB_NOTES.md.")
+        if st.button("Open the hold-out test", key=f"hold_{rid}"):
+            h = res.get("holdout")
+            try:
+                if h is None:
+                    h = get_store().load_holdout(rid)
+                get_store().mark_holdout_viewed(rec, h)
+            except Exception as ex:
+                st.warning(f"Could not record the opening: {ex}")
+                rec["holdout_viewed"] = True
+            res["holdout"] = h
+            ss.nonce = ss.get("nonce", 0) + 1
+            st.rerun()
+        return
+    h = res.get("holdout")
+    if h is None:
+        try:
+            h = get_store().load_holdout(rid)
+        except Exception as ex:
+            st.warning(f"Could not load the hold-out results: {ex}")
+        res["holdout"] = h
+    if not h or not h.get("metrics"):
+        st.info("No trades in the hold-out period.")
+        return
+    st.caption(f"Opened {rec.get('holdout_viewed_at', '')} · hold-out {h.get('start')} → {h.get('end')} · "
+               f"{h.get('signals', 0):,} signals · fresh start (no positions carried over from the development period)")
+    st.markdown(metrics_table(h["metrics"], rec["metrics"]["dev"], "Δ vs development (all)"), unsafe_allow_html=True)
+    st.caption("Δ column: hold-out minus development period. A large drop means the result was fitted to the "
+               "development period.")
+    eh = h.get("equity")
+    if eh is not None and len(eh):
+        st.plotly_chart(equity_chart(eh, "Equity — hold-out period"), width="stretch")
+    ht = h.get("trades")
+    if ht is not None and len(ht):
+        a, b = st.tabs(["Hold-out trades · Long", "Hold-out trades · Short"])
+        with a:
+            trade_log(ht, "Long", f"{rid}_holdout")
+        with b:
+            trade_log(ht, "Short", f"{rid}_holdout")
+
+
+def show_result(res):
+    rec, tr, eq = res["rec"], res["trades"], res["equity"]
+    if len(tr) and "period" in tr.columns:            # nur Entwicklungszeitraum (Hold-out bleibt verschlossen)
+        tr = tr[tr["period"].fillna("dev") == "dev"]
+    c = rec["cfg"]
+    u = rec.get("universe") or {}
+    per = rec.get("period") or {}
+    parent = load_rec(rec.get("parent")) if rec.get("parent") else None
+    st.markdown(f'<div class="bt-h">{C.strat_label(c["strategy"])} · {u.get("name", "")}</div>', unsafe_allow_html=True)
+    dev_txt = f"{per.get('start')} → {per.get('dev_end')}"
+    hold_txt = f" · hold-out {per.get('holdout_start')} → {per.get('end')} (locked)" if per.get("holdout_start") else ""
+    st.markdown(f'<p class="bt-sub">Run {rec["run_id"]} · development period {dev_txt}{hold_txt} · '
+                f'{len(rec.get("tickers_used") or [])} symbols with data · {rec.get("signals", 0):,} signals · '
+                f'data {rec["data"]["fingerprint"]} · engine {rec.get("engine_version")} · lab {rec.get("btlab_version")}</p>',
+                unsafe_allow_html=True)
+    ck = rec.get("checks") or {}
+    b = ""
+    for k, t in (("lookahead_signals", "Lookahead test (signals)"), ("lookahead_filters", "Lookahead test (filters)"),
+                 ("execution", "Execution"), ("holdout_seal", "Hold-out seal"), ("data", "Data"),
+                 ("sample", "Sample size")):
+        if k not in ck:                                   # ältere Läufe ohne diesen Test
+            continue
+        v = ck.get(k) or {}
+        b += badge(bool(v.get("ok")), v.get("text", t), warn=k in ("sample", "data"))
+    st.markdown(f'<div class="bt-card">{b}<div class="bt-mut" style="margin-top:6px">Universe: {u.get("source", "")} · '
+                f'{"point-in-time membership" if u.get("pit") else "current list only"}. {u.get("survivorship", "")}'
+                f'{(" · ⚠ " + u["error"]) if u.get("error") else ""}</div></div>', unsafe_allow_html=True)
+    if rec.get("change"):
+        v = rec.get("verdict", "")
+        col = "ok" if v == "better" else ("bad" if v == "worse" else "warn")
+        st.markdown(f'<div class="bt-card"><b>Change against {rec["parent"]}:</b> '
+                    f'{"; ".join(x["text"] for x in rec["change"])} '
+                    f'<span class="bt-badge {col}">verdict: {v}</span></div>', unsafe_allow_html=True)
+    m = rec["metrics"]["dev"]
+    left, right = st.columns([3, 2])
+    with left:
+        st.markdown(metrics_table(m, (parent or {}).get("metrics", {}).get("dev") if parent else None),
+                    unsafe_allow_html=True)
+    with right:
+        ex = m.get("exposure") or {}
+        dsr = m.get("dsr")
+        st.markdown(
+            f'<div class="bt-card"><div class="bt-k">Deflated Sharpe ratio</div><div class="bt-v">{fmt(dsr, "{:.0%}")}</div>'
+            f'<div class="bt-mut">Probability that the Sharpe ratio is real after {m.get("n_trials", 1)} run(s) of this '
+            f'strategy on this universe (> 95 % = solid).</div></div>'
+            f'<div class="bt-card"><div class="bt-k">Positions</div><div class="bt-v">max {ex.get("max_open", 0)} · '
+            f'avg {fmt(ex.get("avg_open"), "{:.1f}")} open</div><div class="bt-mut">Invested on '
+            f'{fmt(ex.get("days_invested"), "{:.0f}")} % of the days. Returns: capital split equally across all open '
+            f'signals (no leverage, no position limit); P/L $ at {fmt(m.get("pnl_per_trade_amount"), "{:,.0f}")} $ per '
+            f'trade.</div></div>', unsafe_allow_html=True)
+    if eq is not None and len(eq):
+        st.plotly_chart(equity_chart(eq, "Equity — development period"), width="stretch")
+        st.plotly_chart(dd_chart(eq), width="stretch")
+    tabs = st.tabs(["Trade log · Long", "Trade log · Short", "Regime analysis", "Suggestions", "Hold-out test",
+                    "Run history"])
+    for tab, side in ((tabs[0], "Long"), (tabs[1], "Short")):
+        with tab:
+            trade_log(tr, side, rec["run_id"])
+    with tabs[2]:
+        regime_tables(rec)
+    with tabs[3]:
+        sugg = rec.get("suggestions") or []
+        if not sugg:
+            st.info("No clear weak spot found by the rules. Try one exit change (stop, target or trailing).")
+        for k, s_ in enumerate(sugg):
+            st.markdown(f'<div class="bt-card"><b>{s_["side"]}</b> · {s_["text"]}'
+                        f'{("<div class=bt-mut>⚠ " + s_["caution"] + "</div>") if s_.get("caution") else ""}</div>',
+                        unsafe_allow_html=True)
+            if st.button("Use as next run (one change)", key=f"sug_{rec['run_id']}_{k}"):
+                cfg = json.loads(json.dumps(rec["cfg"]))
+                for key, val in s_["change"].items():
+                    grp, _, sub = key.partition(".")
+                    cfg.setdefault(grp, {})[sub] = val
+                ss.form_cfg = C.normalize(cfg)
+                ss.parent_id = rec["run_id"]
+                ss.fv = ss.get("fv", 0) + 1
+                st.rerun()
+        st.caption("Suggestions are hypotheses from this run's losses, not advice. Test them one at a time and keep a "
+                   "change only if it also holds in the hold-out test.")
+    with tabs[4]:
+        hold_tab(res)
+    with tabs[5]:
+        led = ledger_df()
+        if len(led):
+            same = led[(led["strategy"] == c["strategy"]) & (led["universe"] == c["universe"])]
+            st.dataframe(history_view(same), hide_index=True, width="stretch")
+            st.caption("Every run is saved with its settings, figures and trade logs (runs/<run_id>/), plus ledger.csv "
+                       "and LAB_NOTES.md — Claude reads these in a new chat.")
+
+
+def run_now(cfg, parent):
+    bar = st.progress(0.0, text="Starting")
+
+    def prog(f, s):
+        bar.progress(min(1.0, max(0.0, f)), text=s)
+    try:
+        out = sim.run(cfg, get_source(), store=get_store(), parent=parent, progress=prog, source_tag="app")
+    except Exception as ex:
+        bar.empty()
+        st.error(f"The backtest stopped: {type(ex).__name__}: {ex}")
+        return None
+    bar.empty()
+    ss.nonce = ss.get("nonce", 0) + 1
+    return out
+
+
+def intro(led):
+    st.markdown('<div class="bt-h">🧪 Pulse Backtest Lab</div>', unsafe_allow_html=True)
+    st.markdown(f'<p class="bt-sub">One app for all strategies · every signal is traded · lookahead-checked · '
+                f'one change per run · v{BTLAB_VERSION}</p>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="bt-card"><b>How it works</b><br>'
+        '1. Pick strategy, universe and lookback on the left and run a <b>baseline</b>.<br>'
+        '2. Read the trade logs and the regime analysis — where do the losses come from?<br>'
+        '3. Start the next run from that run and change <b>exactly one</b> thing (one filter or one exit rule). '
+        'The app shows the difference and a verdict.<br>'
+        '4. Open the locked <b>hold-out test</b> only for a candidate you would really use.<br>'
+        '<span class="bt-mut">Decisions use only data up to the signal day’s close; entries at the next open. Every run '
+        're-computes the signals on truncated data to prove that no future data was used.</span></div>',
+        unsafe_allow_html=True)
+    if len(led):
+        st.markdown("#### Recent runs")
+        st.dataframe(history_view(led).head(25), hide_index=True, width="stretch")
+
+
+def history_view(led):
+    v = led.sort_values("run_id", ascending=False).copy()
+    v["strategy"] = v["strategy"].map(C.strat_label)
+    v["universe"] = v["universe"].map(lambda u: C.UNIVERSES.get(u, u))
+    v["change"] = v["change"].where(v["change"].notna() & (v["change"].astype(str) != ""), "baseline")
+    v["hold"] = [S.hold_txt(r) for _, r in v.iterrows()]
+    v = v[["run_id", "strategy", "universe", "change", "trades", "cagr", "max_drawdown", "sharpe", "profit_factor",
+           "dsr", "verdict", "hold"]].rename(columns={"run_id": "Run", "strategy": "Strategy", "universe": "Universe",
+                                                      "change": "Change", "trades": "Trades", "cagr": "CAGR %",
+                                                      "max_drawdown": "Max DD %", "sharpe": "Sharpe",
+                                                      "profit_factor": "PF", "dsr": "DSR", "verdict": "Verdict",
+                                                      "hold": "Hold-out"})
+    return v.style.format({"CAGR %": "{:.1f}", "Max DD %": "{:.1f}", "Sharpe": "{:.2f}", "PF": "{:.2f}", "DSR": "{:.0%}"},
+                          na_rep="–")
+
+
+def run_picker(led, res):
+    """Gespeicherte Läufe oben im Hauptbereich. Ein angezeigter Lauf wird automatisch Ausgangspunkt des nächsten Laufs."""
+    if not len(led):
+        return res
+    v = led.sort_values("run_id", ascending=False)
+    ids = list(v["run_id"])
+    lab = {}
+    for _, r in v.iterrows():
+        ch = r["change"] if isinstance(r["change"], str) and r["change"] else "baseline"
+        lab[r["run_id"]] = (f"{r['run_id'][:15]} · {C.strat_label(r['strategy'])} · {C.UNIVERSES.get(r['universe'], '')}"
+                            f" · {ch[:60]}")
+    cur = res["rec"]["run_id"] if res else None
+    opts = ["—"] + ids
+    sel = st.selectbox("Saved runs", opts, index=opts.index(cur) if cur in opts else 0,
+                       format_func=lambda k: "— choose a saved run —" if k == "—" else lab.get(k, k),
+                       key=f"w_view_{ss.get('fv', 0)}")
+    if sel != "—" and sel != cur:
+        r = get_store().load_run(sel)
+        if r:
+            ss.result = r
+            ss.parent_id = sel
+            ss.form_cfg = r["rec"]["cfg"]
+            ss.fv = ss.get("fv", 0) + 1
+            st.rerun()
+    return res
+
+
+def main():
+    st.markdown(CSS, unsafe_allow_html=True)
+    if hasattr(st, "iframe"):
+        st.iframe(RO_JS, height=1)
+    else:
+        components.html(RO_JS, height=0)
+    if not gate():
+        return
+    led = ledger_df()
+    cfg, parent, go = form(led)
+    if go:
+        out = run_now(cfg, parent)
+        if out:
+            ss.result = out
+            ss.parent_id = out["rec"]["run_id"]
+            ss.form_cfg = out["rec"]["cfg"]
+            ss.fv = ss.get("fv", 0) + 1
+            st.rerun()
+    res = run_picker(led, ss.get("result"))
+    if res:
+        show_result(res)
+    else:
+        intro(led)
+
+
+main()

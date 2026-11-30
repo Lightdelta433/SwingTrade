@@ -1,0 +1,154 @@
+"""Kennzahlen.
+
+Portföy modeli ("her sinyal işlem görür", pozisyon sınırı yok, kaldıraç yok): her sinyale aynı sermaye payı (slot) ayrılır.
+Günlük portföy getirisi = açık pozisyonların günlük P/L toplamı / açık pozisyonlara ayrılmış sermaye (gün başı değeri).
+Hiç pozisyon yoksa getiri 0 (nakit). Böylece 140 eşzamanlı sinyal kaldıraç gerektirmez — sermaye eşit dağılır.
+Volatiliteye göre küçültme açıksa slotun yalnız bir kısmı yatırılır, kalanı nakit kalır (getiriyi düşürür, riski de).
+Total Return / CAGR / Max Drawdown / Sharpe / Sortino bu getiri serisinden; Win Rate / Profit Factor / süre işlemlerden.
+Long ve Short aynı yöntemle ayrı ayrı."""
+import math
+
+import numpy as np
+import pandas as pd
+
+EULER = 0.5772156649015329
+
+
+def norm_cdf(x):
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def norm_ppf(p):
+    """Acklam yaklaşımı (scipy gerekmez)."""
+    if p <= 0.0:
+        return -float("inf")
+    if p >= 1.0:
+        return float("inf")
+    a = (-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02,
+         -3.066479806614716e+01, 2.506628277459239e+00)
+    b = (-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01,
+         -1.328068155288572e+01)
+    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00,
+         4.374664141464968e+00, 2.938163982698783e+00)
+    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00)
+    lo, hi = 0.02425, 1 - 0.02425
+    if p < lo:
+        q = math.sqrt(-2 * math.log(p))
+        return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / \
+            ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+    if p > hi:
+        q = math.sqrt(-2 * math.log(1 - p))
+        return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / \
+            ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1)
+    q = p - 0.5
+    r = q * q
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / \
+        (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
+
+
+def daily_book(trades, cal):
+    """İşlemler → günlük P/L ve ayrılmış sermaye (gün başı) — all / long / short."""
+    pos = {d: k for k, d in enumerate(cal)}
+    n = len(cal)
+    book = {f"{w}_{s}": np.zeros(n) for w in ("pnl", "base") for s in ("long", "short")}
+    for t in trades:
+        s = "long" if t["side"] == "Long" else "short"
+        pnl, base = book["pnl_" + s], book["base_" + s]
+        sgn = 1.0 if s == "long" else -1.0
+        q = t["qty"]
+        frac_inv = max(1e-9, t.get("invest_frac", 1.0))
+        prev = t["entry_price"]
+        exits = {}
+        for (d, px, fr) in t["_parts"]:
+            exits.setdefault(d, []).append((px, fr))
+        costs = {}
+        for d, amt in t["_costs"]:
+            costs[d] = costs.get(d, 0.0) + amt
+        remaining = 1.0
+        for d, close in t["_path"]:
+            k = pos.get(d)
+            day_base = q * remaining * prev / frac_inv
+            p_ = -costs.get(d, 0.0)
+            for px, fr in exits.get(d, ()):
+                p_ += sgn * q * fr * (px - prev)
+                remaining -= fr
+            if remaining > 1e-9:
+                p_ += sgn * q * remaining * (close - prev)
+            prev = close
+            if k is not None:
+                pnl[k] += p_
+                base[k] += day_base
+            if remaining <= 1e-9:
+                break
+    df = pd.DataFrame(book, index=cal)
+    df["pnl_all"] = df["pnl_long"] + df["pnl_short"]
+    df["base_all"] = df["base_long"] + df["base_short"]
+    return df
+
+
+def returns(book, side):
+    b = book["base_" + side]
+    return (book["pnl_" + side] / b.where(b > 0)).fillna(0.0)
+
+
+def kpis(trades, r, ann=252):
+    """Tek bir yön (veya hepsi): r = günlük portföy getirisi (yukarıdaki model)."""
+    n = len(trades)
+    out = {"trades": n}
+    if len(r) < 2:
+        return out
+    eq = (1.0 + r).cumprod()
+    days = max(1, (r.index[-1] - r.index[0]).days)
+    end_eq = float(eq.iloc[-1])
+    out["total_return"] = (end_eq - 1.0) * 100.0
+    out["cagr"] = (end_eq ** (365.25 / days) - 1.0) * 100.0 if end_eq > 0 else -100.0
+    out["max_drawdown"] = float(((eq / eq.cummax()) - 1.0).min() * 100.0)
+    sd = float(r.std(ddof=1))
+    dsd = float(np.sqrt((r[r < 0] ** 2).sum() / max(1, len(r) - 1)))
+    mu = float(r.mean())
+    out["sharpe"] = mu / sd * math.sqrt(ann) if sd > 0 else 0.0
+    out["sortino"] = mu / dsd * math.sqrt(ann) if dsd > 0 else 0.0
+    out["sr_period"] = mu / sd if sd > 0 else 0.0
+    out["periods"] = int(len(r))
+    out["skew"] = float(r.skew()) if len(r) > 2 else 0.0
+    out["kurt"] = float(r.kurt() + 3.0) if len(r) > 3 else 3.0
+    out["invested_days"] = float((r != 0).mean() * 100.0)
+    if n:
+        p = np.array([t["pnl"] for t in trades])
+        gw, gl = p[p > 0].sum(), -p[p < 0].sum()
+        out["win_rate"] = float((p > 0).mean() * 100.0)
+        out["profit_factor"] = float(gw / gl) if gl > 0 else float("inf")
+        out["avg_days"] = float(np.mean([t["days"] for t in trades]))
+        out["avg_r"] = float(np.mean([t["r_mult"] for t in trades]))
+        out["pnl"] = float(p.sum())
+        out["avg_trade_pct"] = float(np.mean([t["pnl_pct"] for t in trades]))
+    return out
+
+
+def exposure(trades, cal):
+    """Aynı anda açık pozisyon sayısı (en fazla / ortalama) ve en az bir pozisyonun açık olduğu günlerin payı."""
+    pos = {d: k for k, d in enumerate(cal)}
+    cnt = np.zeros(len(cal))
+    for t in trades:
+        for d, _c in t["_path"]:
+            k = pos.get(d)
+            if k is not None:
+                cnt[k] += 1
+    return ({"max_open": int(cnt.max()) if len(cnt) else 0, "avg_open": float(cnt.mean()) if len(cnt) else 0.0,
+             "days_invested": float((cnt > 0).mean() * 100.0) if len(cnt) else 0.0}, pd.Series(cnt, index=cal))
+
+
+def deflated_sharpe(sr, T, skew, kurt, n_trials=1, var_sr=0.0):
+    """Bailey & López de Prado (2014). sr: dönem başına Sharpe (yıllık değil), T: dönem sayısı, kurt: normal = 3.
+    n_trials ≤ 1 veya var_sr = 0 → PSR (eşik 0). Döner: olasılık 0…1 (gerçek Sharpe > beklenen en iyi şans eseri)."""
+    if T is None or T < 3:
+        return float("nan")
+    sr0 = 0.0
+    if n_trials and n_trials > 1 and var_sr and var_sr > 0:
+        sr0 = math.sqrt(var_sr) * ((1 - EULER) * norm_ppf(1 - 1.0 / n_trials)
+                                   + EULER * norm_ppf(1 - 1.0 / (n_trials * math.e)))
+    den = 1.0 - skew * sr + (kurt - 1.0) / 4.0 * sr * sr
+    if den <= 0:
+        return float("nan")
+    z = (sr - sr0) * math.sqrt(T - 1) / math.sqrt(den)
+    return norm_cdf(z)

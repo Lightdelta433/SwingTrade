@@ -1,4 +1,132 @@
-# Pulse — Market Dashboard (Streamlit) · v5.13
+# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.0
+
+## Neu: Backtest Lab v1.0 (Deutsch) — eine eigene App für alle Strategien
+
+**Dateien:** neu hochladen — `backtest_app.py` und den ganzen Ordner `btlab/` (13 Dateien); geändert:
+`requirements.txt` (+ `lxml` für die Indexlisten von Wikipedia), `.gitignore`, `tools/codemap.py`, `CODEMAP.md`,
+`CLAUDE.md`, `README.md`. Die Pulse-App selbst (`app.py` usw.) ist unverändert.
+
+### Einrichten (einmalig)
+1. Dateien hochladen (GitHub-Webseite → *Add file → Upload files*; den Ordner `btlab` als Ganzes hineinziehen).
+2. share.streamlit.io → **Create app** → Repo `Lightdelta433/SwingTrade`, Branch `main`, *Main file path*
+   `backtest_app.py`, eigene URL (z. B. `pulse-backtest`).
+3. *Advanced settings → Secrets*: den Block `[pulse_store]` aus den Secrets der Pulse-App kopieren (repo, token,
+   branch). Die Läufe werden dann im privaten Daten-Repo unter `btlab/` gespeichert — Pulse nutzt `pulse/`, nichts
+   überschneidet sich. Ohne `[pulse_store]` speichert die App nur lokal (geht bei jedem Neustart verloren).
+4. Zugang schützen: in den App-Einstellungen *Sharing → Only specific people*, oder ein Passwort in den Secrets:
+   `[btlab]` mit `password_sha256 = "<SHA-256 des Passworts>"`.
+5. Damit Claude die Läufe in neuen Chats lesen kann: der Claude-GitHub-App Zugriff auf das private Daten-Repo geben
+   (github.com → Settings → Applications → Installed GitHub Apps → Claude → Configure → Repository access).
+
+### So arbeitest du damit
+1. Strategie, Universum, Lookback (Standard 5 Jahre; 1 / 2 / 3 / 5 / 7 / 10) und Hold-out (Standard: letzte 20 %)
+   wählen → **Baseline** laufen lassen.
+2. Trade-Logs (Long und Short getrennt) und Regime-Analyse lesen: Wo entstehen die Verluste?
+3. Der angezeigte Lauf ist automatisch Ausgangspunkt des nächsten. **Genau eine** Einstellung ändern (ein Filter oder
+   eine Exit-Regel) — „Run backtest“ ist erst dann aktiv (mehr Änderungen nur mit „Run anyway“, dann „not comparable“).
+4. Die App zeigt die Differenz zu jedem Wert und ein Urteil: *better* (Sharpe +0,05, PF höher, Max DD höchstens
+   2 Punkte schlechter), *worse* oder *mixed*. Vorschläge aus der Regime-Analyse übernimmt ein Klick als nächsten Lauf.
+5. Den **Hold-out-Test** nur für einen echten Kandidaten öffnen — jede Öffnung wird protokolliert.
+
+### Was ausgegeben wird
+* **Universen:** S&P 500 und Nasdaq-100 mit historischer Zusammensetzung (Point-in-Time aus den Änderungslisten von
+  Wikipedia: eine Aktie zählt nur an Tagen, an denen sie im Index war), Russell 2000 (aktuelle iShares-IWM-Liste),
+  Pulse 175, Bitcoin, Krypto, eigene Ticker. Jede Auswertung nennt Quelle und Survivorship-Bias.
+* **Kennzahlen** für alle Trades, Long und Short getrennt: Total Return, CAGR, Max Drawdown, Sharpe, Sortino, Win Rate,
+  Profit Factor, Ø Haltedauer, Anzahl Trades (dazu Ø R und G/V in $) — plus *Deflated Sharpe Ratio*: die
+  Wahrscheinlichkeit, dass der Sharpe echt ist, nach der Zahl der Versuche mit dieser Strategie auf diesem Universum.
+* **Trade-Logs** Long und Short getrennt: Ticker, Einstieg (Datum, Uhrzeit, Kurs, Grund), Ausstieg (Datum, Uhrzeit,
+  Kurs, Grund), G/V, R, MAE/MFE und das Regime jedes Trades; CSV-Download.
+* **Regime-Analyse** (erst nach den Kennzahlen): Bull/Bear — „am Signaltag bekannt“ (Index vs. SMA200, als Filter
+  nutzbar) und „ex post“ (Tief ≥ 15 % unter Hoch, nur Analyse) —, Volatilität (VIX 20 / 30), Marktbreite,
+  Seitwärtsmarkt (Efficiency Ratio), Aktie vs. eigene SMA200, Eröffnungs-Gaps, Gaps durch den Stop, Verzögerung der
+  SMA200 in jeder Bärenphase. Vorschläge zur Verlustminderung — jeder genau eine Änderung.
+* **Filter** (je ein Klick): Trendfilter Long / Short (SMA200, mit Band gegen Hin-und-Her), Volatilität, Panik-Phase,
+  Marktbreite, Seitwärtsfilter, Gap-Filter, Aktien-Trend; **Exits**: Stop (ATR / %), Ziel (R / keins), Trailing
+  (ATR / keins), Zeitstopp; Positionsgröße kleiner bei hohem VIX.
+
+### Schutz gegen Lookahead und Overfitting
+* Entscheidung am Schlusskurs des Signaltags nur mit Daten bis dahin, Einstieg zum nächsten Open; Stop vor Ziel im
+  selben Balken; öffnet der Kurs jenseits des Stops, wird zum Open ausgeführt (Gap).
+* Jeder Lauf rechnet Signale und Regime-Filter mit abgeschnittenen Daten nach — sie müssen identisch bleiben — und
+  prüft Ausführung, Datenqualität und Stichprobengröße. Die Ergebnisse stehen als Häkchen über den Kennzahlen.
+* **Hold-out versiegelt:** Trades des Entwicklungszeitraums werden spätestens an dessen letztem Tag zum Schlusskurs
+  geschlossen; Kurve, Regime-Tabellen und Signalzahlen nutzen nur Entwicklungsdaten. Die Hold-out-Ergebnisse liegen
+  getrennt in `holdout.json.gz` und erscheinen erst nach dem Öffnen.
+* Eine Änderung pro Lauf; die Deflated Sharpe Ratio rechnet alle Versuche mit ein.
+
+### Speicher (für Claude)
+`btlab/LAB_NOTES.md` (Übersicht: jede Änderung mit ihrer Wirkung auf Sharpe, PF, Max DD, CAGR), `btlab/ledger.csv`
+(ein Lauf pro Zeile), `btlab/runs/<run_id>/` mit `run.json` (Einstellungen, Kennzahlen, Regime, Vorschläge, Prüfungen),
+`trades_long.csv`, `trades_short.csv`, `equity.csv` und `holdout.json.gz`. In einem neuen Chat genügt: „Lies
+btlab/LAB_NOTES.md und analysiere Lauf …“. Gerechnet wird in der App; Claude kann zusätzlich per
+`python -m btlab.cli run --parent <run_id> --set filters.vol=calm --github <owner>/<daten-repo> --yahoo` rechnen,
+wenn Yahoo in seiner Umgebung erreichbar ist.
+
+### Grenzen
+* Pattern breakout ist langsam (≈ 4–5 s pro Aktie): in der Cloud-App nur für kleine Universen sinnvoll. Divergence
+  ≈ 1 s pro Aktie (Pulse 175 ≈ 2 Minuten).
+* Yahoo hat keine Kurse delisteter Aktien — auch mit Point-in-Time-Liste sind S&P-500- und Nasdaq-Ergebnisse etwas zu
+  gut (fehlende Ticker werden im Lauf gezählt). Russell 2000 nur mit heutiger Liste.
+* Tageskerzen: Wann im Tag Stop oder Ziel erreicht wurde, ist unbekannt — die App nimmt den Stop zuerst (vorsichtig).
+* Kosten Standard 0,10 % Gebühr + 0,05 % Slippage je Seite (einstellbar).
+
+## Neu in v5.15 (Deutsch) — Ichimoku-Bot fest auf Kumo breakout
+
+**Dateien:** hochladen — `app.py`, `backend.py`, `engine.py`, `chart.py`, `mock_data.py`, `macro.py`, `worker.py`,
+`broker.py`, `pulse_chart/index.html`, `CLAUDE.md` und `CODEMAP.md` — dann *Reboot app*. `pulse_macro/index.html` (5.9)
+und `pulse_list/index.html` (5.3) sind unverändert. Keine neuen Secrets, keine neuen Pakete.
+
+### Was sich ändert
+* **Der Ichimoku-Bot handelt immer als Kumo breakout:** Einstieg, wenn der Tagesschluss die Wolke verlässt
+  (Bitcoin-Einstellung 10 / 30 / 60), der Stop folgt der Kijun; Long und Short. Der gestaffelte Einstieg (⅓ in der
+  Wolke, ⅔ beim Ausbruch) und die automatische Stufen-Wahl sind weg — im Backtest senkte die automatische Wahl den
+  Profit-Faktor bei Bitcoin von 3,2 auf 2,0. Der Kijun-Bounce bleibt als zweiter Einstieg (Teil der Strategie).
+* Bestehende Ichimoku-Bots werden automatisch umgestellt. Eine noch offene gestaffelte Position wird mit der alten
+  Stufen-Logik zu Ende geführt, bis sie geschlossen ist.
+* Die Bot-Liste zeigt „Kumo breakout · 10/30/60 (fixed)“, das Formular erklärt die feste Regel.
+
+### 7-Jahres-Backtest ohne Limits (27.11.2019 – 25.11.2026)
+* Jedes Signal ein Trade, keine Positionszahl, kein Budget, 10.000 $ je Trade, Gebühren 0,1 % je Seite, Ausstiege nach
+  v5.14. Die Liste aller Käufe und Verkäufe (Datum, Kurs, Wert, Gewinn/Verlust, Ausstiegsgrund) liegt als Claude-Sheet
+  vor (Link im Chat). Profit-Faktor: Ichimoku BTC 3,49 (davon Kumo breakout 5,54, Kijun-Bounce 1,99),
+  Double Donchian 1,90, WaveTrend 1,87, Flagge 1,83, Pattern breakout 1,23, Divergence 0,95 (Long 1,25, Short 0,67),
+  Pairs 0,90, Rotation 3,43.
+
+## Neu in v5.14 (Deutsch) — Bots nach dem Backtest: kein 15-Tage-Limit, keine Positionszahl, bessere Pairs
+
+**Dateien:** hochladen — `app.py`, `backend.py`, `engine.py`, `chart.py`, `mock_data.py`, `macro.py`, `worker.py`,
+`broker.py`, `pulse_chart/index.html`, `CLAUDE.md` und `CODEMAP.md` — dann *Reboot app*. `pulse_macro/index.html` (5.9)
+und `pulse_list/index.html` (5.3) sind unverändert. Keine neuen Secrets, keine neuen Pakete.
+
+Grundlage ist der Backtest aller Short-Term-Strategien mit echten Yahoo-Tageskerzen 2006–11/2026 (175 US-Aktien,
+ETFs, Rohstoffe, Bitcoin, UCITS-ETFs; Gebühren 0,1 % je Seite). Alle Tabellen stehen im Branch `backtest-lab`
+unter `lab/results/TABELLEN.md`.
+
+### Was sich ändert
+* **Kein 15-Tage-Limit mehr.** Positionen enden nur noch an Stop, Zielen oder Trailing-Stop. Das gilt sofort auch für
+  offene Positionen. Im Backtest verschenkte das Limit den größten Teil des Gewinns (Flagge: Profit-Faktor 1,24 →
+  1,98 ohne Limit; 78 % der Flaggen-Trades endeten vorher durch Zeitablauf).
+* **Keine feste Positionsanzahl mehr.** Der Bot nimmt jedes gültige Signal, solange der Strategie-Anteil („Max. size
+  of strategy“) Platz hat. Jede Position riskiert höchstens 1 % des Kontos bis zum Stop und ist höchstens **10 %** des
+  Kontos groß (getestet: 5 %, 10 %, 20 %, ohne Deckel — 10 % war am besten). Depot-Backtest alt → neu:
+  Pattern breakout +1,1 % → +7,3 % pro Jahr, Double Donchian +2,4 % → +7,2 %, Flagge +0,1 % → +2,9 %.
+* **Pattern breakout nur Long und nur bei passendem Markt:** gekauft wird nur, wenn SPY und QQQ über ihrer
+  50-Tage-EMA liegen. Die Auswahl „Direction“ und der Haken für den Markt-Filter sind weg; bestehende Bots werden
+  automatisch umgestellt. Die 15-Minuten-Bestätigung bleibt wählbar.
+* **Ichimoku-Bot nur noch Bitcoin.** Gold, Silber und Öl brachten im Backtest kaum etwas (Gold PF 1,18, Silber 1,02);
+  Bitcoin PF 3,2. Die Ichimoku-Tafel zeigt weiter alle vier Märkte. Weil der Bot nur eine Position hat, gilt für ihn
+  der 10-%-Deckel nicht — die Größe bestimmt das 1-%-Risiko.
+* **Pairs trading:** Einstieg erst bei |z| ≥ 2,5 (vorher 2,0) und z-Fenster 120 Tage (vorher 60). Walk-forward
+  2008–2026 mit der monatlichen Paarsuche wie im Bot: Profit-Faktor 1,04 → 1,33, seit 2015 0,86 → 1,21. Keine feste
+  Paar-Anzahl mehr: jedes Paar bekommt ⅓ des Strategie-Anteils, ein neues Paar öffnet, solange der Anteil Platz hat.
+  Gespeicherte Pair-Lab-Werte mit den alten Standardwerten (60 / 2,0) werden einmal auf 120 / 2,5 gehoben, eigene
+  Werte bleiben. Bestehende Pairs-Bots werden umgestellt, sobald sie kein Paar mehr offen haben. Getestet und **nicht**
+  übernommen: ein zusätzliches „Prüfjahr“ bei der Paarauswahl (verschlechterte das Ergebnis auf PF 1,00).
+
+### Wichtig
+* **WaveTrend + NW und Divergence verlieren auch mit den neuen Regeln** (Depot −0,6 % bzw. −9,7 % pro Jahr). Ohne
+  Positionslimit kann ein Divergence-Bot fast das ganze Konto in Verlust-Trades binden — diese Bots besser ausschalten.
 
 ## Neu in v5.13 (Deutsch) — Long Term: Halbleiter-Gewinne vs. Kurs · Short Interest Overview
 

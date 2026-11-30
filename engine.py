@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.13"
+ENGINE_VERSION = "5.15"
 NAN = float("nan")
 
 
@@ -5794,18 +5794,18 @@ def volume_spikes(df, n=20, mult=2.0, lookback=160, max_n=14):
 # ======================================================================
 BOT_DEFAULT = {
     "risk_pct": 1.0,       # işlem başına riske edilen hesap yüzdesi
-    "max_pos": 5,          # botun aynı anda taşıyabileceği pozisyon sayısı
-    "max_alloc": 20.0,     # tek pozisyonun hesap içindeki en büyük payı (%)
+    "max_pos": 5,          # v5.14: pozisyon SAYISI sınırı yok — yalnızca eski botlarda strat_pct hesabı için
+    "max_alloc": 20.0,     # tek pozisyonun hesap içindeki en büyük payı (%) — eski botlar / rotasyon
     "min_rr": 1.5,         # TP1 için en az ödül / risk
     "need_c15": True,      # 15 dakikalık teyit şart mı (AI botu)
-    "regime": True,        # SPY ve QQQ 50 EMA üstünde değilse alım yapma
+    "regime": True,        # SPY ve QQQ 50 EMA üstünde değilse alım yapma (v5.14: formasyon botunda HER ZAMAN açık)
     "trail_atr": 2.0,      # iz süren stop: en yüksek − N × ATR (TP1'den sonra)
-    "max_days": 15,        # en fazla taşıma süresi (takvim günü)
+    "max_days": 15,        # v5.14: KULLANILMIYOR — 15 günlük süre sınırı kaldırıldı (eski kayıtlarda kalabilir)
     "tp1_part": 0.40,      # TP1'de satılan pay
     "max_chase": 1.0,      # fiyat girişin en fazla N × risk üstündeyse hâlâ alınır
     "cooldown_days": 1,    # stop olduktan sonra aynı hisseye bekleme
     "min_conf": 0.0,       # v4.9: hazır stratejilerde en az teyit skoru (0 = kapalı)
-    "ai_dir": "long",      # v5.11: formasyon botu — 'long' yalnızca boğa formasyonları · 'both' ayı formasyonlarında short
+    "ai_dir": "long",      # v5.11: formasyon botu yönü — v5.14: her zaman 'long' (eski 'both' kayıtları da long)
     "strat_pct": 0.0,      # v5.12: Max. size of strategy (%) — botun TOPLAMDA kullanabileceği hesap payı.
                            #   0 = eski bot: max_alloc (tek pozisyon payı) × max_pos'tan hesaplanır (davranış aynı kalır)
 }
@@ -5813,7 +5813,12 @@ BOT_LIMITS = {"risk_pct": (0.1, 5.0), "max_pos": (1, 20), "max_alloc": (2.0, 100
               "trail_atr": (0.5, 6.0), "max_days": (1, 120), "tp1_part": (0.1, 0.9), "max_chase": (0.0, 5.0),
               "cooldown_days": (0, 30), "min_conf": (0.0, 100.0), "strat_pct": (0.0, 100.0)}
 # v5.12 — formdan kalkan alanların sabit değerleri (bot bunları kendisi kullanır, kullanıcıya sorulmaz)
-BOT_AUTO = {"risk_pct": 1.0, "max_pos": 5, "trail_atr": 2.0, "max_days": 15, "min_rr": 1.5}
+# v5.14 — pozisyon sayısı ve 15 günlük süre sınırı yok: bot her geçerli sinyali alır; sınır yalnızca para
+#   (stopa kadar %1 risk · tek pozisyon en fazla BOT_POS_MAX % · stratejinin toplam payı · nakit)
+BOT_AUTO = {"risk_pct": 1.0, "trail_atr": 2.0, "min_rr": 1.5}
+BOT_POS_MAX = 10.0          # v5.14: tek pozisyonun hesaptaki en büyük payı (%), strateji payını aşamaz —
+                            #   backtest (sayı sınırı yok): %10 en iyisi (Donchian +7,2 % / yıl, formasyon +7,3 %)
+PAIR_SLOT_PART = 1 / 3      # v5.14: çift başına brüt büyüklük = strateji payının ⅓'ü (iki bacak birlikte), sayı sınırı yok
 BOT_STRAT_OPTS = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]      # Max. size of strategy (%) — seçenekler
 BOT_STRAT_DEFAULT = 100
 
@@ -5842,18 +5847,16 @@ def bot_cfg(over=None):
 def bot_signal_ai(r, cfg=None, regime_ok=True, regime_dn=False):
     """ai_evaluate sonucu (15 dk teyidi işlenmiş) → (sinyal | None, neden).
     sinyal: {'entry','stop','tp1','tp2','atr','why','side'}
-    v5.11: short — ayı formasyonu (alçalan üçgen, OBO, bant aşağı kırılımı …), fiyat EMA21 / EMA50 altında, rejim
-    kapısı aynalı (SPY ve QQQ 50 günlük EMA'nın ALTINDA). Yalnızca botun yönü 'both' ise."""
+    v5.14 (sahibin kararı): YALNIZCA long ve YALNIZCA piyasa rejimi uygunken (SPY ve QQQ 50 günlük EMA üstünde) —
+    eski kayıtlardaki ai_dir='both' / regime=False yok sayılır. regime_dn uyumluluk için duruyor."""
     c = bot_cfg(cfg)
     if not r:
         return None, "not enough price history"
-    short = r.get("side") == "short"
-    if short and c.get("ai_dir") != "both":
-        return None, "short setup — this bot trades long only"
-    if c["regime"] and short and not regime_dn:
-        return None, "market filter: shorts only while SPY and QQQ are below the 50-day EMA"
-    if c["regime"] and not short and not regime_ok:
-        return None, "market filter off (SPY / QQQ below the 50-day EMA)"
+    if r.get("side") == "short":
+        return None, "short setup — pattern breakout trades long only"
+    if not regime_ok:
+        return None, "market filter: SPY / QQQ below the 50-day EMA — no new longs"
+    short = False
     b, p, c15 = r.get("best"), r.get("plan"), r.get("c15")
     if not r.get("ema_ok"):
         return None, "price above the 21 / 50 EMA" if short else "price below the 21 / 50 EMA"
@@ -5907,16 +5910,25 @@ def bot_signal_filter(o, cfg=None):
                                                                fmt_num(rr, 1))}, "signal")
 
 
-def bot_slot(cfg, equity):
-    """v5.12: bir pozisyonun (ya da bir çiftin) en büyük değeri = strateji payı ÷ pozisyon sayısı."""
+def bot_slot(cfg, equity, pos_max=None):
+    """Bir pozisyonun en büyük değeri. v5.14: pozisyon sayısı sınırı yok → tek pozisyon en fazla BOT_POS_MAX %
+    (ve strateji payından fazla değil). pos_max: tek piyasalı bot (Ichimoku / Bitcoin) için farklı üst sınır."""
     c = bot_cfg(cfg)
-    return max(0.0, float(equity)) * c["strat_pct"] / 100.0 / max(1, int(c["max_pos"]))
+    cap = float(BOT_POS_MAX if pos_max is None else pos_max)
+    return max(0.0, float(equity)) * min(cap, c["strat_pct"]) / 100.0
 
 
-def bot_size(equity, cash, price, stop, fx=1.0, cfg=None, frac=False, used=0.0):
+def pair_slot(cfg, equity):
+    """v5.14: bir çiftin brüt büyüklüğü (iki bacak) = strateji payı × PAIR_SLOT_PART; çift sayısı sınırı yok —
+    yeni çift yalnızca strateji payında yer varsa açılır."""
+    c = bot_cfg(cfg)
+    return max(0.0, float(equity)) * c["strat_pct"] / 100.0 * float(PAIR_SLOT_PART)
+
+
+def bot_size(equity, cash, price, stop, fx=1.0, cfg=None, frac=False, used=0.0, pos_max=None):
     """Adet. v5.12 — 'Max. size of strategy (%)': bot TOPLAMDA hesabın strat_pct'si kadar kullanır.
-    Tek pozisyon en fazla: strateji payı ÷ pozisyon sayısı · hesabın risk %'si (stopa kadar) · stratejide kalan pay
-    (used = botun açık pozisyonlarının hesap parasıyla değeri) · nakit. fx: enstrüman → hesap kuru.
+    Tek pozisyon en fazla: BOT_POS_MAX % (v5.14, sayı sınırı yok) · hesabın risk %'si (stopa kadar) · stratejide
+    kalan pay (used = botun açık pozisyonlarının hesap parasıyla değeri) · nakit. fx: enstrüman → hesap kuru.
     v5.3: short'ta stop girişin üstündedir (mesafe mutlak alınır) · frac=True: kripto için kesirli adet (4 hane)."""
     c = bot_cfg(cfg)
     risk_per = abs(float(price) - float(stop)) * fx
@@ -5925,7 +5937,7 @@ def bot_size(equity, cash, price, stop, fx=1.0, cfg=None, frac=False, used=0.0):
     unit = float(price) * fx
     budget = float(equity) * c["strat_pct"] / 100.0
     q_risk = equity * c["risk_pct"] / 100.0 / risk_per
-    q_slot = bot_slot(c, equity) / unit
+    q_slot = bot_slot(c, equity, pos_max) / unit
     q_left = max(0.0, budget - max(0.0, float(used or 0.0))) / unit
     q_cash = max(0.0, cash) / unit
     q = max(0.0, min(q_risk, q_slot, q_left, q_cash))
@@ -6005,12 +6017,8 @@ def bot_manage(pos, bars, cfg=None, now=None):
             stop = max(stop, hi - c["trail_atr"] * a)
         if trail > 0:                                   # v4.8: elle "Trailing" stop — en yüksek fiyatın sabit altı
             stop = max(stop, hi - trail)
-    if qty > 0 and now is not None and bars and not pos.get("no_time"):   # trend takibinde süre sınırı yok
-        held = (float(now) - float(pos.get("opened") or now)) / 86400.0
-        if held >= c["max_days"]:
-            ev.append({"qty": qty, "price": float(bars[-1][4]), "ts": bars[-1][0],
-                       "reason": "Time exit after %d days" % int(c["max_days"])})
-            qty = 0
+    # v5.14: 15 günlük süre sınırı KALDIRILDI (backtest: Flagge PF 1,24 → 1,98) — çıkış yalnızca stop / hedef /
+    #   iz süren stop; eski pozisyonlardaki cfg['max_days'] yok sayılır. `now` uyumluluk için duruyor.
     return ev, {"qty": qty, "stop": float(stop), "hi": float(hi), "lo": float(lo), "tp1_done": done1,
                 "checked": last_ts}
 
@@ -6080,8 +6088,20 @@ ICHI_VARIANTS = [("9 / 26 / 52", {"tenkan": 9, "kijun": 26, "senkou": 52}),
 # v5.3 — Ichimoku yalnızca bu dört piyasada taranır / işlem görür (sembol, ad, ön ayar)
 ICHI_MARKETS = [("GC=F", "Gold", "gold"), ("SI=F", "Silver", "silver"), ("CL=F", "Crude oil (WTI)", "oil"),
                 ("BTC-USD", "Bitcoin", "btc")]
+# v5.14 (sahibin kararı): Ichimoku BOTU yalnızca Bitcoin'de işlem yapar (backtest 2006–2026: kazancın neredeyse
+#   tamamı Bitcoin'den; altın PF 1,18, gümüş 1,02). Tahta ve backtest dört piyasayı göstermeye devam eder.
+ICHI_BOT_MARKETS = ("BTC-USD",)
+# v5.15 (sahibin kararı): Ichimoku botu SABİT Kumo breakout (mod 0, Kijun izli stop) — kademeli giriş ve otomatik
+#   aşama seçimi yok (backtest: otomatik seçim Bitcoin'de PF 3,2 → 2,0 düşürdü). Bitcoin ayarı 10/30/60.
+ICHI_BOT_MODE = 0
+ICHI_BOT_BTC = "btc1030"
 ICHI_BTC = ("btc926", "btc1030", "btc2060")
 ICHI_MODES = {0: "Kumo breakout + Kijun trail", 1: "Staged Kumo entry (⅓ into the cloud, ⅔ on the breakout)"}
+
+
+def ichi_bot_params():
+    """v5.15 — die festen Einstellungen des Ichimoku-Bots (Bitcoin 10/30/60, Kumo breakout) + Bot-Kennung für die Karte."""
+    return dict(ichi_market_params("BTC-USD", ICHI_BOT_BTC, ICHI_BOT_MODE), bot=1)
 
 
 def ichi_market_params(sym, btc="btc1030", mode=0, bounce=1, max_atr=2.0):
@@ -6181,13 +6201,15 @@ def strat_info(key, params=None):
     if key == "ichimoku":
         P = strat_params(key, params)
         t_, k_, sn = P["tenkan"], P["kijun"], P["senkou"]
+        is_bot = bool((params or {}).get("bot"))          # v5.15: Karte im Bot-Formular (feste Bitcoin-Regel)
         rules = []
         if P["wk_cloud"]:
             rules.append("the last completed week closed above the weekly cloud (short: below)")
         if P["adx_min"] > 0:
             rules.append("ADX (14) at least %s" % fmt_num(P["adx_min"], 0))
         rule_txt = ("Market rule: " + " and ".join(rules) + ".") if rules else "No extra market rule."
-        mkts = "Gold, silver, crude oil (WTI) and Bitcoin only — long and short, everything on daily closes."
+        mkts = ("Gold, silver, crude oil (WTI) and Bitcoin on the board — the bot trades Bitcoin only (v5.14). "
+                "Long and short, everything on daily closes.")
         if int(P["mode"]) == 1:
             return {"key": key, "name": "Ichimoku staged Kumo entry", "icon": "☁️", "targets": False,
                     "long": "Ichimoku — staged Kumo entry (%d / %d / %d)" % (t_, k_, sn),
@@ -6207,8 +6229,10 @@ def strat_info(key, params=None):
                                            "ahead." % (t_, k_, sn, k_), C_TREND)]}
         return {"key": key, "name": "Ichimoku Kumo breakout", "icon": "☁️", "targets": False,
                 "long": "Ichimoku — Kumo breakout with Kijun trail (%d / %d / %d)" % (t_, k_, sn),
-                "tagline": mkts + " One rule set for every market — only the settings change (weekly-cloud rule "
-                                  "for gold / silver, ADX ≥ 20 for oil, three span variants for Bitcoin).",
+                "tagline": ("The bot trades Bitcoin only, always as a Kumo breakout with the Bitcoin settings %d / %d / %d "
+                            "— long and short, everything on daily closes." % (t_, k_, sn)) if is_bot else
+                           (mkts + " One rule set for every market — only the settings change (weekly-cloud rule "
+                                   "for gold / silver, ADX ≥ 20 for oil, three span variants for Bitcoin)."),
                 "steps": [("Breakout", "Close above the cloud (above Senkou A and B) with Tenkan (%d) above "
                                        "Kijun (%d). Short: close below the cloud, Tenkan below Kijun. %s"
                            % (t_, k_, rule_txt), C_TREND),
@@ -6264,6 +6288,22 @@ def strat_info(key, params=None):
                           ("Targets", "Sell 40 %% at the neckline (the swing between the two lows / highs, at least "
                                       "%sR); the rest runs to %sR." % (fmt_num(P["tp1_r"], 1), fmt_num(P["tp2_r"], 1)),
                            C_ON)]}
+    if (params or {}).get("bot"):           # v5.14: der Bot handelt nur Long und nur bei passendem Markt
+        return {"key": "ai", "name": "Pattern breakout", "icon": "🤖", "targets": True,
+                "long": "Pattern breakout (AI Opportunities) — bot: long only",
+                "tagline": "Your bullish Short Term patterns — bull flag, bull pennant, symmetrical triangle, rectangle / "
+                           "range and resistance breakout — confirmed on the 15-minute chart. A confirming candle "
+                           "adds a bonus. The bot never shorts and buys only while the market is healthy.",
+                "steps": [("Trend & market", "Price above the 21- and 50-day EMA, and SPY and QQQ above their 50-day "
+                                             "EMA — otherwise no new buys.", C_TREND),
+                          ("Pattern", "Bull flag, bull pennant (also falling-wedge shaped), symmetrical triangle, "
+                                      "rectangle / range or resistance breakout.", C_FLAG),
+                          ("Entry", "Breakout or retest of the pattern line, confirmed on the 15-minute chart. A "
+                                    "bullish candle (hammer, engulfing, morning star, dragonfly doji, three soldiers, "
+                                    "rising three methods) is a bonus — none = no bonus, no penalty.", C_ENTRY),
+                          ("Stop", "Below the last daily candle, the nearest band or the breakout level.", C_STOP),
+                          ("Exit", "40% at TP1 (next band), the rest at TP2 or by the 2 × ATR trailing stop — no "
+                                   "time limit.", C_ON)]}
     return {"key": "ai", "name": "Pattern breakout", "icon": "🤖", "targets": True,
             "long": "Pattern breakout (AI Opportunities)",
             "tagline": "Only your Short Term patterns — bull flag, bull pennant, symmetrical and descending triangle, "
@@ -8734,7 +8774,9 @@ EG_PTAB = ((-4.57, 0.001), (-4.34, 0.0025), (-4.13, 0.005), (-3.91, 0.01), (-3.6
            (-2.46, 0.30), (-2.25, 0.40), (-2.06, 0.50), (-1.87, 0.60), (-1.65, 0.70), (-1.40, 0.80),
            (-1.00, 0.90), (-0.63, 0.95), (0.10, 0.99))
 EG_CRIT = {1: -3.90, 5: -3.34, 10: -3.04}
-PAIR_DEFAULTS = {"win": 60, "entry": 2.0, "exit": 0.0, "stop": 3.5, "max_days": 30, "yrs": 3, "comm": 0.1,
+# v5.14 — giriş |z| 2,0 → 2,5 ve z penceresi 60 → 120 gün (walk-forward 2008–2026, botun aylık seçimiyle:
+#   PF 1,04 → 1,33 · 2015'ten beri 0,86 → 1,21). Ek "seçim dışı test yılı" filtresi denendi, sonucu kötüleştirdi.
+PAIR_DEFAULTS = {"win": 120, "entry": 2.5, "exit": 0.0, "stop": 3.5, "max_days": 30, "yrs": 3, "comm": 0.1,
                  "cap": 10000.0, "form": 252}
 PAIR_LIMITS = {"win": (20, 250), "entry": (1.0, 4.0), "exit": (-1.0, 1.5), "stop": (2.0, 8.0), "max_days": (3, 250),
                "yrs": (1, 10), "comm": (0.0, 1.0), "cap": (100.0, 1e9), "form": (120, 756)}

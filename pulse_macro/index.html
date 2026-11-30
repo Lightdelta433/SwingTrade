@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="pulse-macro" content="5.9">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulse global macro map</title>
+<style>
+/* Pulse v5.9 — Global Macro Overview (Markets sekmesi, Upcoming IPOs'un altı).
+   6 gösterge sekmesi · dünya ısı haritası (SVG, Natural Earth projeksiyonu, world-atlas topojson) · renk lejantı ·
+   Top-10 (G20 / dünya, en yüksek / en düşük) · ülke profili (6 gösterge yan yana, geri / kapat, Esc).
+   Sekme / ülke değişimi tamamen tarayıcıda — sayfa yenilenmez; yalnızca sekme / kapsam seçimi kaydedilmek üzere
+   Streamlit'e bildirilir. Harita dosyası yoksa (CDN engelli) sıralama ve ülke profilleri yine çalışır. */
+:root{--txt:#ECEEF1;--soft:#C4CAD4;--mut:#8D96A5;--dim:#5B6270;--line:#1C1F25;--border:#22262D;--chip:#171A1F;
+ --hov:#151922;--acc:#5B8CFF;--stroke:#111317;--hstroke:#ECEEF1;--tipbg:#0C0D10;--na:#2A2E36;
+ --font:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+ --mono:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace}
+:root.light{--txt:#14171C;--soft:#2E3440;--mut:#5F6878;--dim:#9AA2B1;--line:#E6E8EC;--border:#E1E4EA;--chip:#EEF0F3;
+ --hov:#F3F5F9;--acc:#3B6EF5;--stroke:#FFFFFF;--hstroke:#14171C;--tipbg:#FFFFFF;--na:#E3E6EB}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0;background:transparent;color:var(--txt);font-family:var(--font);font-size:13px;
+ -webkit-font-smoothing:antialiased;overflow:hidden}
+button{font-family:inherit;color:inherit}
+#app{padding:0 1px 2px 1px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px 0}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:9px;border:1px solid var(--border);
+ background:transparent;color:var(--soft);font-size:12.5px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;
+ transition:background .12s ease,color .12s ease,border-color .12s ease}
+.tab i{width:22px;height:8px;border-radius:3px;flex:none}
+.tab:hover{background:var(--hov);color:var(--txt)}
+.tab.on{background:var(--chip);color:var(--txt);border-color:color-mix(in srgb,var(--acc) 60%,var(--border));
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--acc) 35%,transparent)}
+.tab:focus-visible,.ri:focus-visible,.tile:focus-visible,.seg button:focus-visible,.btn:focus-visible{
+ outline:2px solid var(--acc);outline-offset:1px}
+.mapbox{position:relative;width:100%;min-height:120px}
+#map{display:block;width:100%;height:auto;max-height:470px;margin:0 auto;overflow:visible}
+#map path{stroke:var(--stroke);stroke-width:.55;vector-effect:non-scaling-stroke;cursor:pointer;
+ transition:fill .25s ease}
+#map path:hover{stroke:var(--hstroke);stroke-width:1.3}
+#map path.sel{stroke:var(--hstroke);stroke-width:2}
+#map path.dim{opacity:.55}
+.mapmsg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+ color:var(--mut);font-size:12.5px;text-align:center;padding:16px}
+.mapmsg .btn{margin-top:2px}
+.tip{position:absolute;z-index:5;pointer-events:none;min-width:150px;max-width:260px;background:var(--tipbg);
+ border:1px solid var(--border);border-radius:10px;padding:8px 10px;box-shadow:0 10px 28px -12px rgba(0,0,0,.6);
+ font-size:12px;line-height:1.35}
+.tip .tn{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px}
+.tip .tv{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-weight:700;font-size:15px;margin-top:4px}
+.tip .sw{width:11px;height:11px;border-radius:3px;flex:none;display:inline-block}
+.tip .tm{color:var(--mut);font-size:11.5px}
+.tip .ts{color:#F5B544;font-size:11px;margin-top:2px}
+.legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 4px 0;font-size:11.5px;color:var(--mut)}
+.lg{position:relative;width:min(440px,70%);min-width:220px;padding-bottom:16px}
+.lgbar{display:flex;height:9px;border-radius:5px;overflow:hidden}
+.lgbar span{flex:1}
+.lgt{position:absolute;top:12px;transform:translateX(-50%);font-family:var(--mono);font-size:10.5px;color:var(--mut);
+ white-space:nowrap}
+.lgna{display:inline-flex;align-items:center;gap:6px;padding-bottom:14px}
+.lgna i{width:14px;height:9px;border-radius:3px;background:var(--na);display:inline-block}
+.lgname{font-weight:700;color:var(--soft);padding-bottom:14px}
+.bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 6px 0}
+.bh h4{margin:0;font-size:13.5px;font-weight:800;letter-spacing:-.01em}
+.bh .sub{color:var(--mut);font-size:12px}
+.bh .sp{flex:1}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--mut);font-size:11.5px;font-weight:700;padding:5px 10px;
+ cursor:pointer}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button.on{background:var(--chip);color:var(--txt)}
+.seg button:hover{color:var(--txt)}
+.grid{display:grid;gap:2px 18px}
+.ri{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;background:transparent;border:0;
+ cursor:pointer;text-align:left;min-width:0;width:100%}
+.ri:hover{background:var(--hov)}
+.ri.on{background:var(--chip)}
+.ri .rk{width:18px;flex:none;color:var(--dim);font-family:var(--mono);font-size:11px;font-weight:700;text-align:right}
+.fl{width:18px;height:18px;border-radius:50%;object-fit:cover;flex:none;display:inline-block;
+ box-shadow:0 0 0 1px rgba(255,255,255,.10);background:var(--chip)}
+:root.light .fl{box-shadow:0 0 0 1px rgba(20,23,28,.12)}
+.fle{width:18px;height:18px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:14px;
+ line-height:1;font-family:"Segoe UI Emoji","Noto Color Emoji","Apple Color Emoji",sans-serif}
+.ri .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:13px}
+.ri .vl{font-family:var(--mono);font-size:12.5px;font-weight:700;text-align:right;white-space:nowrap}
+.empty{color:var(--mut);font-size:12.5px;padding:10px 8px}
+.det{margin-top:8px;border:1px solid var(--border);border-radius:12px;padding:10px 12px 12px 12px;
+ background:color-mix(in srgb,var(--chip) 55%,transparent)}
+.dh{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.dh .fl,.dh .fle{width:22px;height:22px;font-size:17px}
+.dh b{font-size:15px;font-weight:800;letter-spacing:-.01em}
+.dh .muted{color:var(--mut);font-size:12.5px}
+.chip{font-size:10.5px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:var(--chip);
+ color:var(--soft);border:1px solid var(--border)}
+.btn{border:1px solid var(--border);background:transparent;color:var(--soft);border-radius:8px;padding:5px 10px;
+ font-size:12px;font-weight:700;cursor:pointer;line-height:1.1}
+.btn:hover{background:var(--hov);color:var(--txt)}
+.dh .sp{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (max-width:899px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:459px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{position:relative;display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--border);
+ border-radius:10px;padding:9px 10px 9px 13px;background:transparent;cursor:pointer;min-width:0;overflow:hidden}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--na))}
+.tile:hover{background:var(--hov)}
+.tile.on{border-color:color-mix(in srgb,var(--acc) 60%,var(--border));background:var(--chip)}
+.tile .tl{font-size:11.5px;font-weight:700;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tv{font-family:var(--mono);font-size:18px;font-weight:700;letter-spacing:-.02em;color:var(--txt)}
+.tile .tv.na{color:var(--dim);font-size:15px}
+.tile .tp{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tr{font-size:11px;color:var(--soft);font-family:var(--mono);white-space:nowrap;overflow:hidden;
+ text-overflow:ellipsis}
+.tile .tw{font-size:10.5px;color:#F5B544}
+:root.light .tile .tw,:root.light .tip .ts{color:#B7791F}
+.dnote{color:var(--mut);font-size:11.5px;margin-top:8px}
+.foot{color:var(--dim);font-size:11px;margin-top:8px;line-height:1.4}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Macro indicator"></div>
+  <div class="mapbox" id="mapbox">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="World heatmap" preserveAspectRatio="xMidYMid meet"><g id="geo"></g></svg>
+    <div id="mapmsg" class="mapmsg" hidden></div>
+    <div id="tip" class="tip" hidden></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div id="below"></div>
+  <div class="foot" id="foot"></div>
+  <div id="live" class="sr" aria-live="polite"></div>
+</div>
+<script>
+"use strict";
+const inStreamlit = window.parent && window.parent !== window;
+const GEO_URLS = ["countries-110m.json", "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json",
+                  "https://unpkg.com/world-atlas@2/countries-110m.json"];
+const FLAG_URL = "https://cdn.jsdelivr.net/npm/flag-icons@7/flags/1x1/";
+const S = {data: null, sig: "", ind: [], rows: [], byIso: {}, byNum: {}, byName: {}, alias: {}, nameAlias: {},
+  tab: "gdp", scope: "g20", order: "desc", sel: null, first: true, rev: null, key: "",
+  geoState: "idle", feats: [], vb: null, n: 0, sent: [], lastH: 0, cols: 0, light: false};
+const $ = id => document.getElementById(id);
+
+function stSend(type, data){ if(!inStreamlit) return;
+  window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data || {}), "*"); }
+function send(ev){
+  S.n = Math.max(S.n + 1, Date.now());
+  const v = Object.assign({n: S.n, key: S.key}, ev);
+  S.sent.push(v);
+  stSend("streamlit:setComponentValue", {value: v, dataType: "json"});
+}
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"})[c]); }
+function say(t){ $("live").textContent = t; }
+function fmt(v){ return v == null ? "—" : (v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + "%"; }
+function emoji(a2){ a2 = String(a2 || "").toUpperCase();
+  if(!/^[A-Z]{2}$/.test(a2)) return "🏳";
+  return String.fromCodePoint(0x1F1E6 + a2.charCodeAt(0) - 65, 0x1F1E6 + a2.charCodeAt(1) - 65); }
+function flag(a2){
+  const e = esc(emoji(a2));
+  return '<img class="fl" alt="" decoding="async" src="' + FLAG_URL + esc(String(a2).toLowerCase()) +
+    '.svg" data-e="' + e + '" onerror="this.outerHTML=\'<span class=&quot;fle&quot;>\'+this.dataset.e+\'</span>\'">';
+}
+function indOf(k){ return S.ind.find(i => i.k === k) || S.ind[0]; }
+function idx(k){ return Math.max(0, S.ind.findIndex(i => i.k === k)); }
+function binOf(ind, v){ if(v == null) return -1; let b = 0; for(const s of ind.steps) if(v >= s) b++; return b; }
+function colorOf(ind, v){ const b = binOf(ind, v); return b < 0 ? "var(--na)" : ind.colors[b]; }
+function srcName(c){ return (S.data && S.data.src && S.data.src[c]) || c || ""; }
+function tickTxt(s){ return (Math.round(s * 100) / 100) + "%"; }
+
+/* ------------------------------------------------------------------ veri */
+function setData(d){
+  S.data = d; S.ind = d.ind || []; S.rows = d.c || [];
+  S.byIso = {}; S.byNum = {}; S.byName = {};
+  for(const r of S.rows){ S.byIso[r.i] = r; if(r.num) S.byNum[r.num] = r; S.byName[String(r.n).toLowerCase()] = r; }
+  S.alias = d.map_alias || {}; S.nameAlias = d.name_alias || {};
+  if(!S.ind.some(i => i.k === S.tab)) S.tab = S.ind.length ? S.ind[0].k : "gdp";
+  if(S.sel && !S.byIso[S.sel]) S.sel = null;
+  for(const f of S.feats) bindFeat(f);
+}
+function dataSig(d){ if(!d) return ""; return [d.t, (d.c || []).length, JSON.stringify(d.cover || {}),
+  (d.status || []).map(s => s.k + s.ok + s.n).join()].join("|"); }
+
+/* ------------------------------------------------------------------ harita (topojson → SVG) */
+const K = 200;
+function proj(lon, lat){
+  const l = lon * Math.PI / 180, p = lat * Math.PI / 180, p2 = p * p, p4 = p2 * p2;
+  const x = l * (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4)));
+  const y = p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4)));
+  return [x * K, -y * K];
+}
+function decodeArcs(topo){
+  const t = topo.transform;
+  return (topo.arcs || []).map(arc => {
+    let x = 0, y = 0;
+    return arc.map(pt => {
+      if(t){ x += pt[0]; y += pt[1]; return [x * t.scale[0] + t.translate[0], y * t.scale[1] + t.translate[1]]; }
+      return [pt[0], pt[1]];
+    });
+  });
+}
+function ring(ids, arcs){
+  const out = [];
+  for(const ai of ids){
+    const a = ai < 0 ? arcs[~ai].slice().reverse() : arcs[ai];
+    if(!a) continue;
+    for(let j = 0; j < a.length; j++){ if(j === 0 && out.length) continue; out.push(a[j]); }
+  }
+  return out;
+}
+function featureRings(g, arcs){
+  if(g.type === "Polygon") return g.arcs.map(r => ring(r, arcs));
+  if(g.type === "MultiPolygon") return [].concat(...g.arcs.map(poly => poly.map(r => ring(r, arcs))));
+  return [];
+}
+function ringPath(pts, bb){
+  let d = "", prevLon = null, lx = null, ly = null;
+  for(let i = 0; i < pts.length; i++){
+    const lon = pts[i][0], lat = pts[i][1];
+    const xy = proj(lon, lat), x = Math.round(xy[0] * 10) / 10, y = Math.round(xy[1] * 10) / 10;
+    const jump = prevLon !== null && Math.abs(lon - prevLon) > 180;     // antimeridyen: çizgiyi kes
+    prevLon = lon;
+    if(x === lx && y === ly && !jump) continue;
+    d += (i === 0 || jump ? "M" : "L") + x + "," + y;
+    lx = x; ly = y;
+    if(x < bb[0]) bb[0] = x; if(y < bb[1]) bb[1] = y; if(x > bb[2]) bb[2] = x; if(y > bb[3]) bb[3] = y;
+  }
+  return d ? d + "Z" : "";
+}
+function bindFeat(f){
+  const id = f.id;
+  let r = null, via = null;
+  const num = parseInt(id, 10);
+  if(num > 0 && S.byNum[num]) r = S.byNum[num];
+  else if(id && S.alias[id] && S.byIso[S.alias[id]]){ r = S.byIso[S.alias[id]]; via = f.name; }
+  else if(f.name && S.nameAlias[f.name] && S.byIso[S.nameAlias[f.name]]) r = S.byIso[S.nameAlias[f.name]];
+  else if(f.name && S.byName[f.name.toLowerCase()]) r = S.byName[f.name.toLowerCase()];
+  f.iso = r ? r.i : null; f.via = via;
+  if(f.el){ f.el.dataset.i = f.iso || ""; }
+}
+function useTopo(topo){
+  const obj = topo && topo.objects && (topo.objects.countries || topo.objects[Object.keys(topo.objects)[0]]);
+  if(!obj || !obj.geometries) throw new Error("bad topology");
+  const arcs = decodeArcs(topo), bb = [Infinity, Infinity, -Infinity, -Infinity], feats = [];
+  for(const g of obj.geometries){
+    const name = (g.properties && g.properties.name) || "";
+    const id = g.id == null ? "" : String(g.id);
+    if(id === "010" || id === "10" || name === "Antarctica") continue;
+    let d = "";
+    try { d = featureRings(g, arcs).map(r => ringPath(r, bb)).join(""); } catch(e){ d = ""; }   // bozuk şekil → atla
+    if(!d) continue;
+    feats.push({id: id, name: name, d: d, iso: null, via: null, el: null});
+  }
+  if(!feats.length || !isFinite(bb[0])) throw new Error("empty topology");
+  const pad = 4;
+  S.vb = [bb[0] - pad, bb[1] - pad, bb[2] - bb[0] + 2 * pad, bb[3] - bb[1] + 2 * pad];
+  const svg = $("map"), g = $("geo");
+  svg.setAttribute("viewBox", S.vb.map(v => Math.round(v * 10) / 10).join(" "));
+  g.textContent = "";
+  const NS = "http://www.w3.org/2000/svg";
+  feats.forEach((f, i) => {
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", f.d);
+    p.dataset.f = i;
+    f.el = p;
+    bindFeat(f);
+    g.appendChild(p);
+  });
+  S.feats = feats;
+  S.geoState = "ok";
+  $("mapmsg").hidden = true;
+  colorMap();
+  fit();
+}
+async function loadGeo(extra){
+  if(S.geoState === "loading" || S.geoState === "ok") return;
+  S.geoState = "loading";
+  showMapMsg("Loading world map…", false);
+  if(window.__PMACRO_TOPO__){ try { useTopo(window.__PMACRO_TOPO__); return; } catch(e){} }
+  const urls = (Array.isArray(extra) ? extra : []).concat(GEO_URLS);
+  for(const u of urls){
+    try {
+      const r = await fetch(u, {cache: "force-cache"});
+      if(!r.ok) continue;
+      const js = await r.json();
+      useTopo(js);
+      return;
+    } catch(e){ /* sıradaki adres */ }
+  }
+  S.geoState = "fail";
+  showMapMsg("The world map could not be loaded (map shapes come from cdn.jsdelivr.net). " +
+             "The ranking and the country profiles below still work.", true);
+}
+function showMapMsg(t, retry){
+  const m = $("mapmsg");
+  m.hidden = false;
+  m.innerHTML = "<div>" + esc(t) + "</div>" + (retry ? '<button class="btn" id="georetry">Retry</button>' : "");
+  $("mapbox").style.minHeight = retry ? "150px" : "220px";
+  if(retry) $("georetry").onclick = () => { S.geoState = "idle"; loadGeo(); };
+  fit();
+}
+function colorMap(){
+  if(S.geoState !== "ok") return;
+  const ind = indOf(S.tab), j = idx(S.tab);
+  for(const f of S.feats){
+    const r = f.iso ? S.byIso[f.iso] : null;
+    f.el.setAttribute("fill", r ? colorOf(ind, r.v[j]) : "var(--na)");
+    f.el.classList.toggle("sel", !!(S.sel && f.iso === S.sel));
+  }
+  const g = $("geo");                           // seçili ülke en üste (kenarlığı görünsün)
+  for(const f of S.feats) if(f.iso && f.iso === S.sel) g.appendChild(f.el);
+  $("mapbox").style.minHeight = "";
+}
+
+/* ------------------------------------------------------------------ ipucu */
+function tipHtml(f){
+  const r = f.iso ? S.byIso[f.iso] : null, ind = indOf(S.tab), j = idx(S.tab);
+  if(!r) return '<div class="tn">' + esc(f.name || "—") + '</div><div class="tm">No data</div>';
+  const v = r.v[j], via = f.via ? ' <span class="tm">· ' + esc(f.via) + '</span>' : "";
+  let h = '<div class="tn">' + flag(r.a2) + '<span>' + esc(r.n) + '</span>' + via + '</div>';
+  if(v == null) return h + '<div class="tm">' + esc(ind.name) + ': no data</div>';
+  h += '<div class="tv"><i class="sw" style="background:' + colorOf(ind, v) + '"></i>' + fmt(v) + '</div>';
+  h += '<div class="tm">' + esc(ind.name) + ' · ' + esc(r.p[j]) + ' · ' + esc(srcName(r.s[j])) + '</div>';
+  if(r.x && r.x[j]) h += '<div class="ts">last available value</div>';
+  return h;
+}
+function moveTip(e, f){
+  const tip = $("tip"), box = $("mapbox").getBoundingClientRect();
+  tip.innerHTML = tipHtml(f);
+  tip.hidden = false;
+  let x = e.clientX - box.left + 14, y = e.clientY - box.top + 14;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  if(x + w > box.width - 4) x = Math.max(4, e.clientX - box.left - w - 14);
+  if(y + h > box.height - 4) y = Math.max(4, e.clientY - box.top - h - 14);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const svgEl = $("map");
+svgEl.addEventListener("mousemove", e => {
+  const p = e.target.closest ? e.target.closest("path") : null;
+  if(!p){ $("tip").hidden = true; return; }
+  const f = S.feats[+p.dataset.f];
+  if(f) moveTip(e, f);
+});
+svgEl.addEventListener("mouseleave", () => { $("tip").hidden = true; });
+svgEl.addEventListener("click", e => {
+  const p = e.target.closest ? e.target.closest("path") : null;
+  if(!p) return;
+  const f = S.feats[+p.dataset.f];
+  if(f && f.iso) openCountry(f.iso);
+});
+
+/* ------------------------------------------------------------------ sekmeler, lejant, sıralama, profil */
+function renderTabs(){
+  $("tabs").innerHTML = S.ind.map(i => '<button class="tab' + (i.k === S.tab ? " on" : "") + '" role="tab" aria-selected="' +
+    (i.k === S.tab) + '" data-k="' + esc(i.k) + '" title="' + esc(i.desc || "") + '"><i style="background:linear-gradient(90deg,' +
+    i.colors[0] + "," + i.colors[2] + "," + i.colors[5] + ')"></i>' + esc(i.name) + '</button>').join("");
+}
+function renderLegend(){
+  const ind = indOf(S.tab);
+  if(!ind){ $("legend").innerHTML = ""; return; }
+  const n = ind.colors.length;
+  let h = '<span class="lgname">' + esc(ind.name) + '</span><div class="lg"><div class="lgbar">' +
+    ind.colors.map(c => '<span style="background:' + c + '"></span>').join("") + '</div>';
+  ind.steps.forEach((s, i) => { h += '<span class="lgt" style="left:' + ((i + 1) / n * 100).toFixed(3) + '%">' +
+    esc(tickTxt(s)) + '</span>'; });
+  h += '</div><span class="lgna"><i></i>No data</span>';
+  $("legend").innerHTML = h;
+}
+function ranked(k, scope, order){
+  const j = idx(k);
+  const rows = S.rows.filter(r => r.v[j] != null && (scope !== "g20" || r.g));
+  rows.sort((a, b) => (order === "asc" ? a.v[j] - b.v[j] : b.v[j] - a.v[j]) || String(a.n).localeCompare(String(b.n)));
+  return rows;
+}
+function gridCols(w){ return w >= 1150 ? 5 : w >= 500 ? 2 : 1; }
+function renderRanking(){
+  const ind = indOf(S.tab), j = idx(S.tab);
+  const all = ranked(S.tab, S.scope, S.order), top = all.slice(0, 10);
+  const w = $("app").clientWidth || 800, cols = gridCols(w), rowsN = Math.max(1, Math.ceil(top.length / cols));
+  S.cols = cols;
+  let h = '<div class="bh"><h4>Top 10 · ' + esc(ind.name) + '</h4><span class="sub">' +
+    (S.scope === "g20" ? "G20 economies" : "all countries with data") + ' · ' + (S.order === "asc" ? "lowest" : "highest") +
+    ' first</span><span class="sp"></span>' +
+    '<span class="seg" role="group" aria-label="Countries"><button data-scope="g20" class="' + (S.scope === "g20" ? "on" : "") +
+    '">G20</button><button data-scope="all" class="' + (S.scope === "all" ? "on" : "") + '">World</button></span>' +
+    '<span class="seg" role="group" aria-label="Sort"><button data-order="desc" class="' + (S.order === "desc" ? "on" : "") +
+    '">▼ Highest</button><button data-order="asc" class="' + (S.order === "asc" ? "on" : "") + '">▲ Lowest</button></span></div>';
+  if(!top.length){
+    h += '<div class="empty">No values for this indicator yet' + (S.rows.length ? "" : " — data is loading") + '.</div>';
+  } else {
+    const colMajor = cols > 1 && rowsN >= 3;          // 2 sütun: 1–5 solda, 6–10 sağda · 5 sütun: satır satır
+    h += '<div class="grid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));' +
+      (colMajor ? 'grid-template-rows:repeat(' + rowsN + ',auto);grid-auto-flow:column' : '') + '">';
+    top.forEach((r, i) => {
+      h += '<button class="ri" data-i="' + esc(r.i) + '" title="' + esc(r.n + " · " + r.p[j] + " · " + srcName(r.s[j])) +
+        '"><span class="rk">' + (i + 1) + '</span>' + flag(r.a2) + '<span class="nm">' + esc(r.n) +
+        '</span><span class="vl">' + fmt(r.v[j]) + '</span></button>';
+    });
+    h += '</div>';
+  }
+  $("below").innerHTML = h;
+}
+function rankOf(r, j, g20){
+  const vals = S.rows.filter(x => x.v[j] != null && (!g20 || x.g)).map(x => x.v[j]).sort((a, b) => b - a);
+  return {rank: r.v[j] == null ? null : vals.indexOf(r.v[j]) + 1, of: vals.length};
+}
+function renderDetail(){
+  const r = S.byIso[S.sel];
+  if(!r){ S.sel = null; renderRanking(); return; }
+  let h = '<div class="det" role="region" aria-label="' + esc(r.n) + ' macro profile"><div class="dh">' +
+    '<button class="btn" data-act="back" title="Back to the Top 10">← Back</button>' + flag(r.a2) +
+    '<b>' + esc(r.n) + '</b><span class="muted">— Macro profile</span>' + (r.g ? '<span class="chip">G20</span>' : "") +
+    '<span class="sp"></span><button class="btn" data-act="close" aria-label="Close" title="Close (Esc)">✕</button></div>' +
+    '<div class="tiles">';
+  S.ind.forEach((ind, j) => {
+    const v = r.v[j], rk = rankOf(r, j, false), rg = r.g ? rankOf(r, j, true) : null;
+    const note = S.data && S.data.notes ? S.data.notes[ind.k + "|" + r.i] : "";
+    h += '<button class="tile' + (ind.k === S.tab ? " on" : "") + '" data-k="' + esc(ind.k) + '" style="--c:' +
+      colorOf(ind, v) + '" title="' + esc((ind.desc || "") + (note ? " — " + note : "")) + '">' +
+      '<span class="tl">' + esc(ind.name) + '</span>' +
+      '<span class="tv' + (v == null ? " na" : "") + '">' + (v == null ? "no data" : fmt(v)) + '</span>' +
+      '<span class="tp">' + (v == null ? "&nbsp;" : esc(r.p[j] + " · " + srcName(r.s[j]))) + '</span>' +
+      '<span class="tr" title="Rank among ' + rk.of + ' countries with data (highest = #1)">' +
+      (rk.rank ? "#" + rk.rank + "/" + rk.of + (rg && rg.rank ? " · G20 #" + rg.rank : "") : "&nbsp;") +
+      '</span>' + (r.x && r.x[j] ? '<span class="tw">last available value</span>' : "") + '</button>';
+  });
+  h += '</div><div class="dnote">Click a tile to colour the map by that indicator · ranks: highest value = #1 · ' +
+    'Esc closes</div></div>';
+  $("below").innerHTML = h;
+}
+function renderBelow(){ if(S.sel) renderDetail(); else renderRanking(); }
+function renderFoot(){
+  const d = S.data;
+  if(!d){ $("foot").textContent = ""; return; }
+  const ok = (d.status || []).filter(s => s.n > 0).map(s => s.k + (s.ok ? "" : " (cached)"));
+  let t = "Data: " + (ok.length ? ok.join(" · ") : "loading…");
+  if(d.t){
+    const dt = new Date(d.t * 1000);
+    t += " · updated " + dt.toLocaleString("en-GB", {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
+  }
+  t += " · latest monthly / quarterly prints (OECD, BIS) where available, otherwise IMF annual estimates or " +
+       "World Bank annual data · grey = no data";
+  $("foot").textContent = t;
+}
+function render(){
+  $("tip").hidden = true;
+  renderTabs(); colorMap(); renderLegend(); renderBelow(); renderFoot(); fit();
+}
+
+/* ------------------------------------------------------------------ etkileşim */
+function setTab(k, quiet){
+  if(!S.ind.some(i => i.k === k) || k === S.tab) return;
+  S.tab = k;
+  render();
+  say(indOf(k).name + " selected");
+  if(!quiet) send({t: "state", tab: S.tab, scope: S.scope, order: S.order});
+}
+function setScope(sc){ if(sc === S.scope) return; S.scope = sc; renderBelow(); fit();
+  send({t: "state", tab: S.tab, scope: S.scope, order: S.order}); }
+function setOrder(o){ if(o === S.order) return; S.order = o; renderBelow(); fit();
+  send({t: "state", tab: S.tab, scope: S.scope, order: S.order}); }
+function openCountry(iso){
+  if(!S.byIso[iso]) return;
+  S.sel = iso;
+  colorMap(); renderBelow(); fit();
+  say(S.byIso[iso].n + " macro profile opened");
+}
+function closeDetail(){ if(!S.sel) return; S.sel = null; colorMap(); renderBelow(); fit(); say("Back to the Top 10"); }
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if(b) setTab(b.dataset.k); });
+$("tabs").addEventListener("keydown", e => {
+  if(e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  const ks = S.ind.map(i => i.k), i = ks.indexOf(S.tab), n = ks.length;
+  setTab(ks[(i + (e.key === "ArrowRight" ? 1 : n - 1)) % n]);
+  const b = $("tabs").querySelector(".tab.on"); if(b) b.focus();
+  e.preventDefault();
+});
+$("below").addEventListener("click", e => {
+  const t = e.target.closest("button");
+  if(!t) return;
+  if(t.dataset.scope) setScope(t.dataset.scope);
+  else if(t.dataset.order) setOrder(t.dataset.order);
+  else if(t.dataset.i) openCountry(t.dataset.i);
+  else if(t.dataset.act === "back" || t.dataset.act === "close") closeDetail();
+  else if(t.dataset.k) setTab(t.dataset.k);
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeDetail(); });
+
+/* ------------------------------------------------------------------ boyut + Streamlit */
+function fit(){
+  const h = Math.ceil($("app").getBoundingClientRect().height) + 4;
+  if(Math.abs(h - S.lastH) < 2) return;
+  S.lastH = h;
+  stSend("streamlit:setFrameHeight", {height: h});
+}
+new ResizeObserver(() => {
+  const w = $("app").clientWidth || 800;
+  if(!S.sel && gridCols(w) !== S.cols) renderBelow();
+  fit();
+}).observe($("app"));
+
+function applyArgs(a){
+  a = a || {};
+  let changed = S.first || S.light !== !!a.light;
+  S.light = !!a.light;
+  document.documentElement.classList.toggle("light", S.light);
+  S.key = a.key || S.key;
+  if(a.data){
+    const sig = dataSig(a.data);
+    if(sig !== S.sig){ S.sig = sig; setData(a.data); changed = true; }
+  }
+  if(S.first || (a.rev != null && a.rev !== S.rev)){      // kayıtlı seçim yalnızca ilk çizimde (ya da rev değişince)
+    if(a.tab && S.ind.some(i => i.k === a.tab)) S.tab = a.tab;
+    if(a.scope === "g20" || a.scope === "all") S.scope = a.scope;
+    if(a.order === "asc" || a.order === "desc") S.order = a.order;
+    S.rev = a.rev; S.first = false; changed = true;
+  }
+  if(changed) render();                                   // aynı argümanlarla gelen yeniden çalıştırma → dokunma
+  else fit();
+  if(S.geoState === "idle") loadGeo(a.geo);
+}
+window.addEventListener("message", e => {
+  const d = e.data || {};
+  if(d.type === "streamlit:render") applyArgs(d.args || {});
+});
+if(window.__PMACRO_ARGS__) applyArgs(window.__PMACRO_ARGS__);       // yalnızca önizleme / test
+else if(inStreamlit) stSend("streamlit:componentReady", {apiVersion: 1});
+window.PMACRO = {S: S, applyArgs: applyArgs, setTab: setTab, openCountry: openCountry, closeDetail: closeDetail,
+  setScope: setScope, setOrder: setOrder, useTopo: useTopo, ranked: ranked, sent: () => S.sent,
+  fill: iso => { const f = S.feats.find(x => x.iso === iso && !x.via); return f ? f.el.getAttribute("fill") : null; }};
+</script>
+</body>
+</html>

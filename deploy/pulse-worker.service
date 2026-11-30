@@ -1,0 +1,17 @@
+# Pulse 7/24 worker — botlar, SL / TP, limit emirleri, alarmlar (arayüzle aynı veri klasörü)
+[Unit]
+Description=Pulse 24/7 worker (bots, orders, alerts)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pulse
+WorkingDirectory=/opt/pulse
+Environment=PULSE_SHARED=1
+Environment=PULSE_DATA_DIR=/opt/pulse/.pulse_data
+ExecStart=/opt/pulse/.venv/bin/python worker.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

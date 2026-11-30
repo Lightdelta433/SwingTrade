@@ -1,0 +1,18 @@
+# Linux VPS (systemd): sudo cp deploy/pulse-*.service /etc/systemd/system/ && sudo systemctl enable --now pulse-ui pulse-worker
+# Varsayım: uygulama /opt/pulse içinde, sanal ortam /opt/pulse/.venv, kullanıcı "pulse".
+[Unit]
+Description=Pulse dashboard (Streamlit UI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pulse
+WorkingDirectory=/opt/pulse
+Environment=PULSE_SHARED=1
+Environment=PULSE_DATA_DIR=/opt/pulse/.pulse_data
+ExecStart=/opt/pulse/.venv/bin/streamlit run app.py --server.port 8501 --server.headless true
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

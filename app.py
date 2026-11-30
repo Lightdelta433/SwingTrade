@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.13"
+APP_VERSION = "5.15"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -326,6 +326,8 @@ V59_WIDGETS = ["w_mc_tab", "w_mc_scope", "w_mc_order"]
 V512_WIDGETS = ["bot_strat", "bot_alloc", "bot_aidir", "bot_c15", "bot_reg", "bot_ralloc"]
 # v5.13 — Long Term: Symbol im Short-Interest-Modul
 V513_WIDGETS = ["w_si_sym"]
+# v5.14 — Marke: gespeicherte Pair-Lab-Werte einmal auf die neuen Standardwerte (|z| 2,5 · Fenster 120) gehoben
+V514_WIDGETS = ["pl_v514"]
 # Widget anahtarları (kullanıcı ayarları) — sayfa değişse de korunur
 WIDGET_KEYS = ["flt_logic", "flt_min", "flt_name", "acct", "w_risk", "w_tf", "w_fxtf", "w_lb", "w_fxlb", "w_fxc",
                "w_calday",
@@ -337,7 +339,7 @@ WIDGET_KEYS = ["flt_logic", "flt_min", "flt_name", "acct", "w_risk", "w_tf", "w_
                "bt_f_pole", "bt_f_min", "bt_f_max", "bt_f_depth", "bt_f_vol", "bt_f_tp1", "bt_cf_weekly",
                "bt_cf_adx", "bt_cf_regime", "bt_i_ten", "bt_i_kij", "bt_i_sen", "bt_i_atr", "bt_i_bounce",
                "bt_i_preset", "bt_ichi_cmp", "bt_i_mode", "bt_i_wk", "bt_i_adx", "w_ichi_mode", "w_ichi_btc", "bt_w_n1", "bt_w_n2", "bt_w_os", "bt_w_vol", "bt_w_h", "bt_w_mult",
-               "bt_w_win"] + V58_WIDGETS + V59_WIDGETS + V512_WIDGETS + V513_WIDGETS
+               "bt_w_win"] + V58_WIDGETS + V59_WIDGETS + V512_WIDGETS + V513_WIDGETS + V514_WIDGETS
 PERSIST = ["watchlist", "journal", "journal_closed", "flt_rows", "flt_ver", "flt_lastN", "bt_extra",
            "bt_extra_ver", "bt_ran", "bt_saved",
            "draws", "alerts", "ch_cfg", "ch_type", "ch_rev", "ch_n", "tf_pending",
@@ -375,6 +377,24 @@ if not ss.get("_restored"):
         if k not in ss:
             ss[k] = copy.deepcopy(v)
     ss["_restored"] = True
+
+
+def _pl_v514():
+    """v5.14: gespeicherte Pair-Lab-Werte mit den alten Standardwerten (Fenster 60, |z| 2,0) einmal auf die neuen
+    heben (120 / 2,5 — Backtest 2008–2026). Eigene Werte bleiben; die Marke pl_v514 wird mit dem Profil gespeichert."""
+    if ss.get("pl_v514"):
+        return
+    try:
+        if int(ss.get("w_pl_win", 120)) == 60:
+            ss["w_pl_win"] = 120
+        if abs(float(ss.get("w_pl_entry", 2.5)) - 2.0) < 1e-9:
+            ss["w_pl_entry"] = 2.5
+    except (TypeError, ValueError):
+        pass
+    ss["pl_v514"] = True
+
+
+_pl_v514()
 
 
 def _profile_of_session():
@@ -426,6 +446,9 @@ def _profile_load(email):
     for k, v in (prof.get("ui") or {}).items():       # v5.8: ekran ayarları
         if k in WIDGET_KEYS and k not in UI_SKIP:
             ss[k] = copy.deepcopy(v)
+    if not (prof.get("ui") or {}).get("pl_v514"):      # v5.14: gespeicherte Pair-Lab-Werte einmal anheben
+        ss.pop("pl_v514", None)
+        _pl_v514()
     last = prof.get("last") or {}
     try:
         if _qp("sec") is None and last.get("sec") in SECTIONS and last.get("sec") != SEC:
@@ -6398,7 +6421,7 @@ def render_ai_opps(strat="ai"):
           f'{src_chip(res["src"])}</div>'
           + (f'<div class="muted small" style="margin-top:3px">Gold · Silver · Crude oil (WTI) · Bitcoin — long and '
              f'short · daily closes · last check {res["at"]} · {res["passed_n"]} of {len(rows)} markets with a setup'
-             f'</div>' if is_ichi else
+             f' · the Ichimoku bot trades only Bitcoin</div>' if is_ichi else
              f'<div class="muted small" style="margin-top:3px">NASDAQ + NYSE scan · last scan {res["at"]} · '
              + (f'{res["prelim_n"]} most liquid stocks (by $ volume, no other filter) → {res["passed_n"]} with a '
                 f'setup → best {len(rows)}' if is_st else
@@ -6673,7 +6696,7 @@ BOT_SRC_NAME = {"ai": "AI Opportunities filter", "filter": "My Filter", "donchia
                 "flag": "Flag after a strong advance", "ichimoku": "Ichimoku Kumo breakout",
                 "wavetrend": "WaveTrend + NW envelope", "divergence": "Divergence (many indicators)",
                 "pairs": "Pairs trading", "rotation": "Momentum rotation"}
-BOT_UNI_NAME = {"demo": "Demo watchlist", "scan": "Whole market scan", "ichi": "Gold · Silver · Oil · Bitcoin",
+BOT_UNI_NAME = {"demo": "Demo watchlist", "scan": "Whole market scan", "ichi": "Bitcoin",
                 "pairs": "Pair list", "rotation": "Monthly basket"}
 
 
@@ -7001,8 +7024,7 @@ def _bots_body():
                 for b in bots:
                     stt = bk.bot_stats(acct, b["id"], val)
                     lc = b.get("last") or {}
-                    strat = (("Pattern breakout · long + short" if (b.get("cfg") or {}).get("ai_dir") == "both"
-                              else "Pattern breakout · long") if b["src"] == "ai" else BOT_SRC_NAME[b["src"]] if (
+                    strat = ("Pattern breakout · long · market filter" if b["src"] == "ai" else BOT_SRC_NAME[b["src"]] if (
                         b["src"] in en.STRAT_PARAMS or b["src"] in ("pairs", "rotation"))
                              else f'Filter: {(b.get("flt") or {}).get("name", "—")}')
                     on = bool(b.get("on"))
@@ -7239,7 +7261,7 @@ def orders_editor(rows, cur):
         co = bk.pos_orders(p) if p else {}
         if r["owner"] != "manual" and not r.get("manual_orders"):
             H('<div class="muted small" style="padding-bottom:2px">This position belongs to a bot. Saving your own orders '
-              'replaces the bot\'s exit plan (partial sale at TP1, ATR trailing, time limit) for it.</div>')
+              'replaces the bot\'s exit plan (partial sale at TP1, ATR trailing) for it.</div>')
 
         def off(side, k=k):          # anahtar kapatılınca o emir hemen iptal edilir
             pre = f"pe_{re.sub(r'[^A-Za-z0-9]', '_', k)}"
@@ -8265,7 +8287,7 @@ PL_SIG = {"long": ("Long A · short B", UP), "short": ("Short A · long B", DOWN
 
 
 def pl_cfg():
-    return en.pair_cfg({"win": ss.get("w_pl_win", 60), "entry": ss.get("w_pl_entry", 2.0),
+    return en.pair_cfg({"win": ss.get("w_pl_win", 120), "entry": ss.get("w_pl_entry", 2.5),
                         "exit": ss.get("w_pl_exit", 0.0), "stop": ss.get("w_pl_stop", 3.5),
                         "max_days": ss.get("w_pl_days", 30), "yrs": ss.get("w_pl_yrs", 3),
                         "comm": ss.get("w_pl_comm", 0.1)})
@@ -8355,7 +8377,7 @@ def _pl_kpi_row(k):
             ("2nd half", f'{tr(k["win2"], 0)}%' if k["n2"] else "—", f'{k["n2"]} trades', TXT)]
 
 
-PL_DEFAULTS = {"w_pl_win": 60, "w_pl_entry": 2.0, "w_pl_exit": 0.0, "w_pl_stop": 3.5, "w_pl_days": 30,
+PL_DEFAULTS = {"w_pl_win": 120, "w_pl_entry": 2.5, "w_pl_exit": 0.0, "w_pl_stop": 3.5, "w_pl_days": 30,
                "w_pl_comm": 0.1, "w_pl_mint": 0}
 RO_DEFAULTS = {"w_ro_uni": "ucits", "w_ro_top": 3, "w_ro_buf": 1, "w_ro_w1": 0.0, "w_ro_w3": 1.0, "w_ro_w6": 1.0,
                "w_ro_w12": 1.0, "w_ro_comm": 0.1, "w_ro_abs": True, "w_ro_mkt": True, "w_ro_skip": False,
@@ -8371,7 +8393,7 @@ def render_pair_lab():
     H('<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px"><span style="font-size:20px;'
       'font-weight:800">⚖️ Pairs trading · Pair Lab</span></div><div class="muted small" style="margin-top:3px;'
       'max-width:980px">Two instruments with the same business drift apart and come back. When the spread is '
-      'stretched (z-score beyond ±2) the cheap one is bought and the expensive one sold short — dollar-neutral, so '
+      'stretched (z-score beyond ±2.5) the cheap one is bought and the expensive one sold short — dollar-neutral, so '
       'the market direction hardly matters. Both legs are closed together when the spread is back at its mean.</div>')
     with st.container(border=True):
         c1, c2 = st.columns([1.6, 2.4], vertical_alignment="top")
@@ -8806,6 +8828,8 @@ def _bot_extra_html(b):
     """v5.8: çift botunun açık çiftleri / rotasyon botunun sepeti (bot satırının altında).
     v5.12: Strategie-Anteil · Ichimoku: selbst gewählte Stage je Markt · Paare: selbst gefundene Paare."""
     sz = _bot_size_txt(b) if b.get("src") != "rotation" else ""
+    if b.get("src") == "ichimoku" and not (b.get("ichi") or {}).get("auto"):     # v5.15: feste Stufe
+        return f'<span class="bsub">{esc(sz)} · Kumo breakout · 10/30/60 (fixed)</span>'
     if b.get("src") == "ichimoku" and (b.get("ichi") or {}).get("auto"):
         au = b.get("auto") or {}
         parts = []
@@ -8851,9 +8875,11 @@ def _bot_extra_html(b):
     return f'<span class="bsub">{esc(sz)}</span>' if sz else ""
 
 
-BOT_SIZE_HELP = ("The most this bot may have invested at any time, as a share of the account. The bot splits it over "
-                 "up to 5 positions (Ichimoku: one per market, pairs: up to 3 pairs) and sizes each so that it risks "
-                 "at most 1 % of the account to its stop. 100 % = the whole account (5 positions × 20 %).")
+BOT_SIZE_HELP = ("The most this bot may have invested at any time, as a share of the account. There is no fixed "
+                 "number of positions: the bot takes every valid signal while this share has room, sizes each "
+                 "position so that it risks at most 1 % of the account to its stop and puts at most 10 % of the "
+                 "account into one position (Ichimoku trades only Bitcoin, one position; pairs: a third of this "
+                 "share per pair).")
 
 
 def _bot_auto_name(acct, base):
@@ -8907,7 +8933,7 @@ def render_bot_form(acct):
         if o == "rotation":
             return "🔄 Momentum rotation — the strongest of a list, rebalanced monthly"
         if o.startswith("st:"):
-            i_ = en.strat_info(o[3:])
+            i_ = en.strat_info(o[3:], en.ichi_bot_params() if o == "st:ichimoku" else None)   # v5.15: 10/30/60
             return f'{i_["icon"]} {i_["long"]}'
         return f"My Filter — {cur_name} (as it is now)" if o == "flt:__current__" else f"My Filter — {o[4:]} (saved)"
     if ss.get("bot_strat") not in opts:
@@ -8935,57 +8961,47 @@ def render_bot_form(acct):
                 flt = {"name": sv.get("name") or strat[4:], "rows": en.normalize_conds(sv.get("rows") or []),
                        "logic": sv.get("logic") or "AND", "min": int(sv.get("min") or 1)}
         bot_params, bot_ichi = None, None
-        if skey == "ichimoku":              # v5.12: alle vier Märkte · Stage + Bitcoin-Variante wählt der Bot
-            bot_params = {"mode": 0}
-            bot_ichi = {"mkts": [m[0] for m in en.ICHI_MARKETS], "btc": "btc1030", "auto": True}
+        if skey == "ichimoku":              # v5.15: nur Bitcoin · feste Stufe Kumo breakout (10/30/60)
+            bot_params = {"mode": int(en.ICHI_BOT_MODE)}
+            bot_ichi = {"mkts": list(en.ICHI_BOT_MARKETS), "btc": en.ICHI_BOT_BTC, "auto": False}
         if skey == "divergence":            # v5.8: Einstellungen der Divergence-Tafel
             bot_params = div_params("w_dv")
         # Beschreibung + Regel-Karten 1–5 — immer sichtbar
-        H(strat_steps_html(skey or "ai", bot_params) if (strat == "ai" or skey) else _flt_card(flt["name"], flt["rows"]))
+        card_p = en.ichi_bot_params() if skey == "ichimoku" else bot_params      # v5.15: Karte = feste Bot-Regel
+        H(strat_steps_html(skey or "ai", card_p if skey else {"bot": 1}) if (strat == "ai" or skey)   # v5.14
+          else _flt_card(flt["name"], flt["rows"]))
         c15, reg, aid = False, False, "long"
         ss.setdefault("bot_c15", True)
         ss.setdefault("bot_reg", True)
-        if strat == "ai":                   # Musterausbruch: die Filter bleiben
-            if ss.get("bot_aidir") not in ("long", "both"):
-                ss["bot_aidir"] = "long"
-            aid = st.selectbox("Direction", ["long", "both"], key="bot_aidir",
-                               format_func={"long": "Long only — bullish patterns (flag, pennant, triangle, range, "
-                                                    "resistance breakout)",
-                                            "both": "Long + short — also bearish patterns (descending triangle, range "
-                                                    "breakdown, head & shoulders)"}.get,
-                               help="Shorts are opened only on bearish Short Term patterns, below the 21- and 50-day "
-                                    "EMA and — with the market filter — only while SPY and QQQ are below their 50-day "
-                                    "EMA. A cash account at the broker cannot sell short.")
-            k1, k2 = st.columns([1.25, 1.35], vertical_alignment="bottom")
+        if strat == "ai":                   # v5.14: nur Long und nur bei passendem Markt (Entscheidung des Besitzers)
+            reg = True
+            k1, k2 = st.columns([1.25, 1.35], vertical_alignment="center")
             with k1:
                 c15 = st.checkbox("Require the 15-minute confirmation", key="bot_c15",
                                   help="The breakout must hold beyond the level on the 15-minute chart with volume.")
             with k2:
-                reg = st.checkbox("Only buy while SPY and QQQ are above their 50-day EMA" if aid == "long" else
-                                  "Trade with the market (longs above, shorts below the SPY / QQQ 50-day EMA)",
-                                  key="bot_reg")
+                H('<div class="muted small" style="line-height:1.45">📈 <b>Long only</b> · buys only while SPY and QQQ '
+                  'are above their 50-day EMA (market filter always on)</div>')
         elif flt is not None:
             reg = st.checkbox("Only buy while SPY and QQQ are above their 50-day EMA", key="bot_reg")
-        npos = len(en.ICHI_MARKETS) if skey == "ichimoku" else int(en.BOT_AUTO["max_pos"])
-        slot = float(alloc) / max(1, npos)
+        slot = float(alloc) if skey == "ichimoku" else min(float(alloc), float(en.BOT_POS_MAX))
         extra = {
             "donchian2": "No price target: the stop rises with the 20-day low every day and the bot sells only there.",
-            "ichimoku": "Gold, silver, crude oil and Bitcoin, long and short. The bot picks the stage itself: per "
-                        "market the mode that did better over the last 3 years — Kumo breakout with Kijun trail or "
-                        "the staged entry (⅓ into the cloud, ⅔ on the breakout) — and for Bitcoin also the better "
-                        "settings. Re-checked every day; an open position keeps its mode until it is closed.",
+            "ichimoku": "Bitcoin only, long and short, always as a Kumo breakout: entry on the daily close beyond the "
+                        "cloud (Bitcoin settings 10/30/60), the stop follows the Kijun. No staged entry and no "
+                        "automatic stage choice.",
             "wavetrend": "Mean reversion: targets are the Nadaraya-Watson mid-line (40 %) and the upper band.",
             "divergence": "Uses the settings of the Divergence board (⚙️ Divergence settings), long and short.",
             "flag": "Targets: 40 % at TP1, the rest at the measured move or by the ATR trailing stop.",
         }.get(skey or "", "")
         H('<div class="muted" style="font-size:11.5px;line-height:1.55">'
           + (esc(extra) + " " if extra else "")
-          + f'<b>What the bot sets itself:</b> it scans the whole market (Ichimoku: its four markets), never has more '
-            f'than <b>{int(alloc)} %</b> of the account in this strategy, splits it over up to {npos} positions '
-            f'(each at most {tr(slot, 1)} % of the account) and risks at most 1 % of the account per trade to the '
-            f'stop. Exits follow the strategy (stop-loss, 40 % at TP1 then stop to entry, the rest at TP2 or a '
-            f'2 × ATR trailing stop, at the latest after 15 days; Double Donchian and Ichimoku only at their '
-            f'trailing stop). The name is set automatically.</div>')
+          + f'<b>What the bot sets itself:</b> it scans the whole market (Ichimoku: Bitcoin only), never has more '
+            f'than <b>{int(alloc)} %</b> of the account in this strategy and takes every valid signal while that share '
+            f'has room — no fixed number of positions. Each position risks at most 1 % of the account to its stop '
+            f'and is at most {tr(slot, 0)} % of the account. Exits follow the strategy (stop-loss, 40 % at TP1 then '
+            f'stop to entry, the rest at TP2 or a 2 × ATR trailing stop; no time limit; Double Donchian and Ichimoku '
+            f'only at their trailing stop). The name is set automatically.</div>')
         if button("Create bot", key="bot_create", primary=True):
             if len(acct.get("bots") or []) >= bk.BOT_MAX:
                 st.warning(f"You can run up to {bk.BOT_MAX} bots. Delete one first.")
@@ -8993,7 +9009,7 @@ def render_bot_form(acct):
                 base = ("Pattern breakout bot" if strat == "ai" else f'{en.strat_info(skey)["name"]} bot' if skey
                         else f'{flt["name"]} bot')
                 nm = _bot_auto_name(acct, base)
-                cfg = dict(en.BOT_AUTO, max_pos=npos, strat_pct=float(alloc), max_alloc=max(2.0, slot),
+                cfg = dict(en.BOT_AUTO, strat_pct=float(alloc), max_alloc=max(2.0, slot),
                            need_c15=bool(c15), regime=bool(reg), min_conf=0.0, ai_dir=aid)
                 b = bk.bot_new(nm, "ai" if strat == "ai" else (skey or "filter"), "scan", cfg, flt,
                                params=bot_params, ichi=bot_ichi)
@@ -9005,7 +9021,7 @@ def _bot_form_special(acct, strat, alloc=None):
     Einstellungen bleiben, nur der Name wird automatisch gesetzt."""
     if strat == "pairs":
         pc = pl_cfg()
-        slot = float(alloc or en.BOT_STRAT_DEFAULT) / 3.0
+        slot = float(alloc or en.BOT_STRAT_DEFAULT) * float(en.PAIR_SLOT_PART)
         H('<div class="strat-box"><div class="strat-hd"><span class="strat-ic">⚖️</span><div><b>Pairs trading — the '
           'bot finds the best pairs itself</b><div class="muted small">Every day it tests all candidate pairs (US '
           'stocks and ETFs such as KO/PEP, V/MA, XOM/CVX, GLD/SLV) exactly like the Pair Lab and trades only the '
@@ -9019,8 +9035,9 @@ def _bot_form_special(acct, strat, alloc=None):
                             bk.PAIRS_AUTO_N), ACCENT),
                         ("Entry", "Spread at |z| ≥ %s: long the cheap leg, short the expensive one (β-weighted, "
                                   "dollar-neutral) — the most extreme pair first." % tr(pc["entry"], 2), "#3DDC97"),
-                        ("Size", "Up to 3 pairs at a time, each with a third of the strategy size (%s %% of the "
-                                 "account, both legs)." % tr(slot, 1), "#F5B544"),
+                        ("Size", "No fixed number of pairs: each pair gets a third of the strategy size (%s %% "
+                                 "of the account, both legs); a new pair opens while the share has room."
+                         % tr(slot, 1), "#F5B544"),
                         ("Exit", "Spread back at |z| ≤ %s — both legs together." % tr(pc["exit"], 2), "#60A5FA"),
                         ("Stop", "Spread stop at |z| ≥ %s or after %d trading days." % (tr(pc["stop"], 2),
                                                                                          int(pc["max_days"])),
@@ -9034,7 +9051,7 @@ def _bot_form_special(acct, strat, alloc=None):
                 st.warning(f"You can run up to {bk.BOT_MAX} bots. Delete one first.")
             else:
                 nm = _bot_auto_name(acct, "Pairs bot")
-                b = bk.bot_new(nm, "pairs", "pairs", {"max_pos": 3, "strat_pct": float(alloc or 100),
+                b = bk.bot_new(nm, "pairs", "pairs", {"strat_pct": float(alloc or 100),
                                                       "max_alloc": max(2.0, slot), "risk_pct": 1.0},
                                pairs={"auto": True, "list": [], "p": pc})
                 _bot_add(b, nm)
