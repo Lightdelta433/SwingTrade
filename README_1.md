@@ -1,4 +1,51 @@
-# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.16 · Backtest Lab v1.3
+
+## Neu in v5.16 (Deutsch) — Dropdowns ohne Tastatur · Short Interest 2021–2026 lückenlos · Jahres-Drill-down · VIX
+
+**Dateien:** `app.py`, `chart.py`, `engine.py`, `mock_data.py`, `backend.py`, `macro.py`, `worker.py`, `broker.py`
+(bei den letzten vier nur die Versionsnummer), `pulse_chart/index.html` (nur `<meta name="pulse-ui">` = 5.16),
+`CLAUDE.md`, `CODEMAP.md`, `README_1.md`. Backtest Lab unverändert.
+
+### Tastatur: gesperrt nur bei den Markets-Filtern, sonst normal tippen
+* **Ohne Tastatur** (reines Klick-Verhalten): die Filter-Dropdowns im Markets-Bereich — Top Movers „All markets“,
+  „All sizes“, „Any volume“ — und „Candle interval“ am Chart. Das innere Eingabefeld ist `readonly`,
+  `inputmode="none"` und `pointer-events: none` (kein Textcursor); ein Tipp irgendwo aufs Feld öffnet die Liste.
+* **Mit Tastatur** wie gewohnt: alle anderen Auswahl- und Suchfelder — „Company“ im Positionsrechner (neue Ticker
+  eintippen), „Symbol“ bei Short Interest, Symbol- / Asset-Suche, Zahlen- und Textfelder.
+* Weitere Felder sperren: ihren Streamlit-key in `chart.NOKBD_KEYS` eintragen.
+* Hintergrund: Neuere Streamlit-Versionen bauen `st.selectbox` als React-Aria-Combobox statt BaseWeb-Select; die
+  Sperre aus v5.12 suchte nur `[data-baseweb="select"]` und griff deshalb nicht mehr (darum ging die Tastatur auf).
+  Die neue Sperre findet die Felder über die Klasse `st-key-<key>`.
+* Getestet mit Streamlit 1.68 und Touch-Emulation: Markets-Filter öffnen die Liste ohne Fokus auf ein tippbares Feld,
+  die Auswahl funktioniert; in „Company“ und „Symbol“ lässt sich tippen.
+
+### Short Interest: 2021–2026 ohne leere Jahre
+* Freie Quellen liefern oft nur die letzten 1–2 Stichtage. Fehlende Termine werden jetzt **geschätzt und heller
+  gezeichnet** (in der Jahresansicht schraffiert, Tooltip „≈ estimate“). Echte FINRA-Termine ersetzen die Schätzung
+  immer; gespeichert werden nur echte Werte, die Kennzahlen-Kacheln zeigen nur echte Stichtage.
+* **SPY, QQQ, IWM, DIA, NVDA, AAPL, MSFT, TSLA, META, AMZN:** Basis-Verlauf `SI_BASE` (mock_data.py) mit der ungefähren
+  Short-Quote je Stützmonat (z. B. Absicherung 2022, Zoll-Schock April 2025). Die Schwankung von Termin zu Termin kommt
+  aus dem echten Volumen, das Niveau wird auf den neuesten echten Stichtag skaliert → nahtloser Übergang.
+* **Andere Ticker:** Schätzung aus historischem Volumen und Aktienzahl, ebenfalls auf den echten Wert skaliert.
+* **Wichtig:** Das sind Modellwerte, keine FINRA-Historie — gut für Verlauf und Größenordnung, nicht für exakte Zahlen
+  einzelner Termine.
+* **Split-Bereinigung:** FINRA meldet Stückzahlen wie damals; vor einem Split (z. B. NVDA 10:1 im Juni 2024) werden sie
+  in heutige Einheiten umgerechnet, damit Dollarwert und % of float stimmen. Fehlt die Aktienzahl aus der Zeit, nimmt
+  „% of float“ die nächste bekannte (≈ markiert).
+
+### Drill-down: Klick auf die Jahreszahl
+* Die blauen Jahreszahlen unter dem Short-Interest-Chart sind anklickbar → das Jahr mit allen **24 FINRA-Stichtagen**
+  (Monate Jan–Dec, darunter Q1–Q4), für alle drei Tabs. ‹ / › wechselt das Jahr, „← Back to year overview“ führt zur
+  Übersicht 2021–2026 zurück.
+
+### VIX-Modul unter dem Halbleiter-Chart (Long Term)
+* Großer VIX-Wert, Veränderung (▼ / ▲ in % und Punkten) und Einordnung: unter 15 calm, 15–20 normal, 20–30 elevated,
+  über 30 high fear.
+* Zeitrahmen **1D · 5D · 1M · 6M · YTD · 1Y · 5Y · Max** (englisch wie die übrige Oberfläche) — Wechsel ohne Neuladen,
+  die Auswahl bleibt gespeichert. Linie rot bei Minus, blau bei Plus; 1D zeigt den Vortagesschluss gestrichelt.
+* Darunter Open, High, Low, Prev. close, 52-wk high, 52-wk low. Daten: Yahoo `^VIX` (5-Minuten-, Stunden-, Tageskerzen).
+* Dunkle Glas-Karte mit 1px-Kante. Linke Spalte (Halbleiter + VIX) und rechte Spalte (Short Interest) enden auf
+  gleicher Höhe.
 
 ## Neu in Backtest Lab v1.3 (Deutsch) — Trade-Chart
 

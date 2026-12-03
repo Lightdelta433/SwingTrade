@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.15"
+CHART_VERSION = "5.16"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.15"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.16"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1387,32 +1387,46 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
 </script></body></html>
 """
 
-_LT_SI_HTML = """<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-lt" content="si-1">
+_LT_SI_HTML = """<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-lt" content="si-2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden}
-body{color:var(--txt);font-family:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+body{color:var(--txt);font-family:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-tap-highlight-color:transparent}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;align-items:center}
 .tabs button{font-family:inherit;font-size:12.5px;font-weight:600;color:var(--soft);background:transparent;cursor:pointer;
   border:1px solid var(--border);border-radius:10px;padding:7px 11px;white-space:nowrap;transition:background .15s,color .15s}
 .tabs button:hover{color:var(--txt)}
 .tabs button.on{background:var(--accbg);border-color:var(--acc);color:var(--txt)}
-.ttl{font-size:15px;font-weight:700;margin:2px 0 4px;color:var(--txt)}
+.nav{margin-left:auto;display:none;gap:4px;align-items:center}
+.nav.show{display:inline-flex}
+.tabs .nav button{color:var(--accsoft);padding:7px 10px}
+.tabs .nav button:disabled{opacity:.3;cursor:default}
+.ttl{font-size:15px;font-weight:700;margin:2px 0 2px;color:var(--txt)}
+.leg2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--mut);min-height:17px;margin:0 0 4px}
+.leg2 span{white-space:nowrap}
+.leg2 i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.leg2 .hint{margin-left:auto;color:var(--accsoft)}
 .wrap{position:relative}
 svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
 .ax{font-size:11px;fill:var(--mut);font-variant-numeric:tabular-nums}
 .q{font-size:10.5px;fill:var(--mut)}
-.yr{font-size:11.5px;fill:var(--accsoft);font-weight:600}
+.mo{font-size:11px;fill:var(--soft)}
+.yr{font-size:11.5px;fill:var(--accsoft);font-weight:700}
+.yrg{cursor:pointer}
+.yrg:hover .yr{fill:var(--txt);text-decoration:underline}
 .lab{font-size:12.5px;font-weight:700;fill:var(--acc);font-variant-numeric:tabular-nums}
 .tip{position:absolute;pointer-events:none;background:var(--tipbg);border:1px solid var(--border);border-radius:10px;
   padding:7px 10px;font-size:12px;line-height:1.5;box-shadow:0 8px 22px rgba(0,0,0,.35);display:none;white-space:nowrap;
   z-index:5;color:var(--txt)}
 .tip b{font-weight:700}.tip .d{color:var(--mut);font-size:11px;margin-bottom:2px}
+.tip .e{color:var(--accsoft);font-size:11px;margin-top:3px}
 .empty{color:var(--mut);font-size:13px;line-height:1.5;padding:70px 10px;text-align:center}
 </style></head><body>
 <div class="tabs" id="tabs"></div>
 <div class="ttl" id="ttl"></div>
+<div class="leg2" id="leg"></div>
 <div class="wrap" id="wrap"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
 <script>
 (function(){
@@ -1423,11 +1437,14 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
               ["dtc", "Days to Cover Chart", " Days to Cover Over Time", "Days to cover"],
               ["pct", "Short Percent of Float Chart", " Percentage of Float Shorted Over Time", "% of float"]];
   var SHR = D.unit === "shares";
-  var KEY = "pulse:si_tab", tab = "si";
+  var KEY = "pulse:si_tab", tab = "si", zoom = null;
   try { var t0_ = localStorage.getItem(KEY); if (t0_ === "si" || t0_ === "dtc" || t0_ === "pct") tab = t0_; } catch (e) {}
   if (D.tab) tab = D.tab;
   var DAY = 864e5, svg = document.getElementById("svg"), tip = document.getElementById("tip"), NS = "http://www.w3.org/2000/svg";
   var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var YEARS = [];
+  D.rows.forEach(function(r){ var y = new Date(r.t).getUTCFullYear(); if (YEARS.indexOf(y) < 0) YEARS.push(y); });
+  YEARS.sort();
   function el(n, a, p){
     var e = document.createElementNS(NS, n);
     for (var k in a) e.setAttribute(k, a[k]);
@@ -1458,6 +1475,9 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
   }
   function fdate(t, long){ var d = new Date(t); return long ? MON[d.getUTCMonth()] + " " + d.getUTCDate() + ", " + d.getUTCFullYear()
                                                          : MON[d.getUTCMonth()] + " " + d.getUTCDate(); }
+  function yearOf(t){ return new Date(t).getUTCFullYear(); }
+  function isEst(r){ return tab === "pct" ? !!(r.e || r.pe) : !!r.e; }
+  function setZoom(y){ zoom = y; tabs(); draw(); }
   function tabs(){
     var T = document.getElementById("tabs"); T.innerHTML = "";
     var nar = document.body.clientWidth < 470;
@@ -1467,95 +1487,144 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
       b.onclick = function(){ tab = o[0]; try { localStorage.setItem(KEY, tab); } catch (e) {} tabs(); draw(); };
       T.appendChild(b);
     });
+    var nv = document.createElement("span"); nv.className = "nav" + (zoom ? " show" : "");
+    if (zoom) {
+      var i = YEARS.indexOf(zoom);
+      var pv = document.createElement("button"); pv.textContent = "‹"; pv.title = "Previous year"; pv.disabled = i <= 0;
+      pv.onclick = function(){ if (i > 0) setZoom(YEARS[i - 1]); };
+      var nx = document.createElement("button"); nx.textContent = "›"; nx.title = "Next year"; nx.disabled = i >= YEARS.length - 1;
+      nx.onclick = function(){ if (i < YEARS.length - 1) setZoom(YEARS[i + 1]); };
+      var bk = document.createElement("button"); bk.textContent = nar ? "← Years" : "← Back to year overview";
+      bk.setAttribute("data-k", "back"); bk.onclick = function(){ setZoom(null); };
+      nv.appendChild(bk); nv.appendChild(pv); nv.appendChild(nx);
+    }
+    T.appendChild(nv);
     var o = TABS.filter(function(x){ return x[0] === tab; })[0];
-    document.getElementById("ttl").textContent = D.sym + o[2] + (o[0] === "si" && SHR ? " (shares)" : "");
+    document.getElementById("ttl").textContent = D.sym + o[2] + (o[0] === "si" && SHR ? " (shares)" : "") +
+      (zoom ? " · " + zoom : "");
   }
   function val(r){ return tab === "si" ? (SHR ? r.sh : r.dollar) : (tab === "dtc" ? r.dtc : r.pct); }
+  function legend(pts){
+    var L = document.getElementById("leg"), anyE = pts.some(isEst), h = "";
+    if (anyE) h += '<span><i style="background:' + C.bar + '"></i>FINRA report</span>' +
+                   '<span><i style="background:' + C.bar + ';opacity:.6"></i>≈ estimate (no FINRA history)</span>';
+    if (pts.length) h += zoom ? '<span class="hint">' + pts.length + " reports in " + zoom + " · tap a bar</span>"
+                              : '<span class="hint">Tap a year to see its 24 reports</span>';
+    L.innerHTML = h;
+  }
   function draw(){
     var W = Math.max(280, document.body.clientWidth);
-    var tabH = document.getElementById("tabs").offsetHeight, H = Math.max(220, (D.h || 290) - Math.max(0, tabH - 40));
+    var view = zoom ? D.rows.filter(function(r){ return yearOf(r.t) === zoom; }) : D.rows;
+    var pts = view.filter(function(r){ var v = val(r); return v !== null && v !== undefined && !isNaN(v); });
+    legend(pts);
+    var tabH = document.getElementById("tabs").offsetHeight, H = Math.max(200, (D.h || 290) - Math.max(0, tabH - 40));
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("height", H);
-    var pts = D.rows.filter(function(r){ var v = val(r); return v !== null && v !== undefined && !isNaN(v); });
     tip.style.display = "none";
-    window.__pulseSI = {tab: tab, n: pts.length, W: W};
+    window.__pulseSI = {tab: tab, n: pts.length, W: W, zoom: zoom};
     if (!pts.length) {
       var fo = el("foreignObject", {x: 0, y: 0, width: W, height: H}, svg);
       var dv = document.createElement("div"); dv.className = "empty";
       dv.innerHTML = tab === "pct" ? "No share count from the same period yet for " + D.sym +
         " — this view fills in by itself over time (the app remembers the share count every day)."
-        : "No short-interest data for " + D.sym + ".";
+        : "No short-interest data for " + D.sym + (zoom ? " in " + zoom : "") + ".";
       fo.appendChild(dv); return;
     }
-    var narrow = W < 470, m = {l: narrow ? 44 : 52, r: 12, t: 26, b: narrow ? 28 : 46};
+    var narrow = W < 470, m = {l: narrow ? 44 : 52, r: 12, t: 26, b: narrow ? 30 : 46};
     var pw = W - m.l - m.r, ph = H - m.t - m.b;
-    var t0 = Math.min(Date.UTC(2021, 0, 1), D.rows[0].t), last = D.rows[D.rows.length - 1].t;
-    var t1 = last + 18 * DAY;
+    var t0, t1, last = D.rows[D.rows.length - 1].t;
+    if (zoom) { t0 = Date.UTC(zoom, 0, 1) - 4 * DAY; t1 = Date.UTC(zoom + 1, 0, 1) + 4 * DAY; }
+    else { t0 = Math.min(Date.UTC(2021, 0, 1), D.rows[0].t); t1 = last + 18 * DAY; }
     function X(t){ return m.l + (t - t0) / (t1 - t0) * pw; }
     var mx = 0; pts.forEach(function(r){ mx = Math.max(mx, val(r)); });
     var nk = nice(mx * 1.12);
     function Y(v){ return m.t + ph - v / nk.top * ph; }
-    // Gitter + y-Achse
     for (var v = 0; v <= nk.top + 1e-9; v += nk.step) {
       el("line", {x1: m.l, x2: m.l + pw, y1: Y(v), y2: Y(v), stroke: C.grid, "stroke-width": 1}, svg);
       var tx = el("text", {x: m.l - 7, y: Y(v) + 3.5, "text-anchor": "end", "class": "ax"}, svg);
       tx.textContent = fmt(v, tab, true);
     }
     el("line", {x1: m.l, x2: m.l + pw, y1: Y(0), y2: Y(0), stroke: C.zero, "stroke-width": 1.2}, svg);
-    // Balkenbreite aus dem kleinsten Abstand
     var gap = 1e18; for (var i = 1; i < D.rows.length; i++) gap = Math.min(gap, D.rows[i].t - D.rows[i - 1].t);
-    if (!(gap < 1e17)) gap = 15 * DAY;
-    var bw = Math.max(1.6, Math.min(14, gap / (t1 - t0) * pw * 0.66));
+    if (!(gap < 1e17) || gap < 8 * DAY) gap = 15 * DAY;
+    var bw = Math.max(1.6, Math.min(zoom ? 24 : 14, gap / (t1 - t0) * pw * (zoom ? 0.62 : 0.66)));
     var defs = el("defs", {}, svg);
     function grad(id, col, a, b){
       var lg = el("linearGradient", {id: id, x1: 0, y1: 0, x2: 0, y2: 1}, defs);
       el("stop", {offset: "0%", "stop-color": col, "stop-opacity": a}, lg);
       el("stop", {offset: "100%", "stop-color": col, "stop-opacity": b}, lg);
     }
-    grad("gb", C.bar, 0.92, 0.10); grad("gl", C.barhi, 1, 0.35);
+    grad("gb", C.bar, 0.92, 0.10); grad("gl", C.barhi, 1, 0.35); grad("ge", C.bar, 0.62, 0.10);
+    var pat = el("pattern", {id: "ph", width: 5, height: 5, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"}, defs);
+    el("line", {x1: 0, y1: 0, x2: 0, y2: 5, stroke: C.bar, "stroke-width": 1.3, "stroke-opacity": 0.55}, pat);
     var bars = el("g", {}, svg);
-    pts.forEach(function(r, i){
-      var x = X(r.t), y = Y(val(r)), isl = r.t === last;
-      el("rect", {x: (x - bw / 2).toFixed(2), y: y.toFixed(2), width: bw.toFixed(2), height: Math.max(0.5, Y(0) - y).toFixed(2),
-                  fill: isl ? "url(#gl)" : "url(#gb)", rx: Math.min(2, bw / 3)}, bars);
+    pts.forEach(function(r){
+      var x = X(r.t), y = Y(val(r)), isl = r.t === last, est = isEst(r);
+      var a = {x: (x - bw / 2).toFixed(2), y: y.toFixed(2), width: bw.toFixed(2), height: Math.max(0.5, Y(0) - y).toFixed(2),
+               rx: Math.min(2, bw / 3)};
+      a.fill = est ? "url(#ge)" : (isl ? "url(#gl)" : "url(#gb)");
+      el("rect", a, bars);
+      if (est && bw >= 7) { var a2 = {}; for (var k in a) a2[k] = a[k]; a2.fill = "url(#ph)"; el("rect", a2, bars); }
     });
-    // x-Achse: Quartale + Jahre (Quartale unter dem Datum des letzten Punkts entfallen)
     var lr = pts[pts.length - 1], lx = X(lr.t), dx = Math.min(lx, m.l + pw - 2);
-    var ya = new Date(t0).getUTCFullYear(), yb = new Date(t1).getUTCFullYear();
-    for (var yy = ya; yy <= yb; yy++) {
-      var ys = Math.max(t0, Date.UTC(yy, 0, 1)), ye = Math.min(t1, Date.UTC(yy + 1, 0, 1));
-      if (ye - ys < 20 * DAY) continue;
-      var xa = X(ys), xb = X(ye);
+    if (zoom) {
+      // Monate (Jan … Dec) + Quartalslinien Q1–Q4
+      var mwid = pw / 12.2;
+      for (var mo = 0; mo < 12; mo++) {
+        var ms = Date.UTC(zoom, mo, 1), me = Date.UTC(zoom, mo + 1, 1), mxp = (X(ms) + X(me)) / 2;
+        var mt = el("text", {x: mxp, y: m.t + ph + 15, "text-anchor": "middle", "class": "mo"}, svg);
+        mt.textContent = mwid > 30 ? MON[mo] : MON[mo].charAt(0);
+        if (mo > 0) el("line", {x1: X(ms), x2: X(ms), y1: m.t + ph, y2: m.t + ph + 5, stroke: C.zero, "stroke-width": 1}, svg);
+      }
       if (!narrow) {
         for (var q = 0; q < 4; q++) {
-          var qs = Date.UTC(yy, q * 3, 1), qe = Date.UTC(yy, q * 3 + 3, 1);
-          if (qs < t0 - DAY || qe > t1 + 40 * DAY) continue;
-          var qx = (X(Math.max(qs, t0)) + X(Math.min(qe, t1))) / 2;
-          if (qx > dx - 52) continue;
-          var qt = el("text", {x: qx, y: m.t + ph + 15, "text-anchor": "middle", "class": "q"}, svg);
-          qt.textContent = "Q" + (q + 1);
+          var qa = X(Date.UTC(zoom, q * 3, 1)), qb = X(Date.UTC(zoom, q * 3 + 3, 1));
+          el("line", {x1: qa + 3, x2: qb - 3, y1: m.t + ph + 24, y2: m.t + ph + 24, stroke: C.acc, "stroke-width": 2,
+                      "stroke-linecap": "round", opacity: 0.75}, svg);
+          var qt2 = el("text", {x: (qa + qb) / 2, y: m.t + ph + 39, "text-anchor": "middle", "class": "q"}, svg);
+          qt2.textContent = "Q" + (q + 1);
         }
-        el("line", {x1: xa + 3, x2: xb - 3, y1: m.t + ph + 24, y2: m.t + ph + 24, stroke: C.acc, "stroke-width": 2,
-                    "stroke-linecap": "round", opacity: 0.75}, svg);
       }
-      if (xb - xa > 26) {
-        var yt = el("text", {x: (xa + xb) / 2, y: m.t + ph + (narrow ? 17 : 39), "text-anchor": "middle", "class": "yr"}, svg);
-        yt.textContent = yy;
+    } else {
+      // Quartale + Jahre — Jahreszahlen sind anklickbar (Drill-down in die 24 Stichtage des Jahres)
+      var ya = new Date(t0).getUTCFullYear(), yb = new Date(t1).getUTCFullYear();
+      for (var yy = ya; yy <= yb; yy++) {
+        var ys = Math.max(t0, Date.UTC(yy, 0, 1)), ye = Math.min(t1, Date.UTC(yy + 1, 0, 1));
+        if (ye - ys < 20 * DAY) continue;
+        var xa = X(ys), xb = X(ye);
+        if (!narrow) {
+          for (var q2 = 0; q2 < 4; q2++) {
+            var qs = Date.UTC(yy, q2 * 3, 1), qe = Date.UTC(yy, q2 * 3 + 3, 1);
+            if (qs < t0 - DAY || qe > t1 + 40 * DAY) continue;
+            var qx = (X(Math.max(qs, t0)) + X(Math.min(qe, t1))) / 2;
+            if (qx > dx - 52) continue;
+            var qt = el("text", {x: qx, y: m.t + ph + 15, "text-anchor": "middle", "class": "q"}, svg);
+            qt.textContent = "Q" + (q2 + 1);
+          }
+          el("line", {x1: xa + 3, x2: xb - 3, y1: m.t + ph + 24, y2: m.t + ph + 24, stroke: C.acc, "stroke-width": 2,
+                      "stroke-linecap": "round", opacity: 0.75}, svg);
+        }
+        if (xb - xa > 26 && YEARS.indexOf(yy) >= 0) {
+          var g = el("g", {"class": "yrg", "data-y": yy, role: "button"}, svg);
+          el("rect", {x: xa, y: m.t + ph + (narrow ? 2 : 18), width: xb - xa, height: narrow ? 26 : 28, fill: "transparent"}, g);
+          var yt = el("text", {x: (xa + xb) / 2, y: m.t + ph + (narrow ? 19 : 40), "text-anchor": "middle", "class": "yr"}, g);
+          yt.textContent = yy;
+          (function(y_){ g.addEventListener("click", function(){ setZoom(y_); }); })(yy);
+        }
       }
     }
-    // letzter Datenpunkt: Punkt + Wert + Datum
     var ly = Y(val(lr));
     el("circle", {cx: lx, cy: ly, r: 4.6, fill: C.dot, stroke: C.dotring, "stroke-width": 1.6}, svg);
     var lbt = fmt(val(lr), tab, false);
     if (tab === "si" && !SHR) lbt = money(val(lr), val(lr) >= 1e9 ? 0 : 1);
+    if (isEst(lr)) lbt = "≈ " + lbt;
     var lb = el("text", {x: dx, y: m.t - 9, "text-anchor": "end", "class": "lab"}, svg);
-    lb.textContent = narrow ? lbt + " · " + fdate(lr.t, false) : lbt;
+    lb.textContent = (narrow || zoom) ? lbt + " · " + fdate(lr.t, false) : lbt;
     el("line", {x1: lx, x2: lx, y1: m.t - 4, y2: ly - 6, stroke: C.acc, "stroke-width": 1, "stroke-dasharray": "2 3", opacity: 0.6}, svg);
-    if (!narrow) {
+    if (!narrow && !zoom) {
       var dl = el("text", {x: dx, y: m.t + ph + 15, "text-anchor": "end", "class": "lab"}, svg);
       dl.textContent = fdate(lr.t, false);
     }
-    // Hover
     var hl = el("rect", {y: m.t, height: ph, fill: C.acc, opacity: 0}, svg);
     var hit = el("rect", {x: m.l, y: m.t, width: pw, height: ph, fill: "transparent"}, svg);
     function move(cx){
@@ -1565,10 +1634,13 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
       var x = X(best.t);
       hl.setAttribute("x", x - Math.max(bw, 6) / 2); hl.setAttribute("width", Math.max(bw, 6)); hl.setAttribute("opacity", 0.12);
       var rows = '<div class="d">' + fdate(best.t, true) + '</div>' +
-        '<div>Short interest <b>' + shares(best.sh) + '</b> shares</div>' +
-        '<div>Dollar value <b>' + money(best.dollar) + '</b></div>' +
-        '<div>Days to cover <b>' + (best.dtc === null ? "—" : best.dtc.toFixed(2)) + '</b></div>' +
-        '<div>Of the float <b>' + (best.pct === null ? "—" : best.pct.toFixed(2) + "%") + '</b></div>';
+        '<div>Short interest <b>' + (best.e ? "≈ " : "") + shares(best.sh) + '</b> shares</div>' +
+        '<div>Dollar value <b>' + (best.e ? "≈ " : "") + money(best.dollar) + '</b></div>' +
+        '<div>Days to cover <b>' + (best.dtc === null ? "—" : (best.e ? "≈ " : "") + best.dtc.toFixed(2)) + '</b></div>' +
+        '<div>Of the float <b>' + (best.pct === null ? "—" : ((best.e || best.pe) ? "≈ " : "") + best.pct.toFixed(2) + "%") +
+        '</b></div>';
+      if (best.e) rows += '<div class="e">≈ estimate — no FINRA report for this date</div>';
+      else if (best.pe) rows += '<div class="e">% of float uses the nearest known share count</div>';
       tip.innerHTML = rows; tip.style.display = "block";
       var tw = tip.offsetWidth, left = x + 12;
       if (left + tw > W - 4) left = x - tw - 12;
@@ -1583,11 +1655,236 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
     hit.addEventListener("mouseleave", hide);
     hit.addEventListener("touchstart", function(e){ move(pos(e)); }, {passive: true});
     hit.addEventListener("touchmove", function(e){ move(pos(e)); }, {passive: true});
-    window.__pulseSI = {tab: tab, n: pts.length, W: W, top: nk.top, label: lbt};
+    window.__pulseSI = {tab: tab, n: pts.length, W: W, top: nk.top, label: lbt, zoom: zoom,
+                        est: pts.filter(isEst).length};
   }
   tabs(); draw();
   var rt = null;
   window.addEventListener("resize", function(){ clearTimeout(rt); rt = setTimeout(function(){ tabs(); draw(); }, 80); });
+})();
+</script></body></html>
+"""
+
+
+_LT_VIX_HTML = """<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-lt" content="vix-1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+body{color:var(--txt);font-family:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.mono{font-family:ui-monospace,"SF Mono","IBM Plex Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.val{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.05}
+.pill{font-size:13px;font-weight:700;border-radius:8px;padding:3px 8px}
+.chg{font-size:14px;font-weight:700}
+.zone{margin-left:auto;font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;border:1px solid var(--border);
+  white-space:nowrap;align-self:center}
+.sub{font-size:11.5px;color:var(--mut);margin:3px 0 8px}
+.tf{display:flex;align-items:stretch;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:0 0 6px;
+  overflow-x:auto;scrollbar-width:none}
+.tf::-webkit-scrollbar{display:none}
+.tf button{flex:1 0 auto;font-family:inherit;font-size:12.5px;font-weight:600;color:var(--soft);background:transparent;border:0;
+  border-right:1px solid var(--line);padding:8px 10px 7px;cursor:pointer;position:relative;white-space:nowrap;
+  font-variant-numeric:tabular-nums;touch-action:manipulation}
+.tf button:last-child{border-right:0}
+.tf button:hover{color:var(--txt)}
+.tf button.on{color:var(--accsoft)}
+.tf button.on::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:2px;border-radius:2px;background:var(--acc)}
+.wrap{position:relative}
+svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.ax{font-size:11px;fill:var(--mut);font-variant-numeric:tabular-nums}
+.pcl{font-size:10.5px;fill:var(--mut);font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--tipbg);border:1px solid var(--border);border-radius:10px;
+  padding:6px 9px;font-size:12px;line-height:1.45;box-shadow:0 8px 22px rgba(0,0,0,.35);display:none;white-space:nowrap;z-index:5}
+.tip .d{color:var(--mut);font-size:11px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);margin-top:6px}
+.stats div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 10px 5px;font-size:12px;
+  color:var(--mut);border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.stats div:nth-child(3n){border-right:0}
+.stats b{color:var(--txt);font-weight:600;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+@media (max-width:440px){.stats{grid-template-columns:repeat(2,1fr)}.stats div:nth-child(3n){border-right:1px solid var(--line)}
+  .stats div:nth-child(2n){border-right:0}.val{font-size:28px}.tf button{padding:8px 8px 7px;font-size:12px}}
+.empty{color:var(--mut);font-size:13px;padding:60px 6px;text-align:center}
+</style></head><body>
+<div class="hd"><span class="val mono" id="val">—</span><span class="pill mono" id="pill"></span>
+  <span class="chg mono" id="chg"></span><span class="zone" id="zone"></span></div>
+<div class="sub" id="sub"></div>
+<div class="tf" id="tf"></div>
+<div class="wrap" id="wrap"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
+<div class="stats" id="stats"></div>
+<script>
+(function(){
+  var D = /*__DATA__*/null;
+  var C = D.c, R = document.documentElement.style;
+  ["txt","mut","soft","border","grid","acc","accbg","accsoft","tipbg"].forEach(function(k){ R.setProperty("--" + k, C[k]); });
+  R.setProperty("--line", C.line || C.grid);
+  var TF = [["1D", "today"], ["5D", "past 5 days"], ["1M", "past month"], ["6M", "past 6 months"], ["YTD", "since Jan 1"],
+            ["1Y", "past year"], ["5Y", "past 5 years"], ["MAX", "all time"]];
+  var KEY = "pulse:vix_tf", tf = "1D";
+  try { var k0 = localStorage.getItem(KEY); if (TF.some(function(x){ return x[0] === k0; })) tf = k0; } catch (e) {}
+  var DAY = 864e5, NS = "http://www.w3.org/2000/svg", svg = document.getElementById("svg"), tip = document.getElementById("tip");
+  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var L = D.last || {};
+  function el(n, a, p){
+    var e = document.createElementNS(NS, n);
+    for (var k in a) e.setAttribute(k, a[k]);
+    if (p) p.appendChild(e);
+    return e;
+  }
+  function f2(v){ return (v === null || v === undefined || isNaN(v)) ? "—" : Number(v).toFixed(2); }
+  function sg(v, d){ return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d === undefined ? 2 : d); }
+  function hm(t){ var d = new Date(t); return ("0" + d.getUTCHours()).slice(-2) + ":" + ("0" + d.getUTCMinutes()).slice(-2); }
+  function md_(t){ var d = new Date(t); return MON[d.getUTCMonth()] + " " + d.getUTCDate(); }
+  function mdy(t){ var d = new Date(t); return MON[d.getUTCMonth()] + " " + d.getUTCDate() + ", " + d.getUTCFullYear(); }
+  function zip(o){ var out = []; if (!o || !o.t) return out;
+    for (var i = 0; i < o.t.length; i++) if (o.v[i] !== null && o.v[i] !== undefined) out.push({t: o.t[i], v: o.v[i]}); return out; }
+  var INTRA = zip(D.intra), HOUR = zip(D.hour), DAILY = zip(D.daily), WEEK = zip(D.weekly);
+  function dayKey(t){ return Math.floor(t / DAY); }
+  function series(k){
+    var lastT = DAILY.length ? DAILY[DAILY.length - 1].t : 0, s;
+    if (k === "1D") { if (!INTRA.length) return {pts: [], intra: true};
+      var dk = dayKey(INTRA[INTRA.length - 1].t); return {pts: INTRA.filter(function(p){ return dayKey(p.t) === dk; }), intra: true}; }
+    if (k === "5D") return {pts: INTRA.length ? INTRA : DAILY.slice(-5), intra: !!INTRA.length};
+    if (k === "1M") return {pts: HOUR.length ? HOUR : DAILY.filter(function(p){ return p.t >= lastT - 31 * DAY; }), intra: !!HOUR.length};
+    if (k === "6M") s = lastT - 183 * DAY;
+    else if (k === "YTD") s = Date.UTC(new Date(lastT).getUTCFullYear(), 0, 1);
+    else if (k === "1Y") s = lastT - 365 * DAY;
+    else if (k === "5Y") s = lastT - 5 * 365.25 * DAY;
+    if (k === "MAX") { var w = WEEK.slice(); if (DAILY.length && (!w.length || DAILY[DAILY.length - 1].t > w[w.length - 1].t))
+      w.push(DAILY[DAILY.length - 1]); return {pts: w, intra: false}; }
+    return {pts: DAILY.filter(function(p){ return p.t >= s; }), intra: false};
+  }
+  function nice(lo, hi, n){
+    var span = Math.max(hi - lo, 0.5), raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    var st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+    return {lo: Math.floor(lo / st) * st, hi: Math.ceil(hi / st) * st, st: st};
+  }
+  function zone(v){ if (!(v > 0)) return ["", C.mut];
+    if (v < 15) return ["Calm · below 15", C.up]; if (v < 20) return ["Normal · 15–20", C.soft];
+    if (v < 30) return ["Elevated · 20–30", C.warn]; return ["High fear · 30+", C.down]; }
+  function buttons(){
+    var T = document.getElementById("tf"); T.innerHTML = "";
+    TF.forEach(function(o){ var b = document.createElement("button"); b.type = "button"; b.textContent = o[0] === "MAX" ? "Max" : o[0];
+      b.className = o[0] === tf ? "on" : ""; b.setAttribute("data-k", o[0]);
+      b.onclick = function(){ tf = o[0]; try { localStorage.setItem(KEY, tf); } catch (e) {} buttons(); draw(); }; T.appendChild(b); });
+  }
+  function header(pts){
+    var lastV = L.v, base, lbl = TF.filter(function(x){ return x[0] === tf; })[0][1];
+    if (tf === "1D") base = L.prev; else base = pts.length ? pts[0].v : null;
+    if ((tf !== "1D") && pts.length) lastV = pts[pts.length - 1].v;
+    document.getElementById("val").textContent = f2(L.v);
+    var pill = document.getElementById("pill"), ch = document.getElementById("chg");
+    if (base && lastV) {
+      var dv = lastV - base, dp = dv / base * 100, col = dv < 0 ? C.down : C.price;
+      pill.textContent = (dv < 0 ? "▼ " : "▲ ") + Math.abs(dp).toFixed(2) + "%";
+      pill.style.color = col; pill.style.background = dv < 0 ? "rgba(248,113,113,.13)" : "rgba(77,163,255,.13)";
+      ch.textContent = sg(dv) + " " + lbl; ch.style.color = col;
+      return col;
+    }
+    pill.textContent = ""; ch.textContent = ""; return C.price;
+  }
+  function stats(){
+    var S = [["Open", L.open], ["High", L.high], ["Low", L.low], ["Prev. close", L.prev], ["52-wk high", L.wk_hi], ["52-wk low", L.wk_lo]];
+    document.getElementById("stats").innerHTML = S.map(function(s){
+      return "<div><span>" + s[0] + "</span><b>" + f2(s[1]) + "</b></div>"; }).join("");
+    var z = zone(L.v), Z = document.getElementById("zone"); Z.textContent = z[0]; Z.style.color = z[1];
+    Z.style.display = z[0] ? "" : "none";
+    var sub = L.t ? (L.intra ? mdy(L.t) + ", " + hm(L.t) + " CT" : "Close " + mdy(L.t)) : "";
+    document.getElementById("sub").textContent = sub + (D.src === "mock" ? " · sample data (no connection)" : " · CBOE via Yahoo");
+  }
+  function ticks(pts, intra, k, pw){
+    var out = [], prev = null, maxN = Math.max(3, Math.floor(pw / 70));
+    function key(t){ var d = new Date(t);
+      if (k === "1D") return d.getUTCHours();
+      if (k === "5D") return dayKey(t);
+      if (k === "1M") return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(1970, 0, 5)) /
+                                        (7 * DAY));
+      if (k === "5Y" || k === "MAX") return d.getUTCFullYear();
+      return d.getUTCFullYear() * 12 + d.getUTCMonth(); }
+    function txt(t){ var d = new Date(t);
+      if (k === "1D") return hm(Date.UTC(1970, 0, 1, d.getUTCHours()));
+      if (k === "5D" || k === "1M") return md_(t);
+      if (k === "5Y" || k === "MAX") return String(d.getUTCFullYear());
+      return d.getUTCMonth() === 0 ? String(d.getUTCFullYear()) : MON[d.getUTCMonth()]; }
+    for (var i = 0; i < pts.length; i++) {
+      var kk = key(pts[i].t);
+      if (i > 0 && kk !== prev) out.push({i: i, s: txt(pts[i].t)});
+      prev = kk;
+    }
+    var step = Math.max(1, Math.ceil(out.length / maxN));
+    return out.filter(function(_, j){ return j % step === 0; });
+  }
+  function draw(){
+    var W = Math.max(260, document.body.clientWidth), H = D.h || 220;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.setAttribute("height", H); tip.style.display = "none";
+    var S = series(tf), pts = S.pts, col = header(pts);
+    window.__pulseVIX = {tf: tf, n: pts.length, W: W};
+    if (pts.length < 2) {
+      var fo = el("foreignObject", {x: 0, y: 0, width: W, height: H}, svg), dv = document.createElement("div");
+      dv.className = "empty";
+      dv.textContent = tf === "1D" ? "No intraday VIX data right now — try 5D or 1M." : "No VIX data for this range.";
+      fo.appendChild(dv); return;
+    }
+    var narrow = W < 440, m = {l: narrow ? 34 : 40, r: tf === "1D" ? (narrow ? 62 : 74) : 10, t: 10, b: 24};
+    var pw = W - m.l - m.r, ph = H - m.t - m.b, lo = 1e9, hi = -1e9;
+    pts.forEach(function(p){ lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
+    if (tf === "1D" && L.prev) { lo = Math.min(lo, L.prev); hi = Math.max(hi, L.prev); }
+    var pad = (hi - lo) * 0.08 || 0.5, nk = nice(lo - pad, hi + pad, 4);
+    function X(i){ return m.l + i / (pts.length - 1) * pw; }
+    function Y(v){ return m.t + ph - (v - nk.lo) / (nk.hi - nk.lo) * ph; }
+    for (var v = nk.lo; v <= nk.hi + 1e-9; v += nk.st) {
+      el("line", {x1: m.l, x2: m.l + pw, y1: Y(v), y2: Y(v), stroke: C.grid, "stroke-width": 1}, svg);
+      var tx = el("text", {x: m.l - 6, y: Y(v) + 3.5, "text-anchor": "end", "class": "ax"}, svg);
+      tx.textContent = nk.st < 1 ? v.toFixed(1) : Math.round(v);
+    }
+    ticks(pts, S.intra, tf, pw).forEach(function(tk){
+      var x = X(tk.i);
+      el("line", {x1: x, x2: x, y1: m.t + ph, y2: m.t + ph + 4, stroke: C.zero, "stroke-width": 1}, svg);
+      var tt = el("text", {x: x, y: m.t + ph + 16, "text-anchor": "middle", "class": "ax"}, svg); tt.textContent = tk.s;
+    });
+    var defs = el("defs", {}, svg), lg = el("linearGradient", {id: "va", x1: 0, y1: 0, x2: 0, y2: 1}, defs);
+    el("stop", {offset: "0%", "stop-color": col, "stop-opacity": 0.22}, lg);
+    el("stop", {offset: "100%", "stop-color": col, "stop-opacity": 0}, lg);
+    var d = "", area = "";
+    pts.forEach(function(p, i){ d += (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(p.v).toFixed(1); });
+    area = d + "L" + X(pts.length - 1).toFixed(1) + " " + (m.t + ph) + "L" + m.l + " " + (m.t + ph) + "Z";
+    el("path", {d: area, fill: "url(#va)"}, svg);
+    if (tf === "1D" && L.prev) {
+      var py = Y(L.prev);
+      el("line", {x1: m.l, x2: m.l + pw, y1: py, y2: py, stroke: C.mut, "stroke-width": 1, "stroke-dasharray": "2 4"}, svg);
+      var p1 = el("text", {x: m.l + pw + 6, y: py - 4, "class": "pcl"}, svg); p1.textContent = "Prev. close";
+      var p2 = el("text", {x: m.l + pw + 6, y: py + 9, "class": "pcl"}, svg); p2.textContent = f2(L.prev);
+    }
+    el("path", {d: d, fill: "none", stroke: col, "stroke-width": 1.7, "stroke-linejoin": "round", "stroke-linecap": "round"}, svg);
+    var lp = pts[pts.length - 1];
+    el("circle", {cx: X(pts.length - 1), cy: Y(lp.v), r: 3.6, fill: col, stroke: C.tipbg, "stroke-width": 1.4}, svg);
+    var vl = el("line", {y1: m.t, y2: m.t + ph, stroke: C.soft, "stroke-width": 1, opacity: 0}, svg);
+    var dot = el("circle", {r: 4, fill: col, stroke: C.tipbg, "stroke-width": 1.5, opacity: 0}, svg);
+    var hit = el("rect", {x: m.l, y: m.t, width: pw, height: ph, fill: "transparent"}, svg);
+    function move(cx){
+      var i = Math.round((cx - m.l) / pw * (pts.length - 1)); i = Math.max(0, Math.min(pts.length - 1, i));
+      var p = pts[i], x = X(i), y = Y(p.v);
+      vl.setAttribute("x1", x); vl.setAttribute("x2", x); vl.setAttribute("opacity", 0.5);
+      dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("opacity", 1);
+      tip.innerHTML = '<div class="d">' + (S.intra ? mdy(p.t) + ", " + hm(p.t) + " CT" : mdy(p.t)) + "</div>" +
+        '<b class="mono">' + f2(p.v) + "</b>";
+      tip.style.display = "block";
+      var tw = tip.offsetWidth, left = x + 10; if (left + tw > W - 2) left = x - tw - 10;
+      tip.style.left = Math.max(0, left) + "px"; tip.style.top = Math.max(0, y - 46) + "px";
+    }
+    function hide(){ vl.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); tip.style.display = "none"; }
+    function pos(e){ var r = svg.getBoundingClientRect(), p = e.touches ? e.touches[0] : e; return (p.clientX - r.left) * (W / r.width); }
+    hit.addEventListener("mousemove", function(e){ move(pos(e)); });
+    hit.addEventListener("mouseleave", hide);
+    hit.addEventListener("touchstart", function(e){ move(pos(e)); }, {passive: true});
+    hit.addEventListener("touchmove", function(e){ move(pos(e)); }, {passive: true});
+    hit.addEventListener("touchend", function(){ setTimeout(hide, 1600); }, {passive: true});
+  }
+  buttons(); stats(); draw();
+  var rt = null;
+  window.addEventListener("resize", function(){ clearTimeout(rt); rt = setTimeout(draw, 80); });
 })();
 </script></body></html>
 """
@@ -1604,8 +1901,140 @@ def semis_html(data):
 
 
 def si_html(data):
-    """Short-Interest-Grafik mit 3 Tabs. data: {c, sym, rows[{t, sh, dollar, dtc, pct}], unit, h, tab?}"""
+    """Short-Interest-Grafik mit 3 Tabs. data: {c, sym, rows[{t, sh, dollar, dtc, pct, e?, pe?}], unit, h, tab?}
+    v5.16: Jahreszahlen anklickbar (Drill-down in die 24 Stichtage), geschätzte Termine (e / pe) heller markiert."""
     return _lt_fill(_LT_SI_HTML, data)
+
+
+def _ms_lt(ts):
+    """Zeitpunkt → Millisekunden (Uhrzeit ohne Zeitzone gilt als UTC — so zeigt die Grafik die Börsenzeit)."""
+    t_ = pd.Timestamp(ts)
+    if t_.tzinfo is not None:
+        t_ = t_.tz_localize(None)
+    return int(t_.value // 1_000_000)
+
+
+def _lt_ser(s):
+    s = pd.Series(s).astype(float).dropna()
+    return {"t": [_ms_lt(i) for i in s.index], "v": [round(float(x), 2) for x in s.values]}
+
+
+def vix_data(v, colors, h=220):
+    """v5.16: VIX-Bündel (md.get_vix) → Daten für die VIX-Grafik.
+    last = aktueller Wert, Vortagesschluss, Eröffnung / Hoch / Tief der Sitzung, 52-Wochen-Spanne · Reihen: 5-Minuten
+    (5 Tage), Stunden (1 Monat), Tage (5 Jahre), Wochen (ganze Historie, für „Max“)."""
+    daily = v.get("daily")
+    intra, hour = v.get("intra"), v.get("hour")
+    out = {"c": colors, "h": int(h), "src": v.get("src"), "last": {}, "intra": {"t": [], "v": []},
+           "hour": {"t": [], "v": []}, "daily": {"t": [], "v": []}, "weekly": {"t": [], "v": []}}
+    if daily is None or not len(daily):
+        return out
+    dc = daily["Close"].astype(float).dropna()
+    di = pd.DatetimeIndex(dc.index)
+    dc.index = di.tz_localize(None) if di.tz is not None else di
+    end = dc.index[-1]
+    out["daily"] = _lt_ser(dc[dc.index >= end - pd.Timedelta(days=int(5 * 365.25) + 10)])
+    out["weekly"] = _lt_ser(dc.resample("W-FRI").last().dropna())
+    if intra is not None and len(intra):
+        out["intra"] = _lt_ser(intra["Close"])
+    if hour is not None and len(hour):
+        out["hour"] = _lt_ser(hour["Close"])
+    has_i = intra is not None and len(intra) > 0
+    sess = pd.Timestamp(intra.index[-1]).normalize() if has_i else end.normalize()
+    if has_i and sess < end.normalize():
+        sess, has_i = end.normalize(), False             # Tageskerze ist neuer als die Minutenkerzen
+    before = dc[dc.index.normalize() < sess]
+    prev = float(before.iloc[-1]) if len(before) else None
+    row = daily[pd.DatetimeIndex(daily.index).normalize() == sess] if len(daily) else daily
+    if has_i:
+        bars = intra[pd.DatetimeIndex(intra.index).normalize() == sess]
+        last_v, last_t = float(bars["Close"].iloc[-1]), bars.index[-1]
+    else:
+        bars, last_v, last_t = None, float(dc.iloc[-1]), dc.index[-1]
+    if len(row):
+        o, hi, lo = float(row["Open"].iloc[-1]), float(row["High"].iloc[-1]), float(row["Low"].iloc[-1])
+    elif bars is not None and len(bars):
+        o, hi, lo = float(bars["Open"].iloc[0]), float(bars["High"].max()), float(bars["Low"].min())
+    else:
+        o = hi = lo = None
+    if hi is not None:
+        hi, lo = max(hi, last_v), min(lo, last_v)
+    yr = daily.tail(252)
+    out["last"] = {"v": round(last_v, 2), "t": _ms_lt(last_t), "intra": bool(has_i), "prev": prev,
+                   "open": o, "high": hi, "low": lo,
+                   "wk_hi": float(max(yr["High"].max(), last_v)), "wk_lo": float(min(yr["Low"].min(), last_v))}
+    return out
+
+
+def vix_html(data):
+    """VIX-Grafik: Wert + Veränderung, Zeitrahmen 1D … Max (Wechsel ohne Neuladen), Linie mit Fläche, Kennzahlen."""
+    return _lt_fill(_LT_VIX_HTML, data)
+
+
+# v5.16 — Tastatur-Sperre NUR für die reinen Filter-Dropdowns im Markets-Bereich: Top Movers („All markets“, „All
+# sizes“, „Any volume“) und das Kerzen-Intervall am Chart. Dort öffnet sich nie die Bildschirmtastatur: das innere
+# Eingabefeld ist readonly, inputmode="none" und pointer-events: none (kein Textcursor); ein Tipp irgendwo auf das
+# Feld öffnet die Liste. Alle anderen Auswahl- und Suchfelder (Company, Symbol- / Asset-Suche, Eingaben) bleiben
+# normale Felder, in denen man tippen kann. Weiteres Feld sperren: seinen Streamlit-key in NOKBD_KEYS eintragen.
+# Neuere Streamlit-Versionen bauen st.selectbox als React-Aria-Combobox (kein [data-baseweb="select"]) — gesucht wird
+# deshalb über die Klasse st-key-<key>, die Streamlit jedem Widget mit key gibt.
+NOKBD_KEYS = ("w_mov_reg", "w_mov_cap", "w_mov_rv", "w_tf")
+_NOKBD_TPL = """<script>
+(function(){
+  try {
+    var D = window.parent.document;
+    if (!D || D.getElementById('pulse-nokbd-2')) return;
+    var BOX = /*__BOX__*/'';
+    var st = D.createElement('style');
+    st.id = 'pulse-nokbd-css';
+    st.textContent = BOX.split(',').map(function(x){ return x + ' input'; }).join(',') +
+      '{pointer-events:none !important;caret-color:transparent !important;-webkit-user-select:none;user-select:none}' +
+      BOX.split(',').map(function(x){ return x + ' [role="group"],' + x + ' [data-baseweb="select"]>div'; }).join(',') +
+      '{cursor:pointer}';
+    D.head.appendChild(st);
+    var s = D.createElement('script');
+    s.id = 'pulse-nokbd-2';
+    s.textContent = '(' + function(BOX){
+      var D = document, W = window, q = null;
+      var SEL = BOX.split(',').map(function(x){ return x + ' input'; }).join(',');
+      var TOUCH = W.matchMedia && W.matchMedia('(pointer:coarse)').matches;
+      function set(el, k, v){ if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+      function lock(el){
+        if (!el || el.tagName !== 'INPUT') return;
+        if (!el.readOnly) el.readOnly = true;
+        set(el, 'readonly', 'readonly'); set(el, 'inputmode', 'none'); set(el, 'autocomplete', 'off');
+        set(el, 'autocorrect', 'off'); set(el, 'autocapitalize', 'off'); set(el, 'spellcheck', 'false');
+      }
+      function scan(){ q = null; var l = D.querySelectorAll(SEL); for (var i = 0; i < l.length; i++) lock(l[i]); }
+      function box(t){ return t && t.closest ? t.closest(BOX) : null; }
+      ['pointerdown', 'touchstart', 'mousedown'].forEach(function(ev){
+        D.addEventListener(ev, function(e){
+          var b = box(e.target); if (!b) return;
+          var l = b.querySelectorAll('input'); for (var i = 0; i < l.length; i++) lock(l[i]);
+        }, {capture: true, passive: true});
+      });
+      // Tipp auf das Feld (nicht auf den Pfeil) → Liste über den Pfeil-Knopf öffnen; das Feld selbst bekommt keinen Tipp
+      D.addEventListener('click', function(e){
+        var b = box(e.target);
+        if (!b || (e.target.closest && e.target.closest('button'))) return;
+        var btn = b.querySelector('button[aria-haspopup]');
+        if (btn && !btn.disabled) btn.click();
+      }, true);
+      D.addEventListener('focusin', function(e){
+        var t = e.target;
+        if (!t || t.tagName !== 'INPUT' || !box(t) || t.readOnly) return;
+        lock(t);
+        if (TOUCH) { t.blur(); setTimeout(function(){ try { t.focus({preventScroll: true}); } catch (x) {} }, 0); }
+      }, true);
+      scan();
+      new MutationObserver(function(){ if (!q) q = W.requestAnimationFrame ? W.requestAnimationFrame(scan) : setTimeout(scan, 16); })
+        .observe(D.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['readonly', 'inputmode']});
+    } + ')(' + JSON.stringify(BOX) + ');';
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>"""
+NOKBD_JS = _NOKBD_TPL.replace("/*__BOX__*/''", json.dumps(",".join(".st-key-" + k for k in NOKBD_KEYS)), 1)
 
 
 def macro_available():

@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.15"
+DATA_VERSION = "5.16"
 
 try:
     import yfinance as yf
@@ -453,14 +453,26 @@ def _batch_long(tickers, period="1mo"):
     return _download(tickers, period, "1d")
 
 
+def _split_map(raw):
+    """v5.16: Aktiensplits aus der Yahoo-Historie → {YYYY-MM-DD: Verhältnis} (für die Short-Interest-Bereinigung)."""
+    try:
+        sp = pd.to_numeric(raw["Stock Splits"], errors="coerce").dropna()
+        sp = sp[(sp > 0) & (sp != 1)]
+        return {pd.Timestamp(i).strftime("%Y-%m-%d"): float(v) for i, v in sp.items()}
+    except Exception:
+        return {}
+
+
 @_ttl_cache(3600, fail_ttl=120)
 def get_history_max(t):
     """Tüm günlük geçmiş (lookback = MAX). Gelmezse ~6 yıllık geçmişe düşer."""
     if _HAS_YF:
         try:
-            df = _clean_ohlc(yf.Ticker(t).history(period="max", auto_adjust=False))
+            raw = yf.Ticker(t).history(period="max", auto_adjust=False)
+            df = _clean_ohlc(raw)
             if len(df) > 30:
                 df.attrs["src"] = "real"
+                df.attrs["splits"] = _split_map(raw)
                 return df
         except Exception:
             pass
@@ -5498,6 +5510,42 @@ FINRA_SI_URL = "https://api.finra.org/data/group/otcMarket/name/consolidatedShor
 SI_START = "2021-01-01"
 SI_DEFAULT = ["QQQ", "SPY", "IWM", "DIA", "SMH", "SOXX", "XLK", "ARKK"]
 SI_NAMES = {"SOXX": "iShares Semiconductor ETF", "ARKK": "ARK Innovation ETF"}
+# v5.16 — Basis-Verlauf für die geschätzte Historie (2021–2026): ungefähre Short-Quote in % (ETFs: der Anteile im
+# Umlauf, Aktien: des Floats) zu Stützmonaten — Größenordnung und Verlauf (z. B. Absicherung im Bärenmarkt 2022,
+# Zoll-Schock April 2025). Keine FINRA-Werte: Die Kurve wird auf den neuesten echten Stichtag skaliert, das
+# Volumen gibt die Schwankung von Termin zu Termin. Echte FINRA-Termine ersetzen die Schätzung immer.
+SI_BASE = {
+    "SPY": (("2021-01", 15), ("2021-07", 14), ("2022-01", 16), ("2022-06", 21), ("2022-10", 23), ("2023-03", 19),
+            ("2023-08", 16), ("2024-01", 13.5), ("2024-08", 12.5), ("2025-01", 11.5), ("2025-04", 14),
+            ("2025-08", 12), ("2026-03", 11.5), ("2026-11", 11)),
+    "QQQ": (("2021-01", 14), ("2021-07", 13), ("2022-01", 15), ("2022-06", 19), ("2022-10", 20), ("2023-03", 17),
+            ("2023-08", 14.5), ("2024-01", 13.5), ("2024-08", 13.5), ("2025-01", 12.5), ("2025-04", 15),
+            ("2025-08", 13), ("2026-03", 12.5), ("2026-11", 12.2)),
+    "IWM": (("2021-01", 17), ("2021-07", 19), ("2022-01", 21), ("2022-06", 25), ("2022-10", 25), ("2023-03", 23),
+            ("2023-08", 21), ("2024-01", 18), ("2024-08", 17), ("2025-01", 17), ("2025-04", 20), ("2025-08", 17.5),
+            ("2026-03", 16.5), ("2026-11", 16)),
+    "DIA": (("2021-01", 4), ("2021-07", 4), ("2022-01", 4.5), ("2022-06", 6), ("2022-10", 6.5), ("2023-03", 5.5),
+            ("2023-08", 4.5), ("2024-01", 3.8), ("2024-08", 3.5), ("2025-01", 3.5), ("2025-04", 4.5),
+            ("2025-08", 3.8), ("2026-03", 3.6), ("2026-11", 3.5)),
+    "NVDA": (("2021-01", 1.4), ("2021-07", 1.2), ("2022-01", 1.1), ("2022-06", 1.4), ("2022-10", 1.5),
+             ("2023-03", 1.2), ("2023-08", 1.1), ("2024-01", 1.0), ("2024-08", 1.0), ("2025-01", 0.95),
+             ("2025-04", 1.1), ("2025-08", 0.95), ("2026-03", 0.95), ("2026-11", 0.95)),
+    "AAPL": (("2021-01", 0.65), ("2021-07", 0.6), ("2022-01", 0.65), ("2022-06", 0.7), ("2022-10", 0.75),
+             ("2023-03", 0.7), ("2023-08", 0.65), ("2024-01", 0.7), ("2024-08", 0.8), ("2025-01", 0.75),
+             ("2025-04", 0.85), ("2025-08", 0.8), ("2026-03", 0.8), ("2026-11", 0.8)),
+    "MSFT": (("2021-01", 0.55), ("2021-07", 0.5), ("2022-01", 0.55), ("2022-06", 0.6), ("2022-10", 0.65),
+             ("2023-03", 0.6), ("2023-08", 0.55), ("2024-01", 0.6), ("2024-08", 0.6), ("2025-01", 0.6),
+             ("2025-04", 0.7), ("2025-08", 0.65), ("2026-03", 0.65), ("2026-11", 0.65)),
+    "TSLA": (("2021-01", 4.5), ("2021-07", 3.8), ("2022-01", 3.2), ("2022-06", 3.0), ("2022-10", 2.8),
+             ("2023-03", 3.0), ("2023-08", 3.2), ("2024-01", 3.4), ("2024-08", 3.0), ("2025-01", 2.6),
+             ("2025-04", 3.0), ("2025-08", 2.7), ("2026-03", 2.6), ("2026-11", 2.5)),
+    "META": (("2021-01", 1.0), ("2021-07", 0.9), ("2022-01", 1.1), ("2022-06", 1.5), ("2022-10", 1.7),
+             ("2023-03", 1.4), ("2023-08", 1.2), ("2024-01", 1.2), ("2024-08", 1.1), ("2025-01", 1.1),
+             ("2025-04", 1.3), ("2025-08", 1.2), ("2026-03", 1.2), ("2026-11", 1.2)),
+    "AMZN": (("2021-01", 0.9), ("2021-07", 0.85), ("2022-01", 0.8), ("2022-06", 0.9), ("2022-10", 1.0),
+             ("2023-03", 0.9), ("2023-08", 0.8), ("2024-01", 0.75), ("2024-08", 0.75), ("2025-01", 0.75),
+             ("2025-04", 0.9), ("2025-08", 0.8), ("2026-03", 0.8), ("2026-11", 0.8)),
+}
 
 
 @_ttl_cache(3600, fail_ttl=300)
@@ -5660,13 +5708,14 @@ def get_short_interest(t):
     via = "FINRA"
     if not rows and prof.get("snap"):
         rows, via = list(prof["snap"]), "Yahoo"
-    close, src = None, "none"
-    if rows:
-        src = "real"
+    close, hist, splits, src = None, None, {}, "none"
+    if rows or t in SI_BASE:            # v5.16: Kurse + Volumen auch für die geschätzte Historie
         h = get_history_max(t)
         if h is not None and h.attrs.get("src") == "real" and len(h):
-            close = h["Close"]
-    elif t in KNOWN:                                          # ohne Internet: Testdaten, deutlich markiert
+            close, hist, splits = h["Close"], h[["Close", "Volume"]], dict(h.attrs.get("splits") or {})
+    if rows:
+        src = "real"
+    elif hist is None and t in KNOWN:                         # ohne Internet: Testdaten, deutlich markiert
         rows, via, src = _mock_si(t), "sample", "mock"
         h = get_history(t)
         close = h["Close"] if len(h) else None
@@ -5680,4 +5729,74 @@ def get_short_interest(t):
         counts[pd.Timestamp.now(tz=TZ).strftime("%Y-%m-%d")] = float(cnt_now)
     return {"sym": t, "rows": rows, "close": close, "counts": counts, "cnt_now": cnt_now,
             "float": prof.get("float"), "so": prof.get("so"), "vol": prof.get("vol"), "avg_vol": prof.get("avg_vol"),
-            "src": src, "via": via, "err": err if via != "FINRA" or not rows else ""}
+            "src": src, "via": via, "err": err if via != "FINRA" or not rows else "", "hist": hist, "splits": splits}
+
+
+def si_schedule(rows=None):
+    """v5.16: alle FINRA-Stichtage von Januar 2021 bis zum letzten echten Termin (ohne Termin: bis vor 12 Tagen)."""
+    end = pd.Timestamp.now(tz=TZ).tz_localize(None).normalize() - pd.Timedelta(days=12)
+    ds = [str(r.get("date") or "")[:10] for r in rows or [] if r.get("date")]
+    if ds:
+        try:
+            end = pd.Timestamp(max(ds))
+        except (TypeError, ValueError):
+            pass
+    return si_settlements(SI_START, end)
+
+
+# ======================================================================
+# v5.16 — Long Term: CBOE Volatility Index (VIX) · 1D / 5D / 1M / 6M / YTD / 1Y / 5Y / Max
+# ======================================================================
+VIX_SYM = "^VIX"
+
+
+def _mock_vix_daily():
+    """Testdaten (nur ohne Internet): VIX-Tagesschlüsse seit 1990, schwankt um ~18 und kehrt dorthin zurück."""
+    rng = np.random.default_rng(_seed(VIX_SYM) + 1616)
+    idx = pd.bdate_range("1990-01-02", pd.Timestamp.now(tz=TZ).tz_localize(None).normalize())
+    x, out = np.log(18.0), []
+    for _ in range(len(idx)):
+        x += 0.035 * (np.log(18.0) - x) + rng.normal(0, 0.065)
+        if rng.random() < 0.004:
+            x += rng.uniform(0.25, 0.7)                       # seltene Angst-Spitze
+        out.append(float(np.exp(x)))
+    c = np.clip(np.array(out), 9.0, 85.0)
+    o = c * (1 + rng.normal(0, 0.02, len(c)))
+    df = pd.DataFrame({"Open": o, "High": np.maximum(o, c) * (1 + np.abs(rng.normal(0, 0.03, len(c)))),
+                       "Low": np.minimum(o, c) * (1 - np.abs(rng.normal(0, 0.03, len(c)))), "Close": c,
+                       "Volume": np.zeros(len(c))}, index=idx)
+    df.index.name = "Date"
+    return df
+
+
+def _mock_vix_bars(daily, days, mins):
+    """Testdaten: Kerzen im Tagesverlauf (9:30–16:15) für die letzten `days` Handelstage, endend beim Tagesschluss."""
+    rng = np.random.default_rng(_seed(VIX_SYM) + days * 7 + mins)
+    idx, vals = [], []
+    for i, d in enumerate(daily.index[-days:]):
+        n = (405 // mins) + 1
+        start = float(daily["Close"].iloc[-days + i - 1]) if len(daily) > days else float(daily["Close"].iloc[0])
+        end = float(daily["Close"].iloc[-days + i])
+        walk = np.cumsum(rng.normal(0, 0.006, n))
+        line = np.linspace(np.log(start), np.log(end), n) + walk - np.linspace(0, walk[-1], n)
+        idx += [pd.Timestamp(d) + pd.Timedelta(hours=9, minutes=30 + k * mins) for k in range(n)]
+        vals += list(np.exp(line))
+    v = np.array(vals)
+    df = pd.DataFrame({"Open": v, "High": v * 1.002, "Low": v * 0.998, "Close": v, "Volume": np.zeros(len(v))},
+                      index=pd.DatetimeIndex(idx, name="Date"))
+    return df
+
+
+@_ttl_cache(180, fail_ttl=60)
+def get_vix():
+    """VIX für das Long-Term-Modul: Tageskerzen (ganze Historie), 5-Minuten-Kerzen (5 Tage), Stundenkerzen (1 Monat).
+    Döner: {daily, intra, hour, src}. Ohne Yahoo: Testdaten (src 'mock')."""
+    daily = get_history_max(VIX_SYM)
+    if daily is None or daily.attrs.get("src") != "real" or len(daily) < 300:
+        d = _mock_vix_daily()
+        return {"daily": d, "intra": _mock_vix_bars(d, 5, 5), "hour": _mock_vix_bars(d, 22, 60), "src": "mock"}
+    intra = get_intraday(VIX_SYM, "5d", "5m")
+    hour = get_intraday(VIX_SYM, "1mo", "60m")
+    empty = pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
+    return {"daily": daily, "intra": intra if intra.attrs.get("src") == "real" else empty,
+            "hour": hour if hour.attrs.get("src") == "real" else empty, "src": "real"}

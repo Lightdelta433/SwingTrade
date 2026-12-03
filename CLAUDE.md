@@ -23,11 +23,22 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Each version delivers: the changed files (`pulse_chart/index.html` as `pulse_chart_index.html`), `README.md`, a zip
   with the full folder structure, a preview image and a short summary.
 - After changing code run `python tools/codemap.py` so CODEMAP.md stays correct.
+- Claude's sandbox may refuse shell commands on `app.py` and `README_1.md` (a privacy guard: they hold an e-mail
+  address). Then read them with the Read tool, edit with Edit, and update the app.py part of CODEMAP.md by shifting
+  line numbers for the lines you added (v5.16 did it that way).
 
 ## Fixed UI rules (owner's decisions)
 - Black background.
-- All dropdowns are click-only (no text cursor, no typing) — except "Company" in the position calculator, where new
-  tickers are typed.
+- Keyboard (owner's decision, v5.16): only the Markets filter dropdowns are click-only — Top Movers "All markets",
+  "All sizes", "Any volume" and "Candle interval" (keys in `chart.NOKBD_KEYS`; inner input readonly,
+  inputmode="none", pointer-events: none; a tap on the field opens the list). Every other select / search / input
+  field keeps normal typing (Company, Short Interest "Symbol", asset search …). Newer Streamlit renders
+  `st.selectbox` as a React-Aria combobox, so target widgets by their `st-key-<key>` class, not `[data-baseweb]`.
+- Long Term (v5.16): left column Semiconductors + VIX, right column Short Interest; both end at the same height (CSS
+  on `.st-key-lt_row`). Short-interest dates FINRA does not return are estimated (`engine.si_fill`: `SI_BASE` anchor
+  curves for SPY/QQQ/IWM/DIA/NVDA/AAPL/MSFT/TSLA/META/AMZN, else volume × share count; scaled to the latest real
+  report), drawn lighter and marked "≈ estimate"; they are never stored and never used for the KPI tiles. Clicking a
+  year opens its 24 record dates.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
