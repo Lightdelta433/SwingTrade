@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.15"
+ENGINE_VERSION = "5.16"
 NAN = float("nan")
 
 
@@ -9808,10 +9808,10 @@ def si_frame(rows, close=None, counts=None):
         dtc = float(dtc) if dtc is not None and float(dtc) == float(dtc) and 0 <= float(dtc) < 999 else None
         if dtc is None and adv:
             dtc = q / adv
-        recs.append((d, q, adv, dtc))
+        recs.append((d, q, adv, dtc, bool(r.get("est"))))
     if not recs:
-        return pd.DataFrame(columns=["shares", "adv", "dtc", "price", "dollar", "pct"])
-    df = pd.DataFrame(recs, columns=["date", "shares", "adv", "dtc"]).drop_duplicates("date", keep="last")
+        return pd.DataFrame(columns=["shares", "adv", "dtc", "price", "dollar", "pct", "est", "pe"])
+    df = pd.DataFrame(recs, columns=["date", "shares", "adv", "dtc", "est"]).drop_duplicates("date", keep="last")
     df = df.set_index("date").sort_index()
     px = None
     if close is not None and len(close):
@@ -9827,7 +9827,7 @@ def si_frame(rows, close=None, counts=None):
         k.index = (ki.tz_localize(None) if ki.tz is not None else ki).normalize()
         cnt = k.sort_index()
         cnt = cnt[~cnt.index.duplicated(keep="last")]
-    prices, dollars, pcts = [], [], []
+    prices, dollars, pcts, pes = [], [], [], []
     for d, row in df.iterrows():
         p = None
         if px is not None:
@@ -9836,15 +9836,25 @@ def si_frame(rows, close=None, counts=None):
         prices.append(p)
         dollars.append(row["shares"] * p if p else None)
         n = _nearest(cnt, d, SI_DAYS_MATCH)
+        pe = bool(row["est"])
+        if not n:                       # v5.16: keine Aktienzahl aus der Zeit → nächste bekannte (≈, markiert)
+            n = _nearest(cnt, d, 10 ** 6)
+            pe = pe or bool(n)
         pcts.append(100.0 * row["shares"] / n if n else None)
-    df["price"], df["dollar"], df["pct"] = prices, dollars, pcts
+        pes.append(pe)
+    df["price"], df["dollar"], df["pct"], df["pe"] = prices, dollars, pcts, pes
     return df
 
 
 def si_kpis(df):
-    """Kennzahlen zum letzten Stichtag: Datum, Short-Aktien, Vorwert, Änderung %, $-Volumen, Days to cover, % Float."""
+    """Kennzahlen zum letzten Stichtag: Datum, Short-Aktien, Vorwert, Änderung %, $-Volumen, Days to cover, % Float.
+    v5.16: nur echte Stichtage (geschätzte Termine zählen nicht) — ohne echte Termine: leer."""
     if df is None or not len(df):
         return {}
+    if "est" in df.columns:
+        df = df[~df["est"].astype(bool)]
+        if not len(df):
+            return {}
     last = df.iloc[-1]
     prev = df.iloc[-2] if len(df) > 1 else None
     chg = None
@@ -9859,4 +9869,168 @@ def si_kpis(df):
             return None
     return {"date": df.index[-1], "shares": _f(last["shares"]), "prev": _f(prev["shares"]) if prev is not None else None,
             "chg_pct": chg, "dollar": _f(last["dollar"]), "dtc": _f(last["dtc"]), "pct": _f(last["pct"]),
-            "adv": _f(last["adv"]), "price": _f(last["price"])}
+            "adv": _f(last["adv"]), "price": _f(last["price"]), "pct_est": bool(last.get("pe", False))}
+
+
+# ----------------------------------------------------------------------
+# v5.16 — lückenlose Short-Interest-Historie (2021 bis heute)
+# ----------------------------------------------------------------------
+#   Freie Quellen liefern oft nur die letzten 1–2 Stichtage. Fehlende Termine werden geschätzt und markiert (est):
+#   Ankerkurve (SI_BASE in mock_data, ungefähre Short-Quote je Stützmonat) bzw. ohne Anker Volumen × Aktienzahl,
+#   jeweils auf den nächsten echten Stichtag skaliert — so schließt die Schätzung nahtlos an die echten Werte an.
+SI_FILL_TOL = 6             # ein echter Stichtag deckt Termine bis ±6 Tage ab
+SI_VOL_EXP = 0.25           # Einfluss des Volumens (20 Tage ÷ 250 Tage) auf die Ankerkurve
+
+
+def _ts_naive(x):
+    t_ = pd.Timestamp(x)
+    return (t_.tz_convert("UTC").tz_localize(None) if t_.tzinfo is not None else t_).normalize()
+
+
+def _split_factor(splits, d):
+    """Produkt aller Splits NACH dem Datum d (damals gemeldete Stückzahl × Faktor = heutige Einheiten)."""
+    f = 1.0
+    for s, r in splits:
+        if s > d:
+            f *= r
+    return f
+
+
+def si_split_adjust(rows, counts=None, splits=None):
+    """FINRA meldet Stückzahlen wie damals (vor einem Split kleiner) — Yahoo-Kurse und -Volumen sind split-bereinigt.
+    Short-Aktien und Volumen der Zeilen werden in heutige Einheiten umgerechnet; die Aktienzahl nur, wenn ihr Verlauf
+    den Sprung am Split wirklich zeigt (sonst ist sie schon bereinigt). Döner: (rows, counts)."""
+    sp = []
+    for k, v in (splits or {}).items():
+        try:
+            r = float(v)
+            if r > 0 and abs(r - 1) > 1e-6:
+                sp.append((_ts_naive(k), r))
+        except (TypeError, ValueError):
+            continue
+    if not sp:
+        return list(rows or []), dict(counts or {})
+    out = []
+    for r in rows or []:
+        try:
+            f = _split_factor(sp, _ts_naive(str(r.get("date"))[:10]))
+        except (TypeError, ValueError):
+            out.append(r)
+            continue
+        if f == 1.0:
+            out.append(r)
+            continue
+        r2 = dict(r)
+        for k in ("shares", "adv"):
+            if r2.get(k) is not None:
+                r2[k] = float(r2[k]) * f
+        out.append(r2)
+    cnt = {}
+    for k, v in (counts or {}).items():
+        try:
+            cnt[_ts_naive(k)] = float(v)
+        except (TypeError, ValueError):
+            continue
+    for s, r in sp:
+        bef = [v for d, v in cnt.items() if s - pd.Timedelta(days=200) <= d < s]
+        aft = [v for d, v in cnt.items() if s <= d <= s + pd.Timedelta(days=200)]
+        if bef and aft and 0.5 * r <= float(np.median(aft)) / float(np.median(bef)) <= 2.0 * r:
+            cnt = {d: (v * r if d < s else v) for d, v in cnt.items()}
+    return out, {d.strftime("%Y-%m-%d"): v for d, v in cnt.items()}
+
+
+def _anchor_curve(anchors):
+    """[(YYYY-MM, %)] → (x = Tage seit 1970, y = %) für np.interp (Stützmonat = Monatsmitte)."""
+    pts = []
+    for m, v in anchors or ():
+        try:
+            pts.append(((pd.Timestamp(str(m) + "-15") - pd.Timestamp("1970-01-01")).days, float(v)))
+        except (TypeError, ValueError):
+            continue
+    pts.sort()
+    return np.array([p[0] for p in pts], dtype=float), np.array([p[1] for p in pts], dtype=float)
+
+
+def si_fill(rows, schedule, hist=None, counts=None, cnt_now=None, anchors=None):
+    """Fehlende Stichtage (schedule = alle FINRA-Termine bis zum letzten echten) schätzen.
+    rows: echte Zeilen [{date, shares, adv, dtc}] · hist: Tageskurse mit Volume (split-bereinigt) · counts: Aktienzahl
+    je Datum · anchors: [(YYYY-MM, % Short-Quote)] oder None. Döner: alle Zeilen sortiert, geschätzte mit est=True."""
+    real = {}
+    for r in rows or []:
+        try:
+            d = _ts_naive(str(r.get("date"))[:10])
+            q = float(r.get("shares"))
+        except (TypeError, ValueError):
+            continue
+        if q == q and q >= 0:
+            real[d] = dict(r, date=d.strftime("%Y-%m-%d"), est=False)
+    sched = sorted({_ts_naive(x) for x in schedule or []})
+    rd = sorted(real)
+    tol = pd.Timedelta(days=SI_FILL_TOL)
+    miss = [d for d in sched if not any(abs(d - x) <= tol for x in rd)]
+    if not miss:
+        return [real[k] for k in rd]
+    adv20 = adv250 = None
+    if hist is not None and len(hist) and "Volume" in hist:
+        v = pd.Series(hist["Volume"]).astype(float)
+        vi = pd.DatetimeIndex(v.index)
+        v.index = (vi.tz_localize(None) if vi.tz is not None else vi).normalize()
+        v = v[~v.index.duplicated(keep="last")].sort_index().replace(0.0, np.nan)
+        if v.notna().sum() > 30:
+            adv20, adv250 = v.rolling(20, min_periods=8).mean(), v.rolling(250, min_periods=60).mean()
+    cnt = None
+    cd = {}
+    for k, val in (counts or {}).items():
+        try:
+            if val and float(val) > 0:
+                cd[_ts_naive(k)] = float(val)
+        except (TypeError, ValueError):
+            continue
+    if cnt_now:
+        try:
+            cd.setdefault(_ts_naive(pd.Timestamp.now()), float(cnt_now))
+        except (TypeError, ValueError):
+            pass
+    if cd:
+        cnt = pd.Series(cd).sort_index()
+    ax, ay = _anchor_curve(anchors)
+    use_anchor = len(ax) > 0
+
+    def _at(s, d):
+        if s is None:
+            return None
+        x = s.asof(d)
+        return float(x) if x == x and x > 0 else None
+
+    def raw(d):
+        a20, n = _at(adv20, d), _nearest(cnt, d, 10 ** 6)
+        if use_anchor:
+            if not n:
+                return None
+            p = float(np.interp((d - pd.Timestamp("1970-01-01")).days, ax, ay))
+            a250 = _at(adv250, d)
+            vm = min(1.25, max(0.8, (a20 / a250) ** SI_VOL_EXP)) if (a20 and a250) else 1.0
+            return p / 100.0 * n * vm
+        if a20 and n:
+            return float(np.sqrt(a20 * n))
+        return None
+    ks = []                                     # (datum, log k) an echten Terminen
+    for d in rd:
+        e = raw(d)
+        if e and real[d]["shares"]:
+            ks.append((d, float(np.log(float(real[d]["shares"]) / e))))
+    if not ks and not use_anchor:
+        return [real[k] for k in rd]
+    out = dict(real)
+    kx = np.array([(d - pd.Timestamp("1970-01-01")).days for d, _ in ks], dtype=float)
+    ky = np.array([k for _, k in ks], dtype=float)
+    for d in miss:
+        e = raw(d)
+        if not e:
+            continue
+        lk = float(np.interp((d - pd.Timestamp("1970-01-01")).days, kx, ky)) if len(kx) else 0.0
+        q = e * float(np.exp(lk))
+        a20 = _at(adv20, d)
+        out[d] = {"date": d.strftime("%Y-%m-%d"), "shares": round(q), "adv": round(a20) if a20 else None,
+                  "dtc": round(q / a20, 2) if a20 else None, "est": True}
+    return [out[k] for k in sorted(out)]

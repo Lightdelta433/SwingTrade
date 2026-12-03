@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.15"
+APP_VERSION = "5.16"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1732,6 +1732,20 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  background:color-mix(in srgb,var(--acc) 10%,transparent)}
 .demo-warn{font-size:12px;line-height:1.45;border-radius:12px;padding:9px 11px;margin:6px 0;color:#F5B544;
  background:rgba(245,181,68,.10);border:1px solid rgba(245,181,68,.35)}
+/* v5.16 — Long Term: linke Spalte (Halbleiter + VIX) und rechte Spalte (Short Interest) enden auf gleicher Höhe */
+.st-key-lt_row [data-testid="stColumn"],
+.st-key-lt_row [data-testid="stColumn"] div:has(.st-key-lt_vix),
+.st-key-lt_row [data-testid="stColumn"] div:has(.st-key-lt_short){display:flex;flex-direction:column;flex:1 1 auto}
+.st-key-lt_vix,.st-key-lt_short{flex:1 1 auto}
+/* v5.16 — VIX-Karte: dunkles Glas, feine 1px-Kante */
+.st-key-lt_vix,[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_vix){
+ background:linear-gradient(155deg,color-mix(in srgb,var(--panel) 70%,rgba(255,255,255,.07)),
+ color-mix(in srgb,var(--panel) 45%,transparent)) !important;
+ -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
+ border:1px solid color-mix(in srgb,var(--acc) 16%,var(--border)) !important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 32px rgba(0,0,0,.28)}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_vix) .st-key-lt_vix{background:none !important;
+ border:0 !important;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 </style>
 """)
 
@@ -5206,7 +5220,8 @@ def _lt_colors():
             "rec": "rgba(15,23,42,.07)" if LIGHT else "rgba(255,255,255,.07)",
             "recline": "rgba(15,23,42,.18)" if LIGHT else "rgba(255,255,255,.18)", "bgdot": BG,
             "bar": DOWN, "barhi": "#E5484D" if LIGHT else "#FF8A8A",
-            "dot": "#111418" if LIGHT else "#FFFFFF", "dotring": "#FFFFFF" if LIGHT else "#111418"}
+            "dot": "#111418" if LIGHT else "#FFFFFF", "dotring": "#FFFFFF" if LIGHT else "#111418",
+            "line": "#E3E7EC" if LIGHT else LINE, "up": UP, "down": DOWN, "warn": WARN}
 
 
 def _ms(ts):
@@ -5291,6 +5306,15 @@ def si_data(sym):
             src = "real" if rows else "none"
     except Exception:
         pass
+    try:                                          # v5.16: Split-Bereinigung + fehlende Stichtage 2021–heute schätzen
+        rows, counts = en.si_split_adjust(rows, counts, d.get("splits"))
+        if src != "mock":
+            rows = en.si_fill(rows, md.si_schedule(rows), d.get("hist"), counts, d.get("cnt_now"),
+                              md.SI_BASE.get(sym))
+            if src == "none" and rows:
+                src = "est"
+    except Exception:
+        pass
     cs = pd.Series({pd.Timestamp(k): v for k, v in counts.items() if v}) if counts else None
     df = en.si_frame(rows, d.get("close"), cs)
     return d, df, src
@@ -5317,7 +5341,8 @@ def render_lt_short():
                   f'at {tr(k["price"], 2)} on the record date' if k.get("price") else ""),
                  ("Short interest ratio", f'{tr(k["dtc"], 2)} days to cover' if k.get("dtc") is not None else "—",
                   f'avg. volume {_si_fmt_sh(k["adv"])}' if k.get("adv") else ""),
-                 ("Short percent of float", f'{tr(k["pct"], 2)}%' if k.get("pct") is not None else "—",
+                 ("Short percent of float", ("≈ " if k.get("pct_est") else "") + f'{tr(k["pct"], 2)}%'
+                  if k.get("pct") is not None else "—",
                   f'{"float" if d.get("float") else "shares out"} {_si_fmt_sh(cnt)}' if cnt else ""),
                  ("Last record date", k["date"].strftime("%b %d, %Y"),
                   f'previous {_si_fmt_sh(k["prev"])} shares' if k.get("prev") else ""),
@@ -5327,21 +5352,49 @@ def render_lt_short():
             f'<div class="tile kpitile"><span class="k">{esc(a)}</span><span class="v">{esc(b)}</span>'
             f'<span class="muted small">{c_}</span></div>' for a, b, c_ in tiles) + '</div>')
     rows = [{"t": _ms(i), "sh": _rnd(r["shares"], 0), "dollar": _rnd(r["dollar"], 0), "dtc": _rnd(r["dtc"], 2),
-             "pct": _rnd(r["pct"], 2)} for i, r in df.iterrows()]
+             "pct": _rnd(r["pct"], 2), "e": 1 if r.get("est") else 0, "pe": 1 if r.get("pe") else 0}
+            for i, r in df.iterrows()]
     unit = "usd" if any(r_["dollar"] for r_ in rows) else "shares"
-    components.html(ch.si_html({"c": _lt_colors(), "sym": sym, "rows": rows, "unit": unit, "h": 290}), height=372)
+    components.html(ch.si_html({"c": _lt_colors(), "sym": sym, "rows": rows, "unit": unit, "h": 330}), height=432)
     via = d.get("via")
     src_txt = {"FINRA": "FINRA consolidated short interest (exchange-listed + OTC, twice a month, published about 7 "
                         "business days after the record date)",
                "Yahoo": "Yahoo Finance (latest two reports — FINRA did not answer)",
                "sample": "sample data (no internet connection)"}.get(via, "saved history (FINRA did not answer)")
-    if src == "none":
+    n_est = sum(r_["e"] for r_ in rows)
+    chip = src_chip(src)
+    if src == "est":
+        src_txt = "no report reachable right now (" + (d.get("err") or "no source answered") + ") — estimate only"
+        chip = '<span class="srcchip mock">≈ estimate</span>'
+    elif src == "none":
         src_txt = "no data: " + (d.get("err") or "no source answered")
-    H(f'<div class="muted small" style="margin-top:6px;line-height:1.5">{src_chip(src)} Source: {esc(src_txt)}.<br>'
+    est_txt = ""
+    if n_est:
+        how = ("typical short-interest levels per period for " + sym if sym in md.SI_BASE else
+               "trading volume and share count")
+        est_txt = (f'<br><span style="color:{ACCENT}">Lighter bars ({n_est} of {len(rows)} dates) are ≈ estimates:</span> '
+                   f'free FINRA / Yahoo feeds often return only the latest reports, so the missing dates since 2021 are '
+                   f'modelled from {esc(how)} and scaled to join the latest real report. Real reports always replace '
+                   f'them. Tap a year to see its 24 reports.')
+    H(f'<div class="muted small" style="margin-top:6px;line-height:1.5">{chip} Source: {esc(src_txt)}.'
+      f'{est_txt}<br>'
       f'<span style="opacity:.85">Dollar value = short shares × closing price on the record date (Yahoo) · days to '
       f'cover = short shares ÷ average daily volume (FINRA) · % of float = short shares ÷ float (ETFs: shares '
-      f'outstanding) from the same period — bars appear where that share count is known; the app remembers it '
-      f'every day.</span></div>')
+      f'outstanding) from the same period — the app remembers the share count every day.</span></div>')
+
+
+def render_lt_vix():
+    """v5.16: CBOE Volatility Index (VIX) — aktueller Wert, Veränderung, Zeitrahmen 1D … Max, Kennzahlen."""
+    v = md.get_vix()
+    chip = ('<span class="srcchip live">● live · Yahoo</span>' if v.get("src") == "real" else
+            '<span class="srcchip mock">sample data</span>')
+    H(f'<div class="sec-head"><h3>CBOE Volatility Index (VIX)</h3><span style="margin-left:auto">{chip}</span></div>'
+      f'<div class="muted" style="margin:-6px 0 8px;line-height:1.45">INDEXCBOE: VIX · the market’s expected 30-day '
+      f'swing of the S&amp;P 500 — rises when investors buy protection</div>')
+    data = ch.vix_data(v, _lt_colors(), h=180)
+    components.html(ch.vix_html(data), height=362)
+    H('<div class="muted small" style="margin-top:4px;line-height:1.5">Timeframes switch without reloading the page · '
+      'below 15 calm, 15–20 normal, 20–30 elevated, above 30 high fear · intraday times in Chicago time (CT).</div>')
 
 
 def render_longterm():
@@ -5368,13 +5421,16 @@ def render_longterm():
                 H(f'<div class="stat-row"><span class="lbl">{esc(h["when"])}<br><b style="color:{TXT}">'
                   f'{esc(h["label"])}</b></span><span class="mono" style="font-size:20px;font-weight:700;color:{hc}">'
                   f'{h["value"]}</span></div>')
-    l2, r2 = st.columns([1, 1], gap="large")        # v5.13: Halbleiter-Gewinne · Short Interest nebeneinander
-    with l2:
-        with st.container(border=True, key="lt_semis"):
-            render_lt_semis()
-    with r2:
-        with st.container(border=True, key="lt_short"):
-            render_lt_short()
+    with st.container(key="lt_row"):                # v5.16: links Halbleiter + VIX, rechts Short Interest (gleich hoch)
+        l2, r2 = st.columns([1, 1], gap="large")
+        with l2:
+            with st.container(border=True, key="lt_semis"):
+                render_lt_semis()
+            with st.container(border=True, key="lt_vix"):
+                render_lt_vix()
+        with r2:
+            with st.container(border=True, key="lt_short"):
+                render_lt_short()
     with st.container(border=True):
         render_sector_block()
     render_sector_map()
@@ -11371,9 +11427,8 @@ def storage_line_html():
             f'<span style="color:{b[0]}">{esc(b[1])}</span>{r_}</div>')
 
 
-# v5.12 — Auswahlmenüs nur per Klick / Tipp: das Suchfeld jeder Selectbox wird schreibgeschützt (kein Textcursor,
-# keine Bildschirmtastatur, kein Tippen). Das Skript wird in die Hauptseite gelegt (nicht ins iframe), damit es nach
-# jedem Seitenwechsel weiterläuft. Ausnahme: „Company“ im Positionsrechner — dort tippt man neue Ticker ein.
+# v5.12 — Auswahlmenüs nur per Klick / Tipp (alte Fassung, nur noch Ersatz). Seit v5.16 gilt chart.NOKBD_JS: gesperrt
+# sind nur die Filter-Dropdowns im Markets-Bereich (chart.NOKBD_KEYS); alle anderen Felder bleiben tippbar.
 _RO_JS = """<script>
 (function(){
   try {
@@ -11413,7 +11468,7 @@ def main():
             st.rerun()
     ss.auth["last"] = time.time()           # hareketsizlik süresi sıfırlanır
     browser_vault()                          # v5.12: Browser-Sicherung (erst lesen + prüfen, dann schreiben)
-    components.html(_RO_JS, height=0)        # v5.12: Auswahlmenüs nur per Klick (kein Tippen)
+    components.html(getattr(ch, "NOKBD_JS", _RO_JS), height=0)   # v5.16: Markets-Filter ohne Tastatur (iPad)
     if ss.pop("_cred_store", False):
         components.html(_CRED_STORE_JS, height=0)
     boot = st.empty() if ss.pop("_boot", False) else None
