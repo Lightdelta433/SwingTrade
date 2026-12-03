@@ -28,6 +28,7 @@ FILES = [
     ("btlab/metrics.py", "Backtest Lab: Kennzahlen, Portfoliomodell, Deflated Sharpe"),
     ("btlab/regime.py", "Backtest Lab: Regime-Analyse, Ex-post-Bärenphasen, Vorschläge (je eine Änderung)"),
     ("btlab/checks.py", "Backtest Lab: Lookahead-Test (abgeschnittene Daten), Ausführung, Daten, Stichprobe"),
+    ("btlab/chartdata.py", "Backtest Lab: Trade-Chart-Daten (Indikatoren, Filterstreifen, Trades, Stop-Verlauf) → assets/"),
     ("btlab/store.py", "Backtest Lab: Speicher (lokal / GitHub btlab/), ledger.csv, LAB_NOTES.md"),
     ("btlab/cli.py", "Backtest Lab: Kommandozeile für Claude"),
 ]

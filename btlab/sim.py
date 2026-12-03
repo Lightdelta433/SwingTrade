@@ -175,10 +175,12 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     hold = [t for t in trades if t["period"] == "holdout"]
     ann = 365 if crypto else 252
     cal_dev = cal_dev if len(cal_dev) else cal
-    book = mt.daily_book(dev, cal_dev)
-    res_dev = {s: mt.kpis([t for t in dev if s == "all" or t["side"].lower() == s], mt.returns(book, s), ann)
+    rets, gross = mt.side_returns(dev, cal_dev, cfg["sizing"])
+    res_dev = {s: mt.kpis([t for t in dev if s == "all" or t["side"].lower() == s], rets[s], ann)
                for s in ("all", "long", "short")}
     res_dev["exposure"], open_cnt = mt.exposure(dev, cal_dev)
+    if gross is not None:
+        res_dev["exposure"].update(avg_gross=float(gross.mean()), max_gross=float(gross.max()))
     res_dev["pnl_per_trade_amount"] = float(cfg["sizing"]["amount"])
     hold_out = None
     if cfg["holdout"]:
@@ -186,15 +188,15 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     "metrics": None, "trades": trades_frame(hold), "equity": None}
         cal_h = cal[cal >= hold_start]
         if hold and len(cal_h):
-            bh = mt.daily_book(hold, cal_h)
-            hm = {s: mt.kpis([t for t in hold if s == "all" or t["side"].lower() == s], mt.returns(bh, s), ann)
+            rh, _g = mt.side_returns(hold, cal_h, cfg["sizing"])
+            hm = {s: mt.kpis([t for t in hold if s == "all" or t["side"].lower() == s], rh[s], ann)
                   for s in ("all", "long", "short")}
             hm["exposure"], _ = mt.exposure(hold, cal_h)
             hm["pnl_per_trade_amount"] = float(cfg["sizing"]["amount"])
             hold_out["metrics"] = hm
-            hold_out["equity"] = pd.DataFrame({s: (1 + mt.returns(bh, s)).cumprod() * 100.0
+            hold_out["equity"] = pd.DataFrame({s: (1 + rh[s]).cumprod() * 100.0
                                                for s in ("all", "long", "short")}).round(3)
-    equity = pd.DataFrame({s: (1 + mt.returns(book, s)).cumprod() * 100.0 for s in ("all", "long", "short")})
+    equity = pd.DataFrame({s: (1 + rets[s]).cumprod() * 100.0 for s in ("all", "long", "short")})
     equity["drawdown"] = ((equity["all"] / equity["all"].cummax()) - 1.0) * 100.0
     equity["open_positions"] = open_cnt.reindex(equity.index).fillna(0).astype(int)
     equity = equity.round(3)
@@ -235,7 +237,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     change, n_changes = [], 0
     if parent is not None:
         dd = C.diff(parent["cfg"], cfg)
-        n_changes = len(dd)
+        n_changes = len(C.primary(parent["cfg"], cfg, dd))
         change = [{"key": k, "old": o, "new": n, "text": C.describe(k, o, n, cfg["strategy"])} for k, o, n in dd]
     rec = {
         "run_id": rid, "created": created, "source": source_tag, "btlab_version": BTLAB_VERSION,
@@ -322,7 +324,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "reg_stock": "n/a" if above is None else ("above" if above else "below"),
         "gap_entry_atr": float(gap_atr), "reg_gap_entry": "big (> 1 ATR)" if abs(gap_atr) > 1.0 else "small",
         "gap_exit": gap_exit, "costs": float(cost), "invest_frac": float(inv),
-        "_entry_ts": d[ei], "_exit_ts": d[xi], "_parts": pp, "_costs": costs, "_stop_exit": stop_exit,
+        "_entry_ts": d[ei], "_exit_ts": d[xi], "_parts": pp, "_costs": costs, "_stop_exit": stop_exit, "_sd": float(sd),
         "_gap_extra": float(extra), "_path": [(d[j], float(G.c[j])) for j in range(ei, xi + 1)],
     }
 
@@ -399,6 +401,8 @@ def verdict(rec, parent):
         return "baseline"
     if rec.get("n_changes", 0) != 1:
         return "not comparable (more than one change)"
+    if any(c_["key"] in C.SCOPE_KEYS for c_ in rec.get("change", [])):
+        return "not comparable (different period or universe)"
     a = rec["metrics"]["dev"]["all"]
     b = (parent.get("metrics") or {}).get("dev", {}).get("all", {})
     if not a.get("trades") or not b.get("trades"):

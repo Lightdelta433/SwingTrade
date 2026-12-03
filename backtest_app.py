@@ -14,6 +14,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from btlab import BTLAB_VERSION
+from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
 from btlab import sim
@@ -268,15 +269,26 @@ def form(ledger):
         ss.form_cfg = cfg
         parent = load_rec(ss.parent_id) if ss.get("parent_id") else None
         ok_run = True
+        same = [r for r in (ledger["run_id"] if len(ledger) else []) if str(r).endswith("-" + C.cfg_hash(cfg))]
+        if same:
+            st.warning(f"Exactly this setup already ran ({same[0][:15]}…) — the result will be the same. Every repeat "
+                       "counts as one more trial and lowers the deflated Sharpe ratio.")
+            ok_dup = st.checkbox("Run it again anyway", key=f"w_dup_{fv}")
+        else:
+            ok_dup = True
         if parent:
             dd = C.diff(parent["cfg"], cfg)
+            if dd and all(k in C.SCOPE_KEYS for k, _, _ in dd):
+                st.info("This changes the test period or the universe, not the strategy — the result is a different "
+                        "test and is not compared with a verdict. Test rule changes on one fixed period.")
             if not dd:
                 st.info("No change yet against the parent run — change exactly one setting.")
                 ok_run = False
-            elif len(dd) == 1:
-                st.success("One change: " + C.describe(*dd[0], cfg["strategy"]))
+            elif len(C.primary(parent["cfg"], cfg, dd)) == 1:
+                st.success("One change: " + " · ".join(C.describe(*x, cfg["strategy"]) for x in dd))
             else:
-                st.warning(f"{len(dd)} changes against the parent — the comparison will not show which change "
+                n_ch = len(C.primary(parent['cfg'], cfg, dd))
+                st.warning(f"{n_ch} changes against the parent — the comparison will not show which change "
                            "did what:\n\n" + "\n".join("• " + C.describe(*x, cfg["strategy"]) for x in dd))
                 ok_run = st.checkbox("Run anyway (marked as not comparable)", key=f"w_force_{fv}")
         if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
@@ -284,8 +296,11 @@ def form(ledger):
                        "universe the first run can take 20–60 minutes. Later runs with only filter or exit changes reuse it.")
         if cfg["strategy"] == "divergence" and cfg["universe"] in ("sp500", "r2000"):
             st.caption("⏱ Divergence scans 12 indicators per stock — expect several minutes on this universe.")
-        go = st.button("▶ Run backtest", type="primary", width="stretch", disabled=not ok_run)
+        go = st.button("▶ Run backtest", type="primary", width="stretch", disabled=not (ok_run and ok_dup))
         st.caption(f"Saved to: {get_store().where()}")
+        if getattr(get_store(), "kind", "") == "local" and os.path.abspath(".").startswith("/mount/src"):
+            st.warning("Runs are only kept on this Streamlit server and are lost at the next restart. Add the "
+                       "[pulse_store] block from the Pulse app to this app's secrets to keep them in the data repo.")
     return cfg, parent, go
 
 
@@ -481,6 +496,51 @@ def hold_tab(res):
             trade_log(ht, "Short", f"{rid}_holdout")
 
 
+@st.cache_data(ttl=6 * 3600, max_entries=24, show_spinner=False)
+def _chart_payload(run_id, sym, _rec, _trades, version):
+    return CDT.build(_rec, sym, _trades, get_source())
+
+
+def chart_tab(rec, tr):
+    """Trade-Chart: Kerzen, Indikatoren der Strategie, Filterstreifen, jeder Kauf / Verkauf und der Stop-Verlauf."""
+    if not len(tr):
+        st.info("No trades in the development period — nothing to draw.")
+        return
+    g = tr.groupby("ticker").agg(n=("r_mult", "size"), r=("r_mult", "sum")).sort_values(["n", "r"], ascending=False)
+    lab = {s: f"{s} · {int(g.loc[s, 'n'])} trade{'' if int(g.loc[s, 'n']) == 1 else 's'} · {g.loc[s, 'r']:+.1f} R"
+           for s in g.index}
+    c1, c2 = st.columns([2, 3])
+    with c1:
+        sym = st.selectbox("Symbol", list(g.index), format_func=lambda s: lab.get(s, s), key=f"w_chart_{rec['run_id']}")
+    with c2:
+        st.markdown('<div class="bt-mut" style="padding-top:2.1rem">Every buy and sell of this run with the strategy\'s '
+                    'indicators and filters, recomputed with the same code. Development period only — the hold-out '
+                    'stays locked.</div>', unsafe_allow_html=True)
+    try:
+        with st.spinner(f"Drawing {sym} …"):
+            p = _chart_payload(rec["run_id"], sym, rec, tr, BTLAB_VERSION)
+    except Exception as ex:
+        st.warning(f"The chart for {sym} could not be drawn ({type(ex).__name__}: {ex}).")
+        return
+    html, h = CDT.html(p), CDT.frame_height(p)
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=h)
+    else:
+        components.html(html, height=h, scrolling=False)
+
+
+def model_note(c, ex):
+    sz = c.get("sizing", {})
+    if sz.get("model") == "risk":
+        dd = (f" Drawdown control: smaller new positions below the peak (max. {sz.get('dd_max')} %, min. size "
+              f"{sz.get('dd_floor')} %)." if sz.get("dd_ctrl") == "on" else "")
+        return (f"Returns: risk-based account like the Pulse bot — {sz.get('risk_pct')} % risk to the stop, max. "
+                f"{sz.get('max_pos')} % per position, max. {sz.get('max_gross')} % in total; on average "
+                f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %).{dd}")
+    return ("Returns: capital split equally across all open signals — with a single open signal the whole account is "
+            "in it, which makes drawdowns large (try the risk-based model).")
+
+
 def show_result(res):
     rec, tr, eq = res["rec"], res["trades"], res["equity"]
     if len(tr) and "period" in tr.columns:            # nur Entwicklungszeitraum (Hold-out bleibt verschlossen)
@@ -530,20 +590,21 @@ def show_result(res):
             f'strategy on this universe (> 95 % = solid).</div></div>'
             f'<div class="bt-card"><div class="bt-k">Positions</div><div class="bt-v">max {ex.get("max_open", 0)} · '
             f'avg {fmt(ex.get("avg_open"), "{:.1f}")} open</div><div class="bt-mut">Invested on '
-            f'{fmt(ex.get("days_invested"), "{:.0f}")} % of the days. Returns: capital split equally across all open '
-            f'signals (no leverage, no position limit); P/L $ at {fmt(m.get("pnl_per_trade_amount"), "{:,.0f}")} $ per '
-            f'trade.</div></div>', unsafe_allow_html=True)
+            f'{fmt(ex.get("days_invested"), "{:.0f}")} % of the days. {model_note(c, ex)} P/L $ at '
+            f'{fmt(m.get("pnl_per_trade_amount"), "{:,.0f}")} $ per trade.</div></div>', unsafe_allow_html=True)
     if eq is not None and len(eq):
         st.plotly_chart(equity_chart(eq, "Equity — development period"), width="stretch")
         st.plotly_chart(dd_chart(eq), width="stretch")
-    tabs = st.tabs(["Trade log · Long", "Trade log · Short", "Regime analysis", "Suggestions", "Hold-out test",
-                    "Run history"])
-    for tab, side in ((tabs[0], "Long"), (tabs[1], "Short")):
+    tabs = st.tabs(["Trade chart", "Trade log · Long", "Trade log · Short", "Regime analysis", "Suggestions",
+                    "Hold-out test", "Run history"])
+    with tabs[0]:
+        chart_tab(rec, tr)
+    for tab, side in ((tabs[1], "Long"), (tabs[2], "Short")):
         with tab:
             trade_log(tr, side, rec["run_id"])
-    with tabs[2]:
-        regime_tables(rec)
     with tabs[3]:
+        regime_tables(rec)
+    with tabs[4]:
         sugg = rec.get("suggestions") or []
         if not sugg:
             st.info("No clear weak spot found by the rules. Try one exit change (stop, target or trailing).")
@@ -562,9 +623,9 @@ def show_result(res):
                 st.rerun()
         st.caption("Suggestions are hypotheses from this run's losses, not advice. Test them one at a time and keep a "
                    "change only if it also holds in the hold-out test.")
-    with tabs[4]:
-        hold_tab(res)
     with tabs[5]:
+        hold_tab(res)
+    with tabs[6]:
         led = ledger_df()
         if len(led):
             same = led[(led["strategy"] == c["strategy"]) & (led["universe"] == c["universe"])]
@@ -605,11 +666,13 @@ def intro(led):
         unsafe_allow_html=True)
     if len(led):
         st.markdown("#### Recent runs")
-        st.dataframe(history_view(led).head(25), hide_index=True, width="stretch")
+        st.dataframe(history_view(led, 25), hide_index=True, width="stretch")
 
 
-def history_view(led):
+def history_view(led, n=None):
     v = led.sort_values("run_id", ascending=False).copy()
+    if n:
+        v = v.head(n)
     v["strategy"] = v["strategy"].map(C.strat_label)
     v["universe"] = v["universe"].map(lambda u: C.UNIVERSES.get(u, u))
     v["change"] = v["change"].where(v["change"].notna() & (v["change"].astype(str) != ""), "baseline")

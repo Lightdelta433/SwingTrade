@@ -1,0 +1,401 @@
+"""Trade chart (lab v1.3): bir koşunun tek bir sembolü için grafik verisi.
+
+Mumlar, stratejinin kendi indikatörleri, filtre şeridi (her gün long / short girişe izin var mı, yoksa hangi filtre
+engelliyor), alım / satım noktaları, stopun gün gün yolu ve filtrelenen sinyaller. Hepsi koşudaki kodla (strategies /
+exits / filters) ve aynı veri aralığıyla yeniden hesaplanır; geleceğe bakmaz. Yalnız geliştirme dönemi gösterilir —
+hold-out kilitli kalır. Çizim: assets/trade_chart.html (TradingView Lightweight Charts v5, Apache 2.0, dosyada)."""
+import json
+import os
+
+import numpy as np
+import pandas as pd
+
+from . import config as C
+from . import exits as ext
+from . import filters as flt
+from . import sim
+from . import strategies as stg
+
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+MODE_KEYS = ("trend_long", "trend_short", "vol", "vix_rel", "vix_rank", "vix_term", "panic", "breadth", "chop",
+             "stock_trend", "atr_regime", "gap")
+COL = {"blue": "#5B9CF6", "amber": "#F5B544", "violet": "#A78BFA", "sky": "#4FC3F7", "coral": "#FF8A65",
+       "green": "#2EBD85", "red": "#F6465D", "gray": "#6B7280", "mag": "#E879F9", "teal": "#2DD4BF"}
+SKIP_TXT = "Skipped — not in the index that day or no valid trade plan"
+MAIN_H, PANE_H, STRIP_H = 430, 120, 64
+
+
+def _fin(x):
+    try:
+        return x is not None and x == x and bool(np.isfinite(x))
+    except TypeError:
+        return False
+
+
+def _r(x, nd):
+    return round(float(x), nd) if _fin(x) else None
+
+
+def _s(x):
+    """Metin alanı — CSV'den gelen NaN boş metin olur."""
+    return "" if x is None or (isinstance(x, float) and x != x) else str(x)
+
+
+class _Win:
+    """Grafik penceresi: i0 … i1 (mantıksal indeks 0 = i0)."""
+
+    def __init__(self, dates, i0, i1, nd):
+        self.i0, self.i1, self.nd = i0, i1, nd
+        self.times = [str(d.date()) for d in dates[i0:i1 + 1]]
+
+    def ser(self, arr, nd=None):
+        nd = self.nd if nd is None else nd
+        out = []
+        for k, j in enumerate(range(self.i0, self.i1 + 1)):
+            v = arr[j] if j < len(arr) else np.nan
+            out.append({"time": self.times[k], "value": round(float(v), nd)} if _fin(v) else {"time": self.times[k]})
+        return out
+
+    def li(self, j):
+        return int(j) - self.i0
+
+
+def _labels():
+    d = {f["key"]: f["label"] for f in C.FILTER_SPEC}
+    d.update(plan="No valid trade plan", not_in_index="Not in the index that day", ai_rule="Market rule: SPY and QQQ "
+             "above their EMA50 (strategy rule)")
+    return d
+
+
+def _stock_state(G, fl, j):
+    st_ = {"above": None, "atr_ratio": None}
+    if fl["stock_trend"] != "off":
+        m_ = G.ma(fl["stock_trend"], fl["stock_n"])[j]
+        st_["above"] = bool(G.c[j] > m_) if m_ == m_ else None
+    if fl["atr_regime"] != "off":
+        av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])[j]
+        st_["atr_ratio"] = float(G.atr_n(fl["atr_n"])[j] / av_) if av_ == av_ and av_ > 0 else None
+    return st_
+
+
+def _decimals(close):
+    m = float(np.nanmedian(close)) if len(close) else 1.0
+    return 0 if m >= 2000 else (2 if m >= 20 else (3 if m >= 2 else (4 if m >= 0.2 else 6)))
+
+
+def _indicators(key, G, P, W, fl):
+    """Stratejiye ve filtrelere göre: fiyat üstü çizgiler, bant dolguları, alt paneller."""
+    ov, bands, panes = [], [], []
+
+    def line(id_, name, arr, color, width=1.5, style=0, visible=True):
+        ov.append({"id": id_, "name": name, "color": color, "width": width, "style": style, "visible": visible,
+                   "data": W.ser(arr)})
+
+    if key == "donchian2":
+        s = G.s
+        ne, nx, nt = int(P["n_entry"]), int(P["n_exit"]), int(P["n_trend"])
+        line("hi_e", f"Entry high {ne}", s["hi_e"], COL["blue"])
+        line("lo_e", f"Entry low {ne}", s["lo_e"], COL["blue"], 1.5, 2 if not G.side_short else 0)
+        if G.side_long:
+            line("lo_x", f"Exit low {nx}", s["lo_x"], COL["amber"], 1, 1)
+        if G.side_short:
+            line("hi_x", f"Exit high {nx}", s["hi_x"], COL["amber"], 1, 1)
+        line("hi_t", f"Trend high {nt}", s["hi_t"], COL["violet"], 1, 2, False)
+        line("lo_t", f"Trend low {nt}", s["lo_t"], COL["violet"], 1, 2, False)
+        bands.append({"id": "chan", "name": "Entry channel", "a": "hi_e", "b": "lo_e",
+                      "up": "rgba(91,156,246,0.06)", "dn": "rgba(91,156,246,0.06)"})
+    elif key == "donch_atr":
+        ne = int(P["n_entry"])
+        line("d_hi", f"{ne}-day high", G.d_hi, COL["blue"])
+        line("d_lo", f"{ne}-day low", G.d_lo, COL["blue"])
+        if G.d_ema is not None:
+            line("d_ema", f"EMA{int(P['ema_n'])}", G.d_ema, COL["amber"])
+        bands.append({"id": "chan", "name": "Channel", "a": "d_hi", "b": "d_lo",
+                      "up": "rgba(91,156,246,0.06)", "dn": "rgba(91,156,246,0.06)"})
+        if G.d_avg is not None:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ratio = G.d_atr / G.d_avg
+            panes.append({"id": "atr", "name": f"ATR{int(P['atr_n'])} ÷ its {int(P['atr_avg_n'])}-day average "
+                          "(entries need ≥ the line)", "series": [
+                              {"id": "atr_r", "name": "ATR ratio", "type": "line", "color": COL["violet"],
+                               "data": W.ser(ratio, 3)}],
+                          "levels": [{"value": float(P["atr_ratio"]), "color": COL["amber"], "label": "min."}]})
+    elif key == "ichimoku":
+        ic = G.ichi
+        tag = f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
+        line("ten", f"Tenkan {P['tenkan']}", ic["ten"], COL["sky"])
+        line("kij", f"Kijun {P['kijun']}", ic["kij"], COL["coral"], 2)
+        line("spa", "Senkou A", ic["spa"], "rgba(46,189,133,0.55)", 1)
+        line("spb", f"Senkou B {P['senkou']}", ic["spb"], "rgba(246,70,93,0.55)", 1)
+        bands.append({"id": "cloud", "name": f"Cloud ({tag})", "a": "spa", "b": "spb",
+                      "up": "rgba(46,189,133,0.16)", "dn": "rgba(246,70,93,0.15)"})
+    elif key == "wavetrend":
+        w = G.wts
+        line("nw_up", "Upper band (target 2)", w["up"], "rgba(246,70,93,0.8)", 1, 2)
+        line("nw_mid", "Mid band (target 1)", w["mid"], "rgba(154,163,175,0.8)", 1, 1)
+        line("nw_lo", "Lower band", w["lo"], "rgba(46,189,133,0.8)", 1, 2)
+        bands.append({"id": "env", "name": "Envelope", "a": "nw_up", "b": "nw_lo",
+                      "up": "rgba(167,139,250,0.05)", "dn": "rgba(167,139,250,0.05)"})
+        os_ = float(P.get("os", 53))
+        panes.append({"id": "wt", "name": f"WaveTrend {P.get('n1', 10)}/{P.get('n2', 21)} — buy: cross up from "
+                      f"below −{os_:g}", "series": [
+                          {"id": "wt1", "name": "WT1", "type": "line", "color": COL["sky"], "data": W.ser(w["wt1"], 2)},
+                          {"id": "wt2", "name": "WT2", "type": "line", "color": COL["coral"], "data": W.ser(w["wt2"], 2)}],
+                      "levels": [{"value": os_, "color": "rgba(246,70,93,0.6)", "label": "OB"},
+                                 {"value": 0.0, "color": "rgba(154,163,175,0.35)", "label": ""},
+                                 {"value": -os_, "color": "rgba(46,189,133,0.7)", "label": "OS"}]})
+    elif key == "divergence":
+        ind = G.dctx["ind"]
+        pick = next((k for k in ("rsi", "macd", "hist", "stoch", "cci", "mom", "vwmacd", "obv") if k in ind), None)
+        if pick is not None:
+            lv = [{"value": 70.0, "color": "rgba(246,70,93,0.5)", "label": ""},
+                  {"value": 30.0, "color": "rgba(46,189,133,0.5)", "label": ""}] if pick == "rsi" else \
+                [{"value": 0.0, "color": "rgba(154,163,175,0.35)", "label": ""}]
+            panes.append({"id": "div", "name": f"{pick.upper()} — one of {len(ind)} indicators checked for divergences",
+                          "series": [{"id": "div_ind", "name": pick.upper(), "type": "line", "color": COL["violet"],
+                                      "data": W.ser(np.asarray(ind[pick], float), 3)}], "levels": lv, "pick": pick})
+    elif key == "ai":
+        line("ema21", "EMA21", G.ma("ema", 21), COL["sky"], 1)
+        line("ema50", "EMA50", G.ma("ema", 50), COL["amber"], 1)
+    if key == "flag":
+        v = G.v
+        avg = pd.Series(v).rolling(20, min_periods=20).mean().shift(1).to_numpy(float) * float(P["vol_x"])
+        panes.append({"id": "vol", "name": f"Volume — breakout needs ≥ {float(P['vol_x']):g}× the 20-day average",
+                      "series": [{"id": "vol_h", "name": "Volume", "type": "histogram", "color": "rgba(154,163,175,0.5)",
+                                  "data": W.ser(v, 0)},
+                                 {"id": "vol_t", "name": "Threshold", "type": "line", "color": COL["amber"],
+                                  "data": W.ser(avg, 0)}], "levels": []})
+    line("sma200", "SMA200", G.sma200, "rgba(154,163,175,0.7)", 1, 0, False)
+    if fl["stock_trend"] != "off":
+        line("f_ma", f"Filter: {fl['stock_trend'].upper()}{int(fl['stock_n'])}", G.ma(fl["stock_trend"], fl["stock_n"]),
+             COL["mag"], 1.5, 0)
+    if fl["atr_regime"] != "off":
+        av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r_ = G.atr_n(fl["atr_n"]) / av_
+        want = "≥" if fl["atr_regime"] == "above" else "<"
+        panes.append({"id": "f_atr", "name": f"Filter: ATR{int(fl['atr_n'])} ÷ {int(fl['atr_avg_n'])}-day average "
+                      f"(entries need {want} the line)", "series": [
+                          {"id": "f_atr_r", "name": "ATR ratio", "type": "line", "color": COL["mag"],
+                           "data": W.ser(r_, 3)}],
+                      "levels": [{"value": float(fl["atr_ratio"]), "color": COL["amber"], "label": ""}]})
+    return ov, bands, panes
+
+
+def _shapes(key, G, P, i, W, tid):
+    """Kuruluma özgü çizimler (sinyal günü i, işlem tid): uyumsuzluk çizgisi, bayrak direği ve kutusu."""
+    out = []
+    en = stg.en
+    try:
+        if key == "divergence":
+            sg = en.div_signal_at(i, G.dctx, P, G.d_bull, G.d_bear, G.d_det)
+            if sg:
+                side, hits = sg
+                pk = en.div_pack(i, side, hits, G.dctx, G.av)
+                col = COL["green"] if side > 0 else COL["red"]
+                out.append({"pane": "price", "type": "line", "i1": W.li(pk["p"]), "p1": pk["x1"], "i2": W.li(pk["e"]),
+                            "p2": pk["x2"], "color": col, "width": 2})
+                pick = next((k for k in ("rsi", "macd", "hist", "stoch", "cci", "mom", "vwmacd", "obv")
+                             if k in G.dctx["ind"]), None)
+                if pick is not None and pick in [x.get("ind") for x in hits]:   # yalnız bu göstergede uyumsuzluk varsa
+                    arr = np.asarray(G.dctx["ind"][pick], float)
+                    if _fin(arr[pk["p"]]) and _fin(arr[pk["e"]]):
+                        out.append({"pane": "div_ind", "type": "line", "i1": W.li(pk["p"]), "p1": float(arr[pk["p"]]),
+                                    "i2": W.li(pk["e"]), "p2": float(arr[pk["e"]]), "color": col, "width": 2})
+        elif key == "flag":
+            g = en._flag_at(G.h, G.l, G.c, G.v, i - 1, P)
+            if g:
+                out.append({"pane": "price", "type": "line", "i1": W.li(g["q"]), "p1": g["pole_lo"], "i2": W.li(g["p"]),
+                            "p2": float(G.h[g["p"]]), "color": COL["sky"], "width": 2})
+                out.append({"pane": "price", "type": "box", "i1": W.li(g["p"]), "i2": W.li(g["e"]), "lo": g["base_lo"],
+                            "hi": g["base_hi"], "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
+    except Exception:
+        pass
+    for s_ in out:
+        s_["tid"] = tid
+    return out
+
+
+def build(rec, sym, trades, source):
+    """→ payload (dict) für assets/trade_chart.html. trades: DataFrame der Entwicklungs-Trades dieses Laufs."""
+    cfg = C.normalize(rec["cfg"])
+    key = cfg["strategy"]
+    fl = cfg["filters"]
+    per = rec.get("period") or {}
+    uni = rec.get("universe") or {}
+    used = rec.get("tickers_used") or [sym]
+    crypto = all(str(t).endswith("-USD") for t in used)
+    end = pd.Timestamp(per["end"]).normalize()
+    start = end - pd.DateOffset(years=int(cfg["years"]))
+    warm = start - pd.Timedelta(days=sim.WARMUP_DAYS)
+    idx_sym = "BTC-USD" if crypto else (uni.get("index") or "SPY")
+    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
+        (["^VIX3M"] if fl["vix_term"] != "off" and not crypto else [])
+    data = source.load(list(dict.fromkeys([sym] + extra)), warm, end)
+    df = data.get(sym)
+    if df is None or len(df) < 60:
+        raise ValueError(f"No price data for {sym}")
+    idx_df = data.get(idx_sym)
+    if idx_df is None:
+        idx_df = data.get("SPY") if data.get("SPY") is not None else df
+    market = flt.Market(idx_df, None if crypto else data.get("^VIX"), None, crypto,
+                        data.get("QQQ") if key == "ai" else None, p=fl,
+                        vix3m_df=data.get("^VIX3M") if fl["vix_term"] != "off" and not crypto else None)
+    ctx = {"ai_regime": market.ai_regime}
+    ctx_tag = "" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}"
+    P = stg.strat_params(key, sym, cfg["params"])
+    i0 = int(df.index.searchsorted(start))
+    hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
+    cap = int(df.index.searchsorted(hold_start)) - 1
+    G = sim._gen(key, df, sym, P, cfg["direction"], ctx, i0, ctx_tag)
+    i1 = min(cap, G.n - 1)
+    if i1 <= i0:
+        raise ValueError(f"No bars for {sym} in the development period")
+    dates = df.index
+    nd = _decimals(G.c[i0:i1 + 1])
+    W = _Win(dates, i0, i1, nd)
+    names = _labels()
+
+    candles = [{"time": W.times[k], "open": _r(G.o[j], nd), "high": _r(G.h[j], nd), "low": _r(G.l[j], nd),
+                "close": _r(G.c[j], nd)} for k, j in enumerate(range(i0, i1 + 1))]
+    volume = [{"time": W.times[k], "value": float(G.v[j]),
+               "color": "rgba(46,189,133,0.28)" if G.c[j] >= G.o[j] else "rgba(246,70,93,0.28)"}
+              for k, j in enumerate(range(i0, i1 + 1))]
+    ov, bands, panes = _indicators(key, G, P, W, fl)
+
+    # ---- işlemler (koşunun kayıtları + aynı kodla yeniden hesaplanan yol)
+    tt = trades[trades["ticker"] == sym].sort_values("entry_date") if len(trades) else trades
+    out_tr, shapes, sig_dates, in_trade, mism = [], [], set(), set(), 0
+    for k, row in enumerate(tt.itertuples(index=False)):
+        ed = pd.Timestamp(row.entry_date)
+        ei = int(dates.searchsorted(ed))
+        if ei >= len(dates) or dates[ei] != ed or ei - 1 < i0:
+            continue
+        i = ei - 1
+        long_ = row.side == "Long"
+        sig_dates.add(i)
+        parts, stops, tr_ = None, [], {}
+        sg = G.at(i)
+        if sg and bool(sg["long"]) == long_:
+            sd, tp1, tp2 = G.plan(sg, G.o[ei])
+            if sd > 0:
+                res = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap,
+                                   opp=(lambda j, _l=sg["long"]: G.opposite(j, _l)), trace=tr_)
+                if res is not None and str(dates[res[1]].date()) == str(row.exit_date):
+                    parts = res[0]
+                    stops = [{"i": W.li(j), "v": _r(v, nd)} for j, v in tr_.get("stops", []) if _fin(v)]
+        if parts is None:
+            mism += 1
+            xd = pd.Timestamp(row.exit_date)
+            xi = int(dates.searchsorted(xd))
+            parts = [(min(xi, i1), float(row.exit_price), 1.0, "Exit", False, None)]
+            tr_ = {}
+        xi = parts[-1][0]
+        in_trade.update(range(i + 1, xi))
+        win = _fin(row.pnl) and float(row.pnl) > 0
+        out_tr.append({
+            "id": len(out_tr), "side": row.side, "setup": _s(row.setup), "i1": W.li(ei), "i2": W.li(xi),
+            "t1": str(row.entry_date), "t2": str(row.exit_date), "sig": _s(row.signal_date) or W.times[W.li(i)],
+            "entry": _r(row.entry_price, nd), "exit": _r(row.exit_price, nd), "stop0": _r(row.stop, nd),
+            "tp1": _r(tr_.get("tp1"), nd), "tp2": _r(tr_.get("tp2"), nd), "full": _r(tr_.get("full"), nd),
+            "parts": [{"i": W.li(j), "p": _r(px, nd), "q": round(float(q), 3), "why": why, "gap": bool(gap)}
+                      for (j, px, q, why, gap, _lvl) in parts],
+            "stops": stops, "r": _r(row.r_mult, 2), "pct": _r(row.pnl_pct, 2),
+            "days": int(row.days) if _fin(row.days) else 0, "win": bool(win),
+            "er": _s(row.entry_reason), "xr": _s(row.exit_reason), "mae": _r(row.mae_pct, 1),
+            "mfe": _r(row.mfe_pct, 1),
+            "reg": " · ".join(_s(x) for x in (row.reg_trend, row.reg_vol, row.reg_stock) if _s(x)),
+        })
+        tid = len(out_tr) - 1
+        shapes += _shapes(key, G, P, i, W, tid)
+        if key == "wavetrend":
+            shapes.append({"pane": "wt1", "type": "dot", "i1": W.li(i), "p1": _r(G.wts["wt1"][i], 2),
+                           "color": COL["green"], "tid": tid})
+
+    # ---- filtrelenen / atlanan sinyaller (koşu döngüsüyle aynı sırada: açık işlem sırasında sinyal bakılmaz)
+    blocked = []
+    for i in range(i0, min(cap, G.n - 1)):
+        if i in in_trade or i in sig_dates:
+            continue
+        sg = G.at(i)
+        if not sg:
+            continue
+        a_i = G.atr_at(i)
+        gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0
+        ok, why, _nd = flt.allow(fl, sg["long"], market.state(dates[i]), _stock_state(G, fl, i), gap_atr, crypto)
+        blocked.append({"i": W.li(i), "side": "Long" if sg["long"] else "Short", "kind": "filter" if not ok else "skip",
+                        "why": names.get(why, why) if not ok else SKIP_TXT, "setup": sg.get("kind") or "",
+                        "er": sg.get("reason") or ""})
+
+    # ---- filtre şeridi + piyasa bilgisi (her gün)
+    active = [k for k in MODE_KEYS if fl.get(k, "off") != "off"]
+    strip, mkt = [], []
+    sides = [s for s, on in (("l", G.side_long), ("s", G.side_short)) if on]
+    vlab = "BTC vola" if crypto else ("VIX" if market.vol_name == "VIX" else "index vola")
+    for j in range(i0, i1 + 1):
+        d = dates[j]
+        ms = market.state(d)
+        v_ = ms.get("vix")
+        mkt.append(f"{ms['trend']} (SMA200) · {vlab} {v_:.1f} ({ms['vol']})" if _fin(v_) else f"{ms['trend']} (SMA200)")
+        if active or key == "ai":
+            row_ = {}
+            sst = _stock_state(G, fl, j)
+            for s_ in sides:
+                ok, why, _ = flt.allow(fl, s_ == "l", ms, sst, None, crypto)
+                if ok and key == "ai" and not stg.asof_true(market.ai_regime, d):
+                    ok, why = False, "ai_rule"
+                row_[s_] = 1 if ok else 0
+                if not ok:
+                    row_[s_ + "w"] = names.get(why, why)
+            strip.append(row_)
+    notes = []
+    if "breadth" in active:
+        notes.append("The market-breadth filter is not drawn in the filter strip (it needs every stock of the universe).")
+    if "gap" in active:
+        notes.append("The gap filter is checked at the entry open only, so it is not part of the daily strip.")
+    if mism:
+        notes.append(f"{mism} trade(s) could not be re-traced exactly (data changed since the run) — drawn from the log.")
+
+    n_ = len(out_tr)
+    wins = sum(1 for t in out_tr if t["win"])
+    rs = [t["r"] for t in out_tr if t["r"] is not None]
+    nb = {}
+    for b in blocked:
+        nb[b["why"]] = nb.get(b["why"], 0) + 1
+    tag = ""
+    if key == "ichimoku":
+        tag = f" · {P['tenkan']}/{P['kijun']}/{P['senkou']}"
+    elif key in ("donchian2", "donch_atr"):
+        tag = f" · {int(P['n_entry'])}-day channel"
+    payload = {
+        "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times,
+        "candles": candles, "volume": volume, "vol_pane": key == "flag", "overlays": ov, "bands": bands,
+        "panes": panes, "trades": out_tr, "blocked": blocked, "shapes": shapes, "mkt": mkt,
+        "strip": strip if strip else None, "sides": sides, "active": [names.get(k, k) for k in active],
+        "notes": notes,
+        "summary": {"n": n_, "wins": wins, "avg_r": float(np.mean(rs)) if rs else None,
+                    "sum_r": float(np.sum(rs)) if rs else None, "blocked": nb},
+        "period": f"{W.times[0]} → {W.times[-1]}",
+        "layout": {"main": MAIN_H, "pane": PANE_H, "strip": STRIP_H},
+    }
+    return payload
+
+
+def chart_height(payload):
+    lay = payload["layout"]
+    return lay["main"] + lay["pane"] * len(payload["panes"]) + (lay["strip"] if payload.get("strip") else 0)
+
+
+def html(payload):
+    """Tek dosyalık HTML (kütüphane gömülü — CDN gerekmez)."""
+    with open(os.path.join(ASSETS, "trade_chart.html"), encoding="utf-8") as f:
+        tpl = f.read()
+    with open(os.path.join(ASSETS, "lightweight-charts.standalone.production.js"), encoding="utf-8") as f:
+        lib = f.read()
+    js = json.dumps(payload, separators=(",", ":"), allow_nan=False).replace("</", "<\\/")
+    return tpl.replace("/*__LWC__*/", lib).replace('"__PAYLOAD__"', js).replace("__CHART_H__", str(chart_height(payload)))
+
+
+def frame_height(payload):
+    """Streamlit iframe yüksekliği: üst çubuk + lejant + grafik + işlem kartı."""
+    return chart_height(payload) + 360

@@ -1,4 +1,47 @@
-# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.1
+# Pulse — Market Dashboard (Streamlit) · v5.15 · Backtest Lab v1.3
+
+## Neu in Backtest Lab v1.3 (Deutsch) — Trade-Chart
+
+**Dateien:** `backtest_app.py`, `btlab/chartdata.py` (neu), `btlab/assets/` (neu: `trade_chart.html`,
+`lightweight-charts.standalone.production.js`, `LIGHTWEIGHT_CHARTS_LICENSE`), `btlab/exits.py`, `btlab/__init__.py`,
+`CLAUDE.md`, `CODEMAP.md`, `README_1.md`. Den Ordner `btlab/assets/` bitte komplett hochladen.
+
+* **Neuer erster Tab „Trade chart“** in jedem Lauf: Symbol wählen (sortiert nach Anzahl Trades) und man sieht
+  Kerzen, Volumen, die Indikatoren der Strategie und jeden Kauf / Verkauf.
+  * Indikatoren je Strategie: Donchian-Kanäle (Einstieg, Ausstieg, Trend) · Ichimoku mit Tenkan, Kijun und farbiger
+    Wolke · Poluri-Kanal mit EMA und ATR-Panel · WaveTrend-Panel mit Kreuzungspunkten und Hüllkurve · Divergenz mit
+    RSI-Panel und eingezeichneter Divergenzlinie · Flagge mit Fahnenstange, Flaggenbox und Volumen-Schwelle ·
+    Pattern breakout mit EMA21 / EMA50.
+  * Filter: eingeschaltete Filter erscheinen als Linie (z. B. SMA der Aktie) oder Panel (ATR-Regime) und als
+    **Filterstreifen**: grün = Einstieg erlaubt, rot = blockiert (Tooltip nennt den Filter).
+  * Jeder Trade als grüne / rote Box von Einstieg bis Ausstieg, mit Anfangsstop (rot gestrichelt), Zielen (grün
+    gestrichelt) und dem **Stop-Verlauf Tag für Tag** (gelbe Stufen). Graue Punkte = Signale, die nicht gehandelt
+    wurden (Filter oder übersprungen).
+  * ◀ ▶ springt von Trade zu Trade (auch Pfeiltasten), die Karte darunter zeigt Einstieg, Ausstieg, Gründe, R und %.
+    Tooltip mit Kursen, Indikatorwerten, Marktlage und Filterstatus.
+* Alles wird mit demselben Code wie der Lauf neu berechnet und mit dem Trade-Log abgeglichen. Nur der
+  Entwicklungszeitraum wird gezeigt — der Hold-out bleibt verschlossen.
+* Chart-Bibliothek: TradingView Lightweight Charts v5.3 (Apache 2.0) liegt im Repo, kein CDN nötig.
+
+## Neu in Backtest Lab v1.2 (Deutsch) — Konto wie der Pulse-Bot, Drawdown-Kontrolle, Fehlerkorrekturen
+
+**Dateien:** `backtest_app.py`, `btlab/` (`__init__`, `config`, `metrics`, `sim`, `regime`), `CLAUDE.md`, `CODEMAP.md`,
+`README_1.md`. Pulse selbst ist unverändert.
+
+* **Portfolio-Modell wählbar** (*Position size and costs → Portfolio model*):
+  * *Equal split* (bisher): Das Kapital wird auf die offenen Signale verteilt — ist nur eine Position offen, steckt das
+    ganze Konto darin. Daher die großen Drawdowns.
+  * *Risk-based like the Pulse bot* (neu): jede Position riskiert X % des Kontos bis zum Stop, höchstens Y % pro
+    Position und Z % insgesamt, der Rest bleibt Cash. Drawdown und Rendite entsprechen dann dem echten Bot.
+* **Drawdown-Kontrolle** (nur im risikobasierten Modell, nach Grossman & Zhou): Liegt das Konto unter seinem Hoch,
+  werden neue Positionen kleiner — bei der Hälfte des erlaubten Drawdowns halb so groß, nie kleiner als die Mindestgröße.
+* **Neuer Vorschlag:** Verdient eine Seite nur in ruhigen Phasen und verliert bei erhöhter Volatilität, schlägt die App
+  „nur unter VIX 20 / Krypto-Volatilität 50 %“ vor.
+* **Eine Änderung zählt richtig:** Wer einen Filter oder Exit einschaltet und dabei dessen Zahl einstellt, macht eine
+  Änderung, nicht zwei.
+* **Korrekturen:** Startseite stürzte bei vorhandenen Läufen ab; Änderungen nur am Zeitraum oder Universum bekommen
+  kein better/worse mehr („not comparable“); Warnung, wenn genau diese Einstellung schon gelaufen ist; Warnung, wenn die
+  Läufe nur auf dem Streamlit-Server liegen (dann `[pulse_store]` in die Secrets).
 
 ## Neu in Backtest Lab v1.1 (Deutsch) — Poluri-Strategie, freie Zahlen, VIX-Filter, alle Exit-Methoden
 

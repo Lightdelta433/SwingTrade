@@ -34,6 +34,7 @@ YEARS = (1, 2, 3, 5, 7, 10)
 HOLDOUT = (0, 10, 20, 30)
 DIRECTIONS = {"both": "Long + short", "long": "Long only", "short": "Short only"}
 ONOFF = {"off": "Off", "on": "On"}
+SCOPE_KEYS = ("years", "universe", "tickers", "holdout")      # test dönemi / evren — strateji değişikliği değil
 
 
 def _c(key, label, opts, default, show=None, help="", asset=None):
@@ -227,6 +228,16 @@ EXIT_SPEC = [
 ]
 
 SIZING_SPEC = [
+    _c("model", "Portfolio model", {"equal": "Equal split across open signals (all-in when only one is open)",
+                                    "risk": "Risk-based like the Pulse bot: risk X % of the account to the stop"},
+       "equal"),
+    _n("risk_pct", "Risk per trade (% of the account)", 0.1, 10.0, 0.1, 1.0, show=[("model", ("risk",))]),
+    _n("max_pos", "Max. size per position (% of the account)", 1.0, 100.0, 1.0, 10.0, show=[("model", ("risk",))]),
+    _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0, show=[("model", ("risk",))]),
+    _c("dd_ctrl", "Drawdown control", {"off": "Off", "on": "Smaller new positions while the account is in a drawdown "
+                                                        "(Grossman–Zhou)"}, "off", show=[("model", ("risk",))]),
+    _n("dd_max", "Drawdown control · max. drawdown (%)", 5.0, 80.0, 1.0, 30.0, show=[("dd_ctrl", ("on",))]),
+    _n("dd_floor", "Drawdown control · min. size (%)", 0.0, 100.0, 5.0, 25.0, show=[("dd_ctrl", ("on",))]),
     _n("amount", "Amount per trade ($)", 100.0, 10_000_000.0, 1000.0, 10000.0),
     _c("volscale", "Volatility sizing", {"off": "Off — full amount on every trade",
                                          "on": "Smaller positions in high volatility (× min(1, target ÷ VIX), rest cash)"},
@@ -429,6 +440,26 @@ def diff(parent, child):
         b = {k: v for k, v in b.items() if not k.startswith("params.")}
     keys = sorted(set(a) | set(b))
     return [(k, a.get(k), b.get(k)) for k in keys if a.get(k) != b.get(k)]
+
+
+def primary(parent, child, dd=None):
+    """Sayılan değişiklikler: bir ayar ancak her iki tarafta da etkiliyse ayrı sayılır. Bir filtreyi / çıkışı açarken
+    girilen sayılar (ör. VIX filtresi açılırken eşiği) o tek değişikliğin parçasıdır."""
+    a, b = normalize(parent), normalize(child)
+    dd = diff(a, b) if dd is None else dd
+    ca, cb = is_crypto(a), is_crypto(b)
+    out = []
+    for k, o, n in dd:
+        grp, _, key = k.partition(".")
+        if grp in GROUPS or grp == "params":
+            f = field(grp, key, b.get("strategy") if grp == "params" else None)
+            if f is not None and f.get("show"):
+                va = visible(f, a.get(grp, {}), ca)
+                vb = visible(f, b.get(grp, {}), cb)
+                if not (va and vb):
+                    continue
+        out.append((k, o, n))
+    return out
 
 
 def describe(key, old, new, strategy=None):

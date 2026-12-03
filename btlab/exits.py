@@ -24,10 +24,11 @@ def _ok(x):
     return x is not None and x == x and bool(np.isfinite(x))
 
 
-def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None):
+def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     """→ (parts, xi, stop0, sd) veya None (geçersiz plan) · parts = [(j, fiyat, oran, neden, gap, stop_seviyesi|None)]
     last: son kullanılabilir mum (geliştirme dönemi sonu) — açık pozisyon orada kapanışta kapanır ("End").
-    opp(j): j. kapanışta ters sinyal var mı (ters sinyal çıkışı için)."""
+    opp(j): j. kapanışta ters sinyal var mı (ters sinyal çıkışı için).
+    trace (dict, isteğe bağlı — yalnız grafik için): hedefler ve her mumda geçerli stop seviyesi buraya yazılır."""
     key, P = G.key, getattr(G, "P", {}) or {}
     o, h, l, c, n, dates = G.o, G.h, G.l, G.c, G.n, G.dates
     ei = i + 1
@@ -96,6 +97,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None):
     ma_s = G.ma(ex.get("ma_kind", "ema"), ex.get("ma_n", 20)) if trmode == "ma" else None
 
     stop0 = stop
+    if trace is not None:
+        trace.update({"tp1": tp1, "tp2": tp2, "full": full, "stops": []})
     qty, done1, be_done, hh, ll = 1.0, False, False, entry, entry
     trail_on = tstart == "now"
     psar = None
@@ -120,6 +123,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None):
             kj = kij[j - 1]
             if kj == kj:
                 stop = better(stop, kj)
+        if trace is not None:
+            trace["stops"].append((j, stop))
         # stop
         if (l[j] <= stop) if lng else (h[j] >= stop):
             gap = bool(o[j] < stop) if lng else bool(o[j] > stop)

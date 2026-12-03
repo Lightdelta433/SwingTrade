@@ -37,7 +37,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.1)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.3)
+- v1.3: trade chart (first result tab). `chartdata.build(rec, sym, trades, source)` reloads one symbol with the run's
+  exact date range, rebuilds the generator via `sim._gen`, re-traces every logged trade with `exits.simulate(...,
+  trace=dict)` (stop path + targets) and scans untraded signals with `filters.allow`. Drawing:
+  `btlab/assets/trade_chart.html` (TradingView Lightweight Charts v5, vendored, Apache 2.0). Development period only.
+- v1.2: `sizing.model` = `equal` (capital split across open signals — all-in with one position, large drawdowns) or
+  `risk` (`metrics.risk_returns`: risk_pct to the stop, max_pos, max_gross, optional Grossman–Zhou drawdown control).
+  `config.primary()` counts changes: a setting that only takes effect with the changed mode is part of that change.
 - v1.1: settings are a typed spec in `config.py` (`PARAM_SPEC`, `FILTER_SPEC`, `EXIT_SPEC`, `SIZING_SPEC`,
   `COST_SPEC`: choice or number with limits and `show` conditions). The form, `normalize`, `diff` and `summary` all
   read it; fields that have no effect are reset to their default so they never count as a change. Old v1.0 option

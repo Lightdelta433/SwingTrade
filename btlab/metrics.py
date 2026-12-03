@@ -5,7 +5,13 @@ Günlük portföy getirisi = açık pozisyonların günlük P/L toplamı / açı
 Hiç pozisyon yoksa getiri 0 (nakit). Böylece 140 eşzamanlı sinyal kaldıraç gerektirmez — sermaye eşit dağılır.
 Volatiliteye göre küçültme açıksa slotun yalnız bir kısmı yatırılır, kalanı nakit kalır (getiriyi düşürür, riski de).
 Total Return / CAGR / Max Drawdown / Sharpe / Sortino bu getiri serisinden; Win Rate / Profit Factor / süre işlemlerden.
-Long ve Short aynı yöntemle ayrı ayrı."""
+Long ve Short aynı yöntemle ayrı ayrı.
+
+İkinci model (sizing.model = "risk", Pulse botu gibi): her işleme girişte hesabın risk_pct %'si stopa kadar risk edilir
+(ağırlık = risk_pct / stop mesafesi %, en fazla max_pos %, toplam açık pozisyon en fazla max_gross %). Hesap tek bir
+özsermaye serisidir; kalan para nakit. İsteğe bağlı drawdown kontrolü (Grossman & Zhou 1993 fikri): strateji
+özsermayesi zirvesinin dd_max % altına yaklaştıkça yeni pozisyonlar küçülür (çarpan = max(taban, 1 − düşüş / dd_max)),
+yalnız dünkü özsermaye ile (geleceğe bakmaz)."""
 import math
 
 import numpy as np
@@ -84,6 +90,87 @@ def daily_book(trades, cal):
     df["pnl_all"] = df["pnl_long"] + df["pnl_short"]
     df["base_all"] = df["base_long"] + df["base_short"]
     return df
+
+
+def _unit_path(t):
+    """İşlemin günlük P/L'i, girişteki 1 $ nominal başına (maliyetler dahil) → {tarih: getiri}."""
+    q, e = t["qty"], t["entry_price"]
+    base = q * e
+    if base <= 0:
+        return {}
+    sgn = 1.0 if t["side"] == "Long" else -1.0
+    exits = {}
+    for (d, px, fr) in t["_parts"]:
+        exits.setdefault(d, []).append((px, fr))
+    costs = {}
+    for d, amt in t["_costs"]:
+        costs[d] = costs.get(d, 0.0) + amt
+    out, prev, remaining = {}, e, 1.0
+    for d, close in t["_path"]:
+        p_ = -costs.get(d, 0.0)
+        for px, fr in exits.get(d, ()):
+            p_ += sgn * q * fr * (px - prev)
+            remaining -= fr
+        if remaining > 1e-9:
+            p_ += sgn * q * remaining * (close - prev)
+        prev = close
+        out[d] = out.get(d, 0.0) + p_ / base
+        if remaining <= 1e-9:
+            break
+    return out
+
+
+def risk_returns(trades, cal, sz):
+    """Risk tabanlı hesap (Pulse botu gibi) → (günlük getiri Serisi, brüt pozisyon % Serisi)."""
+    risk = float(sz.get("risk_pct", 1.0)) / 100.0
+    max_pos = float(sz.get("max_pos", 10.0)) / 100.0
+    max_gross = float(sz.get("max_gross", 100.0)) / 100.0
+    ddc = sz.get("dd_ctrl", "off") == "on"
+    dd_max = max(1e-6, float(sz.get("dd_max", 30.0)) / 100.0)
+    floor = float(sz.get("dd_floor", 25.0)) / 100.0
+    by_day = {}
+    for t in sorted(trades, key=lambda x: (x["_entry_ts"], x["ticker"])):
+        by_day.setdefault(t["_entry_ts"], []).append(t)
+    eq, peak = 1.0, 1.0
+    open_ = []                      # [D (dolar), {tarih: getiri}, son gün, güncel değer]
+    rets, gross = np.zeros(len(cal)), np.zeros(len(cal))
+    for k, d in enumerate(cal):
+        for t in by_day.get(d, ()):
+            sd_pct = t.get("_sd", 0.0) / t["entry_price"] if t["entry_price"] else 0.0
+            w = min(max_pos, risk / sd_pct) if sd_pct > 0 else max_pos
+            w *= t.get("invest_frac", 1.0)
+            if ddc:
+                w *= max(floor, 1.0 - (1.0 - eq / peak) / dd_max)
+            used = sum(o[3] for o in open_) / eq if eq > 0 else 1.0
+            w = max(0.0, min(w, max_gross - used))
+            if w > 1e-6:
+                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq])
+        pnl = 0.0
+        for o in open_:
+            r_ = o[1].get(d, 0.0)
+            pnl += o[0] * r_
+            o[3] += o[0] * r_
+        new_eq = eq + pnl
+        rets[k] = pnl / eq if eq > 0 else 0.0
+        gross[k] = sum(abs(o[3]) for o in open_) / eq * 100.0 if eq > 0 else 0.0
+        eq = max(new_eq, 1e-9)
+        peak = max(peak, eq)
+        open_ = [o for o in open_ if o[2] > d]
+    return pd.Series(rets, index=cal), pd.Series(gross, index=cal)
+
+
+def side_returns(trades, cal, sz):
+    """Seçilen modele göre all / long / short günlük getiriler + (risk modelinde) brüt pozisyon %."""
+    if (sz or {}).get("model", "equal") == "risk":
+        out, gross = {}, None
+        for s in ("all", "long", "short"):
+            tt = [t for t in trades if s == "all" or t["side"].lower() == s]
+            out[s], g = risk_returns(tt, cal, sz)
+            if s == "all":
+                gross = g
+        return out, gross
+    book = daily_book(trades, cal)
+    return {s: returns(book, s) for s in ("all", "long", "short")}, None
 
 
 def returns(book, side):

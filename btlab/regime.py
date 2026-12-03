@@ -159,6 +159,18 @@ def suggestions(trades, mats, gaps, cfg, crypto=False):
                           f"{vname} is higher. Test: entries only at {vname} ≥ {50 if crypto else 20}.",
                     {"filters.vol": "above"}, -min(0.0, calm["pnl"]),
                     "Based on few market episodes — check that the effect holds in other years.")
+        hi_rows = [r for r in vm.get(side, []) if r["label"] in ("elevated", "stress") and r.get("n", 0)]
+        n_hi = sum(r["n"] for r in hi_rows)
+        g_hi = sum(r["pnl"] for r in hi_rows if r["pnl"] > 0)
+        l_hi = -sum(r["pnl"] for r in hi_rows if r["pnl"] < 0)
+        pf_hi = g_hi / l_hi if l_hi > 0 else 9.0
+        if n_hi >= 20 and pf_hi < 0.9 and calm.get("n", 0) >= 20 and calm.get("pf", 0) >= 1.3 and f["vol"] == "off":
+            lvl, key = (50.0, "filters.rv_hi") if crypto else (20.0, "filters.vix_hi")
+            add(side, f"{side}s earn in calm markets (PF {calm['pf']:.2f}, {calm['n']} trades) but lose when {vname} is "
+                      f"elevated or high (PF {pf_hi:.2f}, {n_hi} trades). Test: entries only while {vname} is below "
+                      f"{lvl:g}.",
+                {"filters.vol": "below", key: lvl}, l_hi - g_hi if l_hi > g_hi else l_hi * 0.3,
+                "Applies to both sides — check the other side's figures too, and confirm in the hold-out test.")
         ch = _row(mats.get("chop", {}), side, "choppy")
         if ch.get("n", 0) >= 30 and ch.get("pf", 9) < 0.85 and f["chop"] == "off":
             add(side, f"{side}s lose in sideways markets (PF {ch['pf']:.2f}, {ch['n']} trades). "
