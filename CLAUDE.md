@@ -39,6 +39,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   curves for SPY/QQQ/IWM/DIA/NVDA/AAPL/MSFT/TSLA/META/AMZN, else volume × share count; scaled to the latest real
   report), drawn lighter and marked "≈ estimate"; they are never stored and never used for the KPI tiles. Clicking a
   year opens its 24 record dates.
+- Long Term (v5.17): Fear & Greed and History are equal-height cards (`.st-key-lt_fg_row`), each ending with a Buffett
+  quote box (`_quote_box`, yellow left accent) at exactly the same height; a third quote card (`render_lt_quote`,
+  key `lt_quote`) closes the right column under Short Interest. Quote texts live in `mock_data` (`_FG_QUOTE`,
+  `LT_QUOTE_RULE1`, `LT_QUOTE_LEVERAGE`). The app's CSS has no `--panel` / `--acc` variables: use literal colors or
+  `var(--x, #fallback)`. Streamlit gives markdown blocks `margin-bottom:-1rem` — reset it when a card ends with H().
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

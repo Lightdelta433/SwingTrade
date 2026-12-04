@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.16"
+APP_VERSION = "5.17"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1739,13 +1739,42 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .st-key-lt_vix,.st-key-lt_short{flex:1 1 auto}
 /* v5.16 — VIX-Karte: dunkles Glas, feine 1px-Kante */
 .st-key-lt_vix,[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_vix){
- background:linear-gradient(155deg,color-mix(in srgb,var(--panel) 70%,rgba(255,255,255,.07)),
- color-mix(in srgb,var(--panel) 45%,transparent)) !important;
+ background:linear-gradient(155deg,color-mix(in srgb,var(--panel,#111317) 70%,rgba(255,255,255,.07)),
+ color-mix(in srgb,var(--panel,#111317) 45%,transparent)) !important;
  -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
- border:1px solid color-mix(in srgb,var(--acc) 16%,var(--border)) !important;
+ border:1px solid color-mix(in srgb,var(--acc,#5B8CFF) 16%,var(--border,#22262D)) !important;
  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 12px 32px rgba(0,0,0,.28)}
 [data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_vix) .st-key-lt_vix{background:none !important;
  border:0 !important;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* v5.17 — Long Term oben: Fear & Greed und History gleich hoch, beide Zitate unten auf gleicher Höhe */
+.lt-quote{min-height:86px;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.st-key-lt_fg_row [data-testid="stColumn"],
+.st-key-lt_fg_row [data-testid="stColumn"] div:has(.st-key-lt_fg),
+.st-key-lt_fg_row [data-testid="stColumn"] div:has(.st-key-lt_hist){display:flex;flex-direction:column;flex:1 1 auto}
+.st-key-lt_fg,.st-key-lt_hist{flex:1 1 auto}
+.st-key-lt_fg>:last-child,.st-key-lt_hist>:last-child{margin-top:auto}
+.st-key-lt_fg>:last-child [data-testid="stMarkdownContainer"],.st-key-lt_hist>:last-child [data-testid="stMarkdownContainer"],
+.st-key-lt_quote [data-testid="stMarkdownContainer"]{margin-bottom:0 !important}
+/* v5.17 — Zitat-Karte unter Short Interest: gelbe Kante, Akzentlinie links, großes Anführungszeichen */
+.st-key-lt_quote,[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_quote){
+ background:radial-gradient(130% 160% at 0% 0%,rgba(245,181,68,.13),rgba(245,181,68,0) 58%),#111317 !important;
+ border:1px solid rgba(245,181,68,.45) !important;box-shadow:inset 3px 0 0 #F5B544,0 10px 28px rgba(0,0,0,.25)}
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_quote) .st-key-lt_quote{background:none !important;
+ border:0 !important;box-shadow:none}
+.st-key-lt_quote,[data-testid="stLayoutWrapper"]:has(> .st-key-lt_quote),
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-lt_quote){flex:0 0 auto !important}
+.ltq{position:relative;padding:6px 4px 2px 10px;overflow:hidden}
+.ltq-mark{position:absolute;right:6px;top:-22px;font:700 110px/1 Georgia,"Times New Roman",serif;color:#F5B544;
+ opacity:.16;pointer-events:none}
+.ltq-kick{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#F5B544;margin-bottom:6px}
+.ltq-txt{position:relative;font-size:17px;line-height:1.5;font-style:italic;color:#E6E9EE}
+.ltq-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.ltq-by{color:#F5B544;font-weight:700;font-size:13px}
+.ltq-tags{margin-left:auto;display:flex;gap:6px}
+.ltq-tags span{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#8D96A5;
+ border:1px solid #2A2F37;border-radius:999px;padding:3px 9px}
+.ltq-tags span.on{color:#0A0B0D;background:#F5B544;border-color:#F5B544}
+.ltq-note{font-size:11.5px;line-height:1.45;color:#8D96A5;margin-top:10px;border-top:1px solid #22262D;padding-top:8px}
 </style>
 """)
 
@@ -1933,7 +1962,10 @@ def gauge(value, steps, height=150, number=False):
         gauge={"axis": {"range": [0, 100], "visible": number, "tickvals": [0, 25, 50, 75, 100]},
                "bar": {"color": "rgba(0,0,0,0)"}, "borderwidth": 0, "steps": steps,
                "threshold": {"line": {"color": TXT, "width": 4}, "thickness": 0.92, "value": value}}))
-    fig.update_layout(height=height, margin=dict(l=18, r=18, t=6, b=0), paper_bgcolor="rgba(0,0,0,0)",
+    # v5.17: mit Skala mehr Rand, damit 0 / 50 / 100 nicht abgeschnitten werden — Höhe wächst um den Rand mit,
+    # der Tacho selbst bleibt gleich groß
+    mg = dict(l=36, r=36, t=30, b=14) if number else dict(l=18, r=18, t=6, b=0)
+    fig.update_layout(height=height + (38 if number else 0), margin=mg, paper_bgcolor="rgba(0,0,0,0)",
                       font={"color": TXT})
     return fig
 
@@ -5397,30 +5429,51 @@ def render_lt_vix():
       'below 15 calm, 15–20 normal, 20–30 elevated, above 30 high fear · intraday times in Chicago time (CT).</div>')
 
 
+def _quote_box(text, author):
+    """v5.17: Zitat-Box im Stil der Fear-&-Greed-Box (gelbe Akzentlinie links, kursiv); feste Mindesthöhe, damit zwei
+    Boxen nebeneinander gleich hoch sind."""
+    return (f'<div class="lt-quote" style="background:#12171f;border-left:3px solid {WARN};border-radius:8px;'
+            f'padding:12px 14px;margin-top:12px;color:#c9d1d9;font-style:italic"><div>“{esc(text)}”</div>'
+            f'<div class="muted" style="font-style:normal">— {esc(author)}</div></div>')
+
+
+def render_lt_quote():
+    """v5.17: Zitat-Karte unter Short Interest — Buffett zitiert Munger: die drei Wege, wie Kluge pleitegehen."""
+    H(f'<div class="ltq"><div class="ltq-mark">“</div><div class="ltq-kick">On risk</div>'
+      f'<div class="ltq-txt">“{esc(md.LT_QUOTE_LEVERAGE)}”</div>'
+      f'<div class="ltq-foot"><span class="ltq-by">— Warren Buffett</span><span class="ltq-tags"><span>Liquor</span>'
+      f'<span>Ladies</span><span class="on">Leverage</span></span></div>'
+      f'<div class="ltq-note">CNBC, 2018 — and his punchline: “the first two he just added because they started with '
+      f'L — it’s leverage.”</div></div>')
+
+
 def render_longterm():
     H('<div class="page-title">Long Term</div><div class="muted" style="margin-bottom:12px">Sentiment, sector '
       'earnings, short interest, sectors and a value screen for long-term investing</div>')
     fg = md.get_fear_greed()
-    l, r = st.columns([1.1, 1], gap="large")
-    with l:
-        with st.container(border=True):
-            H(f'<div class="sec-head"><h3>Fear &amp; Greed Index</h3><span style="margin-left:auto">'
-              f'{src_chip(fg["src"])}</span></div><div class="muted">Which emotion is driving the market right now?</div>')
-            plot(gauge(fg["value"], [{"range": [0, 25], "color": DOWN}, {"range": [25, 45], "color": "#F0883E"},
-                                     {"range": [45, 55], "color": "#D9C441"}, {"range": [55, 75], "color": "#56B06A"},
-                                     {"range": [75, 100], "color": UP}], 240, number=True), key="fg_gauge")
-            H(f'<div style="text-align:center;font-size:17px;font-weight:700;margin-top:4px">{esc(fg["label"])}</div>'
-              f'<div style="background:#12171f;border-left:3px solid {WARN};border-radius:8px;padding:12px 14px;'
-              f'margin-top:12px;color:#c9d1d9;font-style:italic">“{esc(fg["quote"])}”<br><span class="muted" '
-              f'style="font-style:normal">— {esc(fg["quote_author"])}</span></div>')
-    with r:
-        with st.container(border=True):
-            H('<div class="panel-title">History</div>')
-            for h in fg["history"]:
-                hc = DOWN if h["value"] < 45 else ("#D9C441" if h["value"] < 55 else UP)
-                H(f'<div class="stat-row"><span class="lbl">{esc(h["when"])}<br><b style="color:{TXT}">'
-                  f'{esc(h["label"])}</b></span><span class="mono" style="font-size:20px;font-weight:700;color:{hc}">'
-                  f'{h["value"]}</span></div>')
+    with st.container(key="lt_fg_row"):             # v5.17: beide Karten gleich hoch, Zitate auf gleicher Höhe
+        l, r = st.columns([1.1, 1], gap="large")
+        with l:
+            with st.container(border=True, key="lt_fg"):
+                H(f'<div class="sec-head"><h3>Fear &amp; Greed Index</h3><span style="margin-left:auto">'
+                  f'{src_chip(fg["src"])}</span></div><div class="muted">Which emotion is driving the market right '
+                  f'now?</div>')
+                plot(gauge(fg["value"], [{"range": [0, 25], "color": DOWN}, {"range": [25, 45], "color": "#F0883E"},
+                                         {"range": [45, 55], "color": "#D9C441"},
+                                         {"range": [55, 75], "color": "#56B06A"},
+                                         {"range": [75, 100], "color": UP}], 240, number=True), key="fg_gauge")
+                H(f'<div style="text-align:center;font-size:17px;font-weight:700;margin-top:4px">'
+                  f'{esc(fg["label"])}</div>')
+                H(_quote_box(fg["quote"], fg["quote_author"]))
+        with r:
+            with st.container(border=True, key="lt_hist"):
+                H('<div class="panel-title">History</div>')
+                for h in fg["history"]:
+                    hc = DOWN if h["value"] < 45 else ("#D9C441" if h["value"] < 55 else UP)
+                    H(f'<div class="stat-row"><span class="lbl">{esc(h["when"])}<br><b style="color:{TXT}">'
+                      f'{esc(h["label"])}</b></span><span class="mono" style="font-size:20px;font-weight:700;'
+                      f'color:{hc}">{h["value"]}</span></div>')
+                H(_quote_box(md.LT_QUOTE_RULE1, "Warren Buffett"))
     with st.container(key="lt_row"):                # v5.16: links Halbleiter + VIX, rechts Short Interest (gleich hoch)
         l2, r2 = st.columns([1, 1], gap="large")
         with l2:
@@ -5431,6 +5484,8 @@ def render_longterm():
         with r2:
             with st.container(border=True, key="lt_short"):
                 render_lt_short()
+            with st.container(border=True, key="lt_quote"):    # v5.17: Zitat-Karte als Abschluss der rechten Spalte
+                render_lt_quote()
     with st.container(border=True):
         render_sector_block()
     render_sector_map()
