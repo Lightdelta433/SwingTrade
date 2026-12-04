@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.17"
+APP_VERSION = "5.18"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1273,6 +1273,18 @@ table.cmp tr.sel td{background:color-mix(in srgb,var(--acc) 9%,transparent);font
 .feat .img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;color:transparent}
 .feat .img img::after{content:"";position:absolute;inset:0;background:#0C0D10}
 .feat a{color:#ECEEF1;text-decoration:none}
+/* v5.18 — Top-Meldungen: 3–4 große Karten untereinander (erste mit großem Bild, weitere etwas kompakter) */
+.toplist{display:flex;flex-direction:column;gap:12px}
+.feat .fbody{padding:16px 18px}
+.feat .ftitle{font-size:20px;line-height:1.3;display:block}
+.feat .fsum{margin-top:8px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;
+ overflow:hidden}
+.feat.sm .img{height:150px}
+.feat.sm .fbody{padding:14px 16px}
+.feat.sm .ftitle{font-size:17px}
+.feat.sm .fsum{-webkit-line-clamp:3;font-size:13px}
+.topk{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#0A0B0D;background:#5B8CFF;
+ border-radius:6px;padding:2px 8px}
 /* segment kontrol renkleri (tasarım: mavi aktif pill) */
 [data-testid="stBaseButton-segmented_controlActive"]{background:#5B8CFF!important;color:#0A0B0D!important;
  border-color:#5B8CFF!important}
@@ -1775,6 +1787,17 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  border:1px solid #2A2F37;border-radius:999px;padding:3px 9px}
 .ltq-tags span.on{color:#0A0B0D;background:#F5B544;border-color:#F5B544}
 .ltq-note{font-size:11.5px;line-height:1.45;color:#8D96A5;margin-top:10px;border-top:1px solid #22262D;padding-top:8px}
+/* v5.18 — Forex & News: rechte News-Spalte so hoch wie die linke (Top-Meldungen), die Liste scrollt darin */
+.st-key-fx_news_row [data-testid="stColumn"],
+.st-key-fx_news_row [data-testid="stColumn"] div:has(.st-key-fx_news){display:flex;flex-direction:column;flex:1 1 auto}
+.st-key-fx_news{flex:1 1 auto;min-height:0}
+.st-key-fx_news>div:has(.st-key-fx_news_list){flex:1 1 0;min-height:460px;contain:size;display:flex;
+ flex-direction:column}
+.st-key-fx_news>div:has(.st-key-fx_news_list)>div:not(.st-key-fx_news_list){flex:1 1 0;min-height:0;display:flex;
+ flex-direction:column}
+.st-key-fx_news_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.st-key-fx_news_list [data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"]:has(> .toplist){margin-bottom:0 !important}
 </style>
 """)
 
@@ -5441,8 +5464,8 @@ def render_lt_quote():
     """v5.17: Zitat-Karte unter Short Interest — Buffett zitiert Munger: die drei Wege, wie Kluge pleitegehen."""
     H(f'<div class="ltq"><div class="ltq-mark">“</div><div class="ltq-kick">On risk</div>'
       f'<div class="ltq-txt">“{esc(md.LT_QUOTE_LEVERAGE)}”</div>'
-      f'<div class="ltq-foot"><span class="ltq-by">— Warren Buffett</span><span class="ltq-tags"><span>Liquor</span>'
-      f'<span>Ladies</span><span class="on">Leverage</span></span></div>'
+      f'<div class="ltq-foot"><span class="ltq-by">— Warren Buffett</span><span class="ltq-tags">'
+      f'<span class="on">Liquor</span><span class="on">Ladies</span><span class="on">Leverage</span></span></div>'
       f'<div class="ltq-note">CNBC, 2018 — and his punchline: “the first two he just added because they started with '
       f'L — it’s leverage.”</div></div>')
 
@@ -10362,34 +10385,43 @@ def render_forex():
               'No data is coming from the news sources right now. We don\'t show made-up headlines — try again '
               'in a few minutes.</div>')
         return
-    l, r = st.columns([1, 1.15], gap="medium")
-    with l:
+
+    def _feat_card(f, i):
+        """Große Nachrichtenkarte. v5.18: erste Karte mit großem Bild, weitere etwas kompakter (.feat.sm)."""
         fs, fb = sbg.get(f["sentiment"], (NEU, NEU_BG))
         img = (f'<div class="img"><img src="{esc(f["thumb"])}" alt="" loading="lazy" '
                f'onerror="this.parentNode.style.display=\'none\'"></div>' if safe_url(f.get("thumb")) else "")
         furl = news_link(f)
         ttl = f'<a href="{esc(furl)}" target="_blank" rel="noopener">{esc(f["title"])} ↗</a>'
         tags = " ".join(f'<span class="chip mono">{esc(t)}</span>' for t in f.get("tags", []))
-        H(f'<a class="plain" href="{esc(furl)}" target="_blank" rel="noopener">'
-          f'<div class="feat">{img}<div style="padding:16px 18px"><div style="display:flex;'
-          f'align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span class="badge" style="color:{fs};'
-          f'background:{fb}">{esc(f["sentiment"])}</span><span class="muted small">{esc(f["category"])} · '
-          f'{esc(f["source"])} · {esc(f["when"])}</span>{src_chip(data["src"])}</div><b style="font-size:20px;'
-          f'line-height:1.3;display:block">{ttl}</b><div class="muted" style="margin-top:8px;line-height:1.55">'
-          f'{esc(f["summary"])}</div><div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">{tags}</div>'
-          f'</div></div></a>')
-    with r:
-        with st.container(border=True):
-            H('<div class="muted small" style="margin-bottom:2px">Click a headline → opens on the source website</div>')
+        kick = '<span class="topk">Top story</span>' if i == 0 else ""
+        return (f'<a class="plain" href="{esc(furl)}" target="_blank" rel="noopener">'
+                f'<div class="feat{" sm" if i else ""}">{img}<div class="fbody"><div style="display:flex;'
+                f'align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">{kick}<span class="badge" '
+                f'style="color:{fs};background:{fb}">{esc(f["sentiment"])}</span><span class="muted small">'
+                f'{esc(f["category"])} · {esc(f["source"])} · {esc(f["when"])}</span>'
+                f'{src_chip(data["src"]) if i == 0 else ""}</div><b class="ftitle">{ttl}</b>'
+                f'<div class="muted fsum">{esc(f["summary"])}</div><div style="margin-top:12px;display:flex;gap:6px;'
+                f'flex-wrap:wrap">{tags}</div></div></div></a>')
+    tops = data.get("top") or [f]
+    with st.container(key="fx_news_row"):           # v5.18: links 3–4 Top-Meldungen, rechts Liste in voller Höhe
+        l, r = st.columns([1, 1.15], gap="medium")
+        with l:
+            H('<div class="toplist">' + "".join(_feat_card(t, i) for i, t in enumerate(tops)) + '</div>')
+        with r:
+            with st.container(border=True, key="fx_news"):
+                H('<div class="muted small" style="margin-bottom:2px">Latest headlines · click one → opens on the '
+                  'source website · scroll for more</div>')
 
-            def _spark(it, sc):
-                th = safe_url(it.get("thumb"))
-                # haberin kendi görseli varsa üste gelir; yüklenemezse (alt="" → boş) altındaki mini grafik görünür
-                img = (f'<img src="{esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer">' if th else "")
-                return (f'<span class="nwspark{" hasimg" if th else ""}">'
-                        f'{svg_spark(it["spark"], sc, 76, 40)}{img}</span>')
-            H(news_rows(data["items"], left=_spark) or '<div class="muted">No news in this category.</div>')
-            st.caption("The Bullish/Bearish tag is derived automatically from wording in the headline.")
+                def _spark(it, sc):
+                    th = safe_url(it.get("thumb"))
+                    # haberin kendi görseli varsa üste gelir; yüklenemezse (alt="" → boş) altındaki mini grafik görünür
+                    img = (f'<img src="{esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer">' if th else "")
+                    return (f'<span class="nwspark{" hasimg" if th else ""}">'
+                            f'{svg_spark(it["spark"], sc, 76, 40)}{img}</span>')
+                with st.container(key="fx_news_list"):
+                    H(news_rows(data["items"], left=_spark) or '<div class="muted">No news in this category.</div>')
+                st.caption("The Bullish/Bearish tag is derived automatically from wording in the headline.")
 
 
 # ======================================================================

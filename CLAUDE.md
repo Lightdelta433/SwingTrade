@@ -29,11 +29,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 
 ## Fixed UI rules (owner's decisions)
 - Black background.
-- Keyboard (owner's decision, v5.16): only the Markets filter dropdowns are click-only — Top Movers "All markets",
-  "All sizes", "Any volume" and "Candle interval" (keys in `chart.NOKBD_KEYS`; inner input readonly,
-  inputmode="none", pointer-events: none; a tap on the field opens the list). Every other select / search / input
-  field keeps normal typing (Company, Short Interest "Symbol", asset search …). Newer Streamlit renders
-  `st.selectbox` as a React-Aria combobox, so target widgets by their `st-key-<key>` class, not `[data-baseweb]`.
+- Keyboard (owner's decision, v5.16 / v5.18): click-only dropdowns are the Markets filters — Top Movers "All
+  markets", "All sizes", "Any volume", "Candle interval" — and since v5.18 the Short Interest "Symbol" select on Long
+  Term (keys in `chart.NOKBD_KEYS`; inner input readonly, inputmode="none", pointer-events: none; a tap on the field
+  opens the list). Every other select / search / input field keeps normal typing (Company, asset search …). Newer
+  Streamlit renders `st.selectbox` as a React-Aria combobox, so target widgets by their `st-key-<key>` class.
+- Forex & News (v5.18): left column 3–4 big top-story cards (`md.get_forex_news()["top"]`, chosen by `_top_pick`:
+  market-moving words + recency ≤ 36 h + image, one per category where possible; never invented), right column the
+  remaining headlines (up to 30) in a card that stretches to the left column's height and scrolls inside
+  (`.st-key-fx_news_row`, list key `fx_news_list` with `contain:size`). News category "Markets" = Wall Street / Big
+  Tech / AI.
 - Long Term (v5.16): left column Semiconductors + VIX, right column Short Interest; both end at the same height (CSS
   on `.st-key-lt_row`). Short-interest dates FINRA does not return are estimated (`engine.si_fill`: `SI_BASE` anchor
   curves for SPY/QQQ/IWM/DIA/NVDA/AAPL/MSFT/TSLA/META/AMZN, else volume × share count; scaled to the latest real
