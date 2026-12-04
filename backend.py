@@ -38,10 +38,13 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
-BACKEND_VERSION = "5.18"
+BACKEND_VERSION = "5.19"
 
-_LOCK = threading.RLock()
-CFG = {"store": {}, "mail": {}, "push": {}, "app_url": ""}
+# v5.19 — importlib.reload (App lädt nach einem Update die Module selbst neu, ohne „Reboot app“): Laufzeit-Zustand
+#   bleibt erhalten — Datenspeicher, Sperren, Monitor-Thread, Einmal-Codes, Posteingang, letzte Aufträge, Broker-Hooks.
+#   Darum stehen diese Variablen als globals().get(…) da: beim ersten Import neu, beim Neu-Laden die alten Objekte.
+_LOCK = globals().get("_LOCK") or threading.RLock()
+CFG = globals().get("CFG") or {"store": {}, "mail": {}, "push": {}, "app_url": ""}
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 TZ = "Europe/Berlin"
@@ -128,8 +131,8 @@ def configure(cfg):
 # ======================================================================
 # 1) Kalıcı depo
 # ======================================================================
-_KV = {}                  # ad → {"obj", "sha", "loaded", "dirty", "t"}
-_STATUS = {"err": "", "last_write": None, "last_read": None}
+_KV = globals().get("_KV", {})                  # ad → {"obj", "sha", "loaded", "dirty", "t"}
+_STATUS = globals().get("_STATUS") or {"err": "", "last_write": None, "last_read": None}
 
 
 def store_mode():
@@ -389,7 +392,7 @@ def send_mail(to, subject, text, html=None):
 
 
 # ---- tek kullanımlık kodlar (şifre sıfırlama) --------------------------
-_OTP = {}
+_OTP = globals().get("_OTP", {})
 OTP_TTL = 15 * 60
 
 
@@ -519,7 +522,7 @@ def profile_remove(email):
 #   wird mit jedem Tag genauer (für ETFs gibt Yahoo keinen Verlauf der Aktienzahl).
 SI_KV = "shortint"
 SI_MAX_SYMS = 60
-_SILOCK = threading.RLock()
+_SILOCK = globals().get("_SILOCK") or threading.RLock()
 
 
 def si_merge(sym, rows, count=None, day=None, store=True):
@@ -571,8 +574,8 @@ def si_merge(sym, rows, count=None, day=None, store=True):
 # ======================================================================
 # Bildirim kutusu + gönderim
 # ======================================================================
-_INBOX = {}               # e-posta → [{id, ts, kind, sym, title, body}]
-_SEQ = [int(time.time() * 1000)]
+_INBOX = globals().get("_INBOX", {})               # e-posta → [{id, ts, kind, sym, title, body}]
+_SEQ = globals().get("_SEQ") or [int(time.time() * 1000)]
 
 
 def _state():
@@ -654,8 +657,8 @@ def notify_once(state, key, email, prefs, kind, title, body, **kw):
 # ======================================================================
 # 4) İzleyici
 # ======================================================================
-_LASTPX = {}
-_MON = {"thread": None, "ticks": 0, "last": None, "err": ""}
+_LASTPX = globals().get("_LASTPX", {})
+_MON = globals().get("_MON") or {"thread": None, "ticks": 0, "last": None, "err": ""}
 TICK_SEC = 120
 
 
@@ -2104,7 +2107,7 @@ def _real(df):
 
 
 # ---------------------------------------------------------------- v5.12 — Ichimoku-Stage + bestes Paar automatisch
-_ICHI_AUTO = {}
+_ICHI_AUTO = globals().get("_ICHI_AUTO", {})
 _PAIRS_AUTO = {"key": None, "list": [], "rows": [], "running": False, "ts": 0.0, "err": ""}
 PAIRS_AUTO_N = 8             # so viele nutzbare Paare beobachtet der Bot (das beste Signal zuerst)
 PAIRS_AUTO_GROUPS = ("US stocks", "ETFs")
@@ -2912,8 +2915,9 @@ def apply_exits(acct, bars_of, eurusd, now, live=False, log=None):
     return events, sells
 
 
-_ORD_LAST = {}
-EVENT_HOOKS = []             # v5.8: fn(email, hesap adı, olaylar) — ör. broker.py emirleri gerçek hesaba kopyalar
+_ORD_LAST = globals().get("_ORD_LAST", {})
+# v5.8: fn(email, hesap adı, olaylar) — ör. broker.py emirleri gerçek hesaba kopyalar
+EVENT_HOOKS = globals().get("EVENT_HOOKS", [])
 ORD_GAP = 20.0               # aynı hesap için canlı fiyat kontrolleri arası en az (sn)
 
 
