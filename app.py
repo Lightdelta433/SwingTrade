@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.19"
+APP_VERSION = "5.20"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1828,6 +1828,18 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .st-key-fx_news_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
 .st-key-fx_news_list [data-testid="stMarkdownContainer"],
 [data-testid="stMarkdownContainer"]:has(> .toplist){margin-bottom:0 !important}
+/* v5.20 — Forex Market: FX-Pairs-Karte so hoch wie die Chart-Karte links, die Liste scrollt darin */
+[data-testid="stHorizontalBlock"]:has(.st-key-fx_pairs)>[data-testid="stColumn"],
+[data-testid="stHorizontalBlock"]:has(.st-key-fx_pairs)>[data-testid="stColumn"] div:has(.st-key-fx_pairs){
+ display:flex;flex-direction:column;flex:1 1 auto}
+[data-testid="stHorizontalBlock"]:has(.st-key-fx_pairs)>[data-testid="stColumn"]>div{flex:1 1 auto}
+.st-key-fx_pairs{flex:1 1 auto;min-height:0}
+.st-key-fx_pairs>div:has(.st-key-fx_pairs_list){flex:1 1 0;min-height:360px;contain:size;display:flex;
+ flex-direction:column}
+.st-key-fx_pairs>div:has(.st-key-fx_pairs_list)>div:not(.st-key-fx_pairs_list){flex:1 1 0;min-height:0;display:flex;
+ flex-direction:column}
+.st-key-fx_pairs_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.st-key-fx_pairs_list [data-testid="stMarkdownContainer"]{margin-bottom:0 !important}
 </style>
 """)
 
@@ -10381,7 +10393,7 @@ def render_forex():
                 for a in ch.check_alerts(ss.alerts.get(meta["symbol"], []), daily):
                     st.toast(f"🔔 {FX}: {ch.alert_text(a)} — triggered")
     with right:
-        with st.container(border=True):
+        with st.container(border=True, key="fx_pairs"):  # v5.20: so hoch wie der Chart links (CSS), Liste scrollt
             H('<div class="panel-title">FX Pairs</div>')
             cat = seg("Category", md.FX_CATEGORIES, "w_fxc", "All")
             rows = ""
@@ -10394,7 +10406,8 @@ def render_forex():
                          f'{esc(p["name"])}</div></div><div style="text-align:right"><div class="mono" '
                          f'style="font-size:13px">{tr(p["last"], p["dec"])}</div><div class="mono" style="font-size:11.5px;'
                          f'color:{col(p["change_pct"])};font-weight:700">{pct(p["change_pct"])}</div></div></div></a>')
-            H(f'<div style="max-height:430px;overflow-y:auto">{rows}</div>')
+            with st.container(key="fx_pairs_list"):
+                H(rows)
 
     # 02 Ekonomik takvim
     H('<div class="sec-head" style="margin-top:18px"><span class="sec-no">02</span><h3>Economic Calendar</h3></div>')

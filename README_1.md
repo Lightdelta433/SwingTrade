@@ -1,4 +1,13 @@
-# Pulse — Market Dashboard (Streamlit) · v5.19 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.20 · Backtest Lab v1.3
+
+## Neu in v5.20 (Deutsch) — FX-Pairs-Liste in voller Höhe
+
+**Dateien:** `app.py`, alle übrigen Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.20), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* **Forex & News → Forex Market:** Die FX-Pairs-Karte rechts ist jetzt genau so hoch wie die Chart-Karte links und
+  endet bündig mit ihr — keine leere schwarze Fläche mehr. Die Liste (20 Paare: Majors, Crosses, Exotics, Metalle,
+  Macro) scrollt innerhalb der Karte; vorher war sie fest auf 430 px begrenzt.
 
 ## Neu in v5.19 (Deutsch) — Updates ohne „Reboot app“
 

@@ -38,7 +38,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   market-moving words + recency ≤ 36 h + image, one per category where possible; never invented), right column the
   remaining headlines (up to 30) in a card that stretches to the left column's height and scrolls inside
   (`.st-key-fx_news_row`, list key `fx_news_list` with `contain:size`). News category "Markets" = Wall Street / Big
-  Tech / AI.
+  Tech / AI. Same pattern for the FX Pairs card next to the Forex chart (v5.20: keys `fx_pairs` / `fx_pairs_list`,
+  row found via `[data-testid="stHorizontalBlock"]:has(.st-key-fx_pairs)`).
 - Long Term (v5.16): left column Semiconductors + VIX, right column Short Interest; both end at the same height (CSS
   on `.st-key-lt_row`). Short-interest dates FINRA does not return are estimated (`engine.si_fill`: `SI_BASE` anchor
   curves for SPY/QQQ/IWM/DIA/NVDA/AAPL/MSFT/TSLA/META/AMZN, else volume × share count; scaled to the latest real
