@@ -9,6 +9,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Modules: `app.py` (UI and pages), `backend.py` (storage, logins, profiles, demo accounts, bots, monitor, mail),
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
+  `econ.py` (Macro & Economic Data, v5.21),
   `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -16,7 +17,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 ## Conventions
 - Code comments Turkish (some German), UI texts English, README with a German "Neu in vX.Y" section on top.
 - Answer the owner in his language (German or Turkish).
-- Versions stay in sync: APP / ENGINE / DATA / CHART / UI / BACKEND / MACRO / WORKER / BROKER `_VERSION` and
+- Versions stay in sync: APP / ENGINE / DATA / CHART / UI / BACKEND / MACRO / ECON / WORKER / BROKER `_VERSION` and
   `<meta name="pulse-ui">` in `pulse_chart/index.html`. The `pulse-macro` and `pulse-list` metas change only when
   those files change.
 - New code lines at most ~140 characters.
@@ -50,6 +51,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   key `lt_quote`) closes the right column under Short Interest. Quote texts live in `mock_data` (`_FG_QUOTE`,
   `LT_QUOTE_RULE1`, `LT_QUOTE_LEVERAGE`). The app's CSS has no `--panel` / `--acc` variables: use literal colors or
   `var(--x, #fallback)`. Streamlit gives markdown blocks `margin-bottom:-1rem` — reset it when a card ends with H().
+- Markets → Macro & Economic Data (v5.21): sits directly under the Global Macro map / Top 10, inside the same frame
+  (`_econ_section()` after `macro_live()`). No dropdowns — only pill buttons: 10 topic pills (inactive `#2A2A2E` with
+  light text, active `#FFFFFF` with black text), compact sub-pills per topic, timeframe buttons 1Y · 5Y · 10Y · All at
+  the bottom left (disabled for country comparisons). Chart definitions (`TOPICS`, `CHARTS`, TradingView colours) live
+  in `econ.py`; the HTML/JS is `chart._ECON_HTML` (`econ_html`), embedded with `st.iframe` (fallback
+  `components.html`), height `ECON_H`. Selection is client-side (localStorage `pulse-econ-1`), no rerun. Data: FRED
+  fredgraph.csv (no key), OECD KEI quarterly GDP (heatmap; FRED real-GDP levels as fallback), IMF DataMapper (one
+  request returns all countries + WEOWORLD / ADVEC / OEMDC), ECB 3M Euribor, World Bank (lending rate; gold value =
+  FI.RES.TOTL.CD − FI.RES.XGLD.CD) and the macro.py payload for G20 bars. Never invented: missing → "n/a". Snapshot
+  `.pulse_data/econ_snapshot.json`, TTL 6 h, background refresh. Series refs: `f:ID[:yoy|mom|diff|inv][/div]`,
+  `i:CODE:GROUP`, `e:KEY`, alternatives with `|`. Watchlist News next to it stretches to the left column's height and
+  scrolls (`.st-key-mk_news` / `mk_news_list`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
@@ -107,5 +120,5 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   itself (`importlib.reload` of mock_data / engine / chart / backend when their `_VERSION` differs, under
   `_reload_lock`, after `bk.kv_flush()`). Therefore every module-level mutable state in `backend.py` (stores, locks,
   threads, caches, hooks) must be written as `NAME = globals().get("NAME", default)` so a reload keeps it — a plain
-  `NAME = {}` would wipe the store or start a second monitor (double trades). macro / broker / worker are not
-  reloaded (own threads / hooks).
+  `NAME = {}` would wipe the store or start a second monitor (double trades). Since v5.21 macro and econ are reloaded
+  too (their `_LOCK` / `_ST` use `globals().get`; macro before econ). broker / worker are not reloaded (own hooks).

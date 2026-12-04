@@ -27,7 +27,7 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
-MACRO_VERSION = "5.20"
+MACRO_VERSION = "5.21"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "macro_snapshot.json"
@@ -844,8 +844,9 @@ def build_payload(snap, today=None):
 # ----------------------------------------------------------------------
 # Önbellek: bellek + disk; eski veri arka planda yenilenir (sayfa beklemez)
 # ----------------------------------------------------------------------
-_LOCK = threading.Lock()
-_ST = {"snap": None, "busy": False, "payload": None, "pt": None, "last_try": 0.0}
+# v5.21: globals().get → app.py sürüm değişince modülü importlib.reload ile yeniden yükleyebilir (önbellek / kilit kalır)
+_LOCK = globals().get("_LOCK") or threading.Lock()
+_ST = globals().get("_ST") or {"snap": None, "busy": False, "payload": None, "pt": None, "last_try": 0.0}
 
 
 def _snap_path():

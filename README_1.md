@@ -1,4 +1,32 @@
-# Pulse — Market Dashboard (Streamlit) · v5.20 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.21 · Backtest Lab v1.3
+
+## Neu in v5.21 (Deutsch) — Macro & Economic Data unter der Weltkarte
+
+**Dateien:** `econ.py` (neu), `app.py`, `chart.py`, `macro.py`, alle übrigen Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.21), `tools/codemap.py`, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Markets → Global Macro:** Direkt unter der Weltkarte und der Top-10-Liste, im selben Rahmen, sitzt jetzt das Modul
+  **Macro & Economic Data** — komplett ohne Dropdowns, nur Kachel-Buttons (Pills):
+  * **10 Themen** (mehrzeilig; inaktiv `#2A2A2E` mit heller Schrift, aktiv weiß mit schwarzer Schrift): Global Trends ·
+    Inflation · Labor Market · Consumer · Business & Industrial Production · Government Debt & Budget · Economic
+    Growth · Banking & Finance · Housing & Real Estate · Trade & Capital Flows.
+  * **Darunter kompakte Unter-Pills** je Thema (3–5 Grafiken, insgesamt 38), z. B. Banking & Finance: Policy & lending
+    rates · Central bank gold · Short-term rates (USA orange, Euroraum blau, China violett) · 10Y bond yields.
+  * **Grafiken in TradingView-Farben:** BIP-Heatmap der 10 größten Volkswirtschaften (Quartale, YoY; hoch = türkisblau,
+    negativ = braun-orange; Flaggen auf der x-Achse) · Konsum: Einkommen MoM (türkisgrün), Ausgaben MoM (pink),
+    Sparquote (gelb-orange Linie) · Arbeitsmarkt: Arbeitslosigkeit je Land (violette Balken mit Flaggen), Nonfarm
+    Payrolls (royalblaue Balken) mit Arbeitslosenquote (Türkis) und Stundenlöhnen MoM (Violett) · Leitzins vs.
+    Kreditzins (pink / violett), Goldreserven der Zentralbanken (goldgelb) u. v. m.
+  * Jede Grafik mit klarem Titel, Untertitel, Kennzahlen (letzter Wert + Periode), Tooltip beim Antippen und
+    **Zeitrahmen-Buttons 1Y · 5Y · 10Y · All unten links** (bei Länder-Vergleichen ausgegraut: neuester Stand je Land).
+  * Auswahl wechselt sofort im Browser (kein Neuladen der Seite) und bleibt beim nächsten Öffnen erhalten.
+* **Daten (nur offizielle Quellen, nichts erfunden):** FRED (BEA, BLS, Census, Fed, US-Treasury, Eurostat-/OECD-/BIS-
+  Spiegel), OECD (Quartals-BIP; sonst BIP-Wachstum aus FRED-Reihen berechnet), IMF World Economic Outlook, ECB
+  (3-Monats-Euribor), Weltbank (Kreditzinsen; Goldreserven = Gesamtreserven − Reserven ohne Gold) und die Global-Macro-
+  Daten. Fehlt ein Wert, steht „n/a“. Alles wird im Hintergrund geladen, auf der Festplatte zwischengespeichert und
+  alle 6 Stunden erneuert.
+* **Watchlist News** rechts ist jetzt genau so hoch wie die linke Spalte; die Schlagzeilen (bis 30) scrollen darin.
+* Nach dem Update laden sich jetzt auch `macro.py` und `econ.py` selbst neu (kein „Reboot app“ nötig).
 
 ## Neu in v5.20 (Deutsch) — FX-Pairs-Liste in voller Höhe
 

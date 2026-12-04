@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.20"
+APP_VERSION = "5.21"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -64,6 +64,10 @@ try:
     import macro as mc  # noqa: E402   (v5.9 — Global Macro; yoksa yalnızca o bölüm uyarı gösterir)
 except ModuleNotFoundError:
     mc = None
+try:
+    import econ as ec  # noqa: E402   (v5.21 — Macro & Economic Data; yoksa yalnızca o bölüm uyarı gösterir)
+except Exception:
+    ec = None
 if _missing:
     st.error("**" + ", ".join(_missing) + " not found.** This version consists of these files: `app.py`, "
              "`mock_data.py`, `engine.py`, `chart.py`, `backend.py` and `pulse_chart/index.html`. Upload the missing files "
@@ -82,22 +86,29 @@ def _reload_lock():
     return threading.Lock()
 
 
+def _stale_opt():
+    """v5.21: macro / econ (optional, eigene Hintergrund-Threads; Zustand über globals().get → reload-sicher)."""
+    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"))
+            if m is not None and getattr(m, k, "") != APP_VERSION]
+
+
 _vers = _mod_versions()
-if set(_vers.values()) != {APP_VERSION}:
+if set(_vers.values()) != {APP_VERSION} or _stale_opt():
     # v5.19: Nach einem GitHub-Update lädt Streamlit nur app.py neu — die übrigen Module stecken noch alt im
     #   Speicher. Statt „Reboot app“ zu verlangen, lädt die App sie hier selbst neu (einmal pro Server, mit Sperre).
     #   backend behält dabei Datenspeicher, Monitor und Aufträge (siehe backend: globals().get); vorher wird gesichert.
+    #   v5.21: auch macro und econ (Reihenfolge: macro vor econ, econ nutzt macro).
     import importlib
     with _reload_lock():
         try:
-            if set(_mod_versions().values()) != {APP_VERSION}:
+            if set(_mod_versions().values()) != {APP_VERSION} or _stale_opt():
                 if bk is not None and hasattr(bk, "kv_flush"):
                     try:
                         bk.kv_flush()
                     except Exception:
                         pass
                 for _m, _vk in ((md, "DATA_VERSION"), (en, "ENGINE_VERSION"), (ch, "CHART_VERSION"),
-                                (bk, "BACKEND_VERSION")):
+                                (bk, "BACKEND_VERSION"), (mc, "MACRO_VERSION"), (ec, "ECON_VERSION")):
                     if _m is not None and getattr(_m, _vk, "") != APP_VERSION:
                         importlib.reload(_m)
         except Exception:
@@ -1840,6 +1851,19 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  flex-direction:column}
 .st-key-fx_pairs_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
 .st-key-fx_pairs_list [data-testid="stMarkdownContainer"]{margin-bottom:0 !important}
+/* v5.21 — Markets: Watchlist News so hoch wie die linke Spalte (IPOs + Global Macro + Macro & Economic Data),
+   die Schlagzeilen scrollen darin */
+[data-testid="stHorizontalBlock"]:has(.st-key-mk_news)>[data-testid="stColumn"],
+[data-testid="stHorizontalBlock"]:has(.st-key-mk_news)>[data-testid="stColumn"] div:has(.st-key-mk_news){
+ display:flex;flex-direction:column;flex:1 1 auto}
+[data-testid="stHorizontalBlock"]:has(.st-key-mk_news)>[data-testid="stColumn"]>div{flex:1 1 auto}
+.st-key-mk_news{flex:1 1 auto;min-height:0}
+.st-key-mk_news>div:has(.st-key-mk_news_list){flex:1 1 0;min-height:420px;contain:size;display:flex;
+ flex-direction:column}
+.st-key-mk_news>div:has(.st-key-mk_news_list)>div:not(.st-key-mk_news_list){flex:1 1 0;min-height:0;display:flex;
+ flex-direction:column}
+.st-key-mk_news_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.st-key-mk_news_list [data-testid="stMarkdownContainer"]{margin-bottom:0 !important}
 </style>
 """)
 
@@ -3469,6 +3493,37 @@ def _macro_section():
         _save_state()               # bölüm kendi kendine yenilendiğinde de seçim hesaba yazılsın
 
 
+ECON_H = 640                         # v5.21: Macro & Economic Data bileşeninin yüksekliği (px)
+
+
+def _econ_section():
+    """v5.21: Macro & Economic Data — Global Macro haritasının hemen altında, aynı çerçevede. Konu / grafik / zaman
+    aralığı seçimi tamamen bileşenin içinde (düğmeler, açılır liste yok) → sayfa yeniden çalışmaz."""
+    if ec is None or not hasattr(ch, "econ_html"):
+        H('<div class="muted small" style="margin-top:10px">The Macro &amp; Economic Data module needs '
+          '<code>econ.py</code> next to app.py on GitHub.</div>')
+        return
+    try:
+        mp = mc.get_macro(wait=0) if mc is not None else None
+    except Exception:
+        mp = None
+    with st.spinner("Loading macro & economic data (FRED · OECD · IMF · ECB · World Bank)…"):
+        try:
+            data = ec.get_econ(wait=8, macro=mp)
+        except Exception:           # veri katmanında beklenmedik hata → yalnızca tanımlar (grafikler 'loading')
+            data = None
+    if not data:
+        data = ec.meta()
+    html = ch.econ_html({"c": _lt_colors(), "light": LIGHT, "d": data, "h": ECON_H})
+    if hasattr(st, "iframe"):           # neuere Streamlit-Versionen: st.iframe ersetzt components.html
+        try:
+            st.iframe(html, height=ECON_H)
+            return
+        except Exception:
+            pass
+    components.html(html, height=ECON_H)
+
+
 if _frag0 is not None:              # sekme değişimi yalnızca bu bölümü yeniden çalıştırır (sayfanın tamamını değil)
     try:
         macro_live = _frag0(_macro_section)
@@ -3529,14 +3584,15 @@ def render_piyasalar():
             table(ipo)
         with st.container(border=True):     # v5.9: IPO tablosunun hemen altı, News sütununun solu
             macro_live()
+            _econ_section()                 # v5.21: hemen haritanın altında, aynı çerçevede
     with c2:
-        with st.container(border=True):
+        with st.container(border=True, key="mk_news"):  # v5.21: so hoch wie die linke Spalte (CSS), Liste scrollt
             news = md.get_watchlist_news(ss.watchlist)
             H(f'<div class="sec-head"><h3>Watchlist News</h3>'
               f'<span class="muted small">click a headline → source website</span>'
               f'<span style="margin-left:auto">{src_chip(news[0]["src"] if news else "none")}</span></div>')
-            # v5.9: sol sütun Global Macro ile uzadı → kutu boş kalmasın, mevcut başlıkların hepsi (en çok 15)
-            H(news_rows(news[:15]) or '<div class="muted">No news found.</div>')
+            with st.container(key="mk_news_list"):
+                H(news_rows(news[:30]) or '<div class="muted">No news found.</div>')
 
 
 # ======================================================================
