@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.17"
+CHART_VERSION = "5.18"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.17"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.18"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1978,7 +1978,8 @@ def vix_html(data):
 # normale Felder, in denen man tippen kann. Weiteres Feld sperren: seinen Streamlit-key in NOKBD_KEYS eintragen.
 # Neuere Streamlit-Versionen bauen st.selectbox als React-Aria-Combobox (kein [data-baseweb="select"]) — gesucht wird
 # deshalb über die Klasse st-key-<key>, die Streamlit jedem Widget mit key gibt.
-NOKBD_KEYS = ("w_mov_reg", "w_mov_cap", "w_mov_rv", "w_tf")
+# v5.18: auch „Symbol“ unter Short Interest Overview (Long Term) — nur Auswahl aus der Liste
+NOKBD_KEYS = ("w_mov_reg", "w_mov_cap", "w_mov_rv", "w_tf", "w_si_sym")
 _NOKBD_TPL = """<script>
 (function(){
   try {

@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.17 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.18 · Backtest Lab v1.3
+
+## Neu in v5.18 (Deutsch) — Forex & News mit 3–4 Top-Meldungen · Short-Interest-Auswahl ohne Tastatur · Zitat-Badges
+
+**Dateien:** `app.py`, `mock_data.py` (News), `chart.py` (Tastatur-Sperre), `engine.py`, `backend.py`, `macro.py`,
+`worker.py`, `broker.py` (nur Versionsnummer), `pulse_chart/index.html` (nur `<meta name="pulse-ui">` = 5.18),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Forex & News – Top-Meldungen links:** statt einer großen Meldung jetzt 3–4 große Karten untereinander (die erste
+  mit großem Bild und „Top story“). Ausgewählt werden echte Schlagzeilen der letzten 36 Stunden nach Marktrelevanz
+  (Fed / Zinsen / Inflation, NVIDIA / KI, Rekorde, Öl / Gold / OPEC, Lira …), möglichst aus verschiedenen Bereichen.
+  Neue News-Kategorie **Markets** (Wall Street, Big Tech / KI) liefert dafür auch Aktien- und KI-Meldungen.
+  Erfundene Meldungen gibt es weiterhin nicht — ohne Quelle bleibt der Hinweis „No data“.
+* **Forex & News – rechte Liste in voller Höhe:** Die laufenden Meldungen füllen die rechte Karte bis zum unteren Rand
+  der linken Spalte und scrollen darin; die Liste zeigt jetzt bis zu 30 Meldungen statt 8.
+* **Long Term – Short Interest:** Das Auswahlfeld (z. B. „SPY — SPDR S&P 500 ETF“) ist jetzt ein reines Klick-Menü —
+  readonly, `inputmode="none"`, `pointer-events: none`, keine Tastatur auf dem iPad (`chart.NOKBD_KEYS`).
+* **Long Term – Zitat-Karte:** Liquor, Ladies und Leverage leuchten alle drei im gleichen Gelb.
 
 ## Neu in v5.17 (Deutsch) — Fear & Greed mit voller Skala · drei Buffett-Zitate im Reiter Long Term
 

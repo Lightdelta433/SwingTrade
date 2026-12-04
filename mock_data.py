@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.17"
+DATA_VERSION = "5.18"
 
 try:
     import yfinance as yf
@@ -1215,14 +1215,53 @@ def _search_news(query, n=10):
     return out
 
 
-NEWS_CATEGORIES = ["All", "Forex", "Central Banks", "Commodities", "Turkey"]
-_NEWS_Q = {"Forex": ["forex dollar euro currency"], "Central Banks": ["Federal Reserve ECB central bank rates"],
+NEWS_CATEGORIES = ["All", "Markets", "Forex", "Central Banks", "Commodities", "Turkey"]
+# v5.18: „Markets“ = Wall Street, Big Tech / KI (z. B. NVIDIA) — Quelle für die großen Top-Meldungen
+_NEWS_Q = {"Markets": ["stock market today Wall Street", "Nvidia AI chips stocks"],
+           "Forex": ["forex dollar euro currency"], "Central Banks": ["Federal Reserve ECB central bank rates"],
            "Commodities": ["gold oil prices commodities"], "Turkey": ["Turkey lira Turkish central bank"]}
 _YF2PAIR = {"EURUSD=X": "EUR/USD", "GBPUSD=X": "GBP/USD", "USDJPY=X": "USD/JPY", "JPY=X": "USD/JPY",
             "USDCHF=X": "USD/CHF", "AUDUSD=X": "AUD/USD", "USDCAD=X": "USD/CAD", "CAD=X": "USD/CAD",
             "USDTRY=X": "USD/TRY", "TRY=X": "USD/TRY", "GC=F": "XAU/USD", "SI=F": "XAG/USD",
-            "CL=F": "WTI", "BZ=F": "UKOIL", "DX-Y.NYB": "DXY", "BTC-USD": "BTC/USD"}
-_CAT_SYM = {"Forex": "EURUSD=X", "Central Banks": "DX-Y.NYB", "Commodities": "GC=F", "Turkey": "USDTRY=X"}
+            "CL=F": "WTI", "BZ=F": "UKOIL", "DX-Y.NYB": "DXY", "BTC-USD": "BTC/USD",
+            "^GSPC": "S&P 500", "^IXIC": "Nasdaq", "NVDA": "NVDA"}
+_CAT_SYM = {"Markets": "^GSPC", "Forex": "EURUSD=X", "Central Banks": "DX-Y.NYB", "Commodities": "GC=F",
+            "Turkey": "USDTRY=X"}
+# v5.18 — wie marktbewegend eine Schlagzeile ist (Wortliste, Groß-/Kleinschreibung egal) → Auswahl der Top-Meldungen
+_TOP_WORDS = (("fed", 3), ("fomc", 3), ("powell", 3), ("rate cut", 3), ("rate hike", 3), ("interest rate", 2),
+              ("inflation", 2), ("cpi", 2), ("jobs report", 2), ("payrolls", 2), ("gdp", 2), ("recession", 2),
+              ("nvidia", 3), ("ai ", 1), ("earnings", 2), ("record", 2), ("tariff", 2), ("opec", 2), ("ecb", 2),
+              ("bank of japan", 2), ("central bank", 2), ("oil", 1), ("gold", 1), ("dollar", 1), ("lira", 1),
+              ("surge", 1), ("soar", 1), ("plunge", 2), ("tumble", 1), ("rally", 1), ("sell-off", 2),
+              ("selloff", 2), ("crash", 2), ("s&p 500", 1), ("nasdaq", 1), ("dow", 1), ("wall street", 1))
+
+
+def _top_score(p):
+    """Marktbewegende Wörter + Aktualität (bis 24 h) + Bild vorhanden (große Karte)."""
+    t = " " + str(p.get("title") or "").lower() + " "
+    sc = sum(w for k, w in _TOP_WORDS if k in t)
+    age = float(p.get("age_min") or 9999)
+    return sc + max(0.0, 3.0 - age / 480.0) + (1.0 if p.get("thumb") else 0.0)
+
+
+def _top_pick(uniq, n=4):
+    """Bis zu n Top-Meldungen: höchste Punktzahl, möglichst aus verschiedenen Kategorien, nur letzte 36 h."""
+    pool = [p for p in uniq if float(p.get("age_min") or 9999) <= 36 * 60] or list(uniq)
+    ranked = sorted(pool, key=_top_score, reverse=True)
+    out, cats = [], set()
+    for p in ranked:
+        if len(out) >= n:
+            break
+        if p["category"] in cats and len(cats) < len({q["category"] for q in ranked}):
+            continue
+        out.append(p)
+        cats.add(p["category"])
+    for p in ranked:                                   # zu wenige Kategorien → mit den nächstbesten auffüllen
+        if len(out) >= n:
+            break
+        if p not in out:
+            out.append(p)
+    return out
 
 @_ttl_cache(900, fail_ttl=120)
 def get_forex_news(category="All"):
@@ -1243,24 +1282,32 @@ def get_forex_news(category="All"):
     if not uniq:
         return {"featured": None, "items": [], "src": "none"}
     for p in uniq:
-        sym = next((r for r in p.get("related", []) if r in _YF2PAIR), None) or _CAT_SYM.get(p["category"])
+        sym = next((r for r in p.get("related", []) if r in _YF2PAIR), None)
+        if not sym and p["category"] == "Markets" and p.get("related"):
+            sym = p["related"][0]                      # v5.18: Aktie aus der Meldung (z. B. NVDA) als Mini-Chart
+        sym = sym or _CAT_SYM.get(p["category"])
         p["pair"], p["spark_sym"] = _YF2PAIR.get(sym, sym or p["category"]), sym
     syms = tuple(sorted({p["spark_sym"] for p in uniq if p.get("spark_sym")}))
     hist = _batch_long(syms, "1mo") if syms else {}
     for p in uniq:
         h = hist.get(p.get("spark_sym"))
         p["spark"] = [float(x) for x in h["Close"].tolist()][-24:] if h is not None and len(h) > 3 else [1.0, 1.0]
-    fi = next((i for i, p in enumerate(uniq) if p.get("thumb")), 0)
-    f = uniq[fi]
-    tags = [f["pair"]] + [_YF2PAIR.get(r, r) for r in f.get("related", [])[:3] if _YF2PAIR.get(r, r) != f["pair"]]
-    featured = {"title": f["title"], "summary": f.get("summary") or "", "category": f["category"],
+    def _card(f):
+        tags = [f["pair"]] + [_YF2PAIR.get(r, r) for r in f.get("related", [])[:3]
+                              if _YF2PAIR.get(r, r) != f["pair"]]
+        return {"title": f["title"], "summary": f.get("summary") or "", "category": f["category"],
                 "sentiment": f["sentiment"], "source": f["source"], "when": f["when_short"],
                 "tags": tags[:3], "link": f.get("link"), "thumb": f.get("thumb")}
+    # v5.18: 3–4 große Top-Meldungen links (echte Schlagzeilen, nach Marktrelevanz), der Rest rechts als Liste
+    tops = _top_pick(uniq, 4)
+    tops.sort(key=lambda p: 0 if p.get("thumb") else 1)   # oben die größte Karte mit Bild
+    top_ids = {id(p) for p in tops}
     rest = [{"title": p["title"], "pair": p["pair"], "sentiment": p["sentiment"], "category": p["category"],
              "when": p["when_short"], "source": p["source"], "spark": p["spark"], "link": p.get("link"),
              "thumb": p.get("thumb")}
-            for i, p in enumerate(uniq) if i != fi][:8]
-    return {"featured": featured, "items": rest, "src": "real"}
+            for p in uniq if id(p) not in top_ids][:30]
+    top = [_card(p) for p in tops]
+    return {"featured": top[0], "top": top, "items": rest, "src": "real"}
 
 
 # ======================================================================
