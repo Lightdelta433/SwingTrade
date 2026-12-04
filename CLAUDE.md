@@ -96,4 +96,4 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   unset proxies.
 - Never send the owner's e-mail address to external services; the SEC User-Agent stays generic. No secrets in this
   public repo — `.streamlit/secrets.toml` is git-ignored and must never be uploaded.
-- Commit or push only when the owner asks.
+- After each finished change, Claude may commit, push and merge into main without asking (Pulse then goes live), and reports what changed.
