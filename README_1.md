@@ -1,4 +1,23 @@
-# Pulse — Market Dashboard (Streamlit) · v5.16 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.17 · Backtest Lab v1.3
+
+## Neu in v5.17 (Deutsch) — Fear & Greed mit voller Skala · drei Buffett-Zitate im Reiter Long Term
+
+**Dateien:** `app.py`, `mock_data.py` (Zitate), `chart.py`, `engine.py`, `backend.py`, `macro.py`, `worker.py`,
+`broker.py` (nur Versionsnummer), `pulse_chart/index.html` (nur `<meta name="pulse-ui">` = 5.17), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* **Fear-&-Greed-Tacho:** Alle Skalenwerte sind sichtbar — die 50 oben und die 100 rechts waren abgeschnitten. Der
+  Tacho behält Größe und Optik; nur der Rand um die Grafik ist größer (die Grafik wird dafür etwas höher). Gilt für
+  jeden Tacho mit Skala.
+* **Zweites Zitat unter „History“:** „Rule No. 1: Never lose money. Rule No. 2: Never forget Rule No. 1.“ — gleiche Box
+  wie unter dem Tacho (gelbe Akzentlinie, kursiv). Beide Karten sind jetzt gleich hoch, die zwei Zitate stehen genau auf
+  derselben Höhe.
+* **Drittes Zitat unter Short Interest:** eigene Karte mit gelber Kante und Akzentlinie, großem Anführungszeichen und
+  den Schlagworten Liquor · Ladies · **Leverage** (hervorgehoben): „My partner Charlie says there is only three ways a
+  smart person can go broke: liquor, ladies and leverage.“ — Warren Buffett, dazu seine Pointe aus dem CNBC-Interview
+  2018. Die Karte schließt die rechte Spalte ab und endet auf gleicher Höhe wie die VIX-Karte links.
+* **Korrektur VIX-Karte (v5.16):** Die Glas-Optik nutzte CSS-Variablen, die die App nicht definiert — der Hintergrund
+  und die Kante griffen deshalb nicht. Jetzt mit festen Farben als Ersatz.
 
 ## Neu in v5.16 (Deutsch) — Dropdowns ohne Tastatur · Short Interest 2021–2026 lückenlos · Jahres-Drill-down · VIX
 
