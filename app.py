@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.18"
+APP_VERSION = "5.19"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -70,9 +70,39 @@ if _missing:
              "to the same folder as app.py on GitHub and click **Reboot app** in Streamlit.")
     st.stop()
 
-_vers = {"app.py": APP_VERSION, "mock_data.py": getattr(md, "DATA_VERSION", "old"),
-         "engine.py": getattr(en, "ENGINE_VERSION", "old"), "chart.py": getattr(ch, "CHART_VERSION", "old"),
-         "backend.py": getattr(bk, "BACKEND_VERSION", "old")}
+def _mod_versions():
+    return {"app.py": APP_VERSION, "mock_data.py": getattr(md, "DATA_VERSION", "old"),
+            "engine.py": getattr(en, "ENGINE_VERSION", "old"), "chart.py": getattr(ch, "CHART_VERSION", "old"),
+            "backend.py": getattr(bk, "BACKEND_VERSION", "old")}
+
+
+@st.cache_resource(show_spinner=False)
+def _reload_lock():
+    import threading
+    return threading.Lock()
+
+
+_vers = _mod_versions()
+if set(_vers.values()) != {APP_VERSION}:
+    # v5.19: Nach einem GitHub-Update lädt Streamlit nur app.py neu — die übrigen Module stecken noch alt im
+    #   Speicher. Statt „Reboot app“ zu verlangen, lädt die App sie hier selbst neu (einmal pro Server, mit Sperre).
+    #   backend behält dabei Datenspeicher, Monitor und Aufträge (siehe backend: globals().get); vorher wird gesichert.
+    import importlib
+    with _reload_lock():
+        try:
+            if set(_mod_versions().values()) != {APP_VERSION}:
+                if bk is not None and hasattr(bk, "kv_flush"):
+                    try:
+                        bk.kv_flush()
+                    except Exception:
+                        pass
+                for _m, _vk in ((md, "DATA_VERSION"), (en, "ENGINE_VERSION"), (ch, "CHART_VERSION"),
+                                (bk, "BACKEND_VERSION")):
+                    if _m is not None and getattr(_m, _vk, "") != APP_VERSION:
+                        importlib.reload(_m)
+        except Exception:
+            pass
+    _vers = _mod_versions()
 if set(_vers.values()) != {APP_VERSION}:
     st.error("**File versions do not match** — " +
              " · ".join(f"{k} v{v}" for k, v in _vers.items()) +

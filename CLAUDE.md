@@ -102,3 +102,9 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Never send the owner's e-mail address to external services; the SEC User-Agent stays generic. No secrets in this
   public repo — `.streamlit/secrets.toml` is git-ignored and must never be uploaded.
 - After each finished change, Claude may commit, push and merge into main without asking (Pulse then goes live), and reports what changed.
+- Updates without reboot (v5.19): Streamlit Cloud re-runs only app.py after a push; app.py then reloads stale modules
+  itself (`importlib.reload` of mock_data / engine / chart / backend when their `_VERSION` differs, under
+  `_reload_lock`, after `bk.kv_flush()`). Therefore every module-level mutable state in `backend.py` (stores, locks,
+  threads, caches, hooks) must be written as `NAME = globals().get("NAME", default)` so a reload keeps it — a plain
+  `NAME = {}` would wipe the store or start a second monitor (double trades). macro / broker / worker are not
+  reloaded (own threads / hooks).

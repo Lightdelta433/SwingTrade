@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.18 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.19 · Backtest Lab v1.3
+
+## Neu in v5.19 (Deutsch) — Updates ohne „Reboot app“
+
+**Dateien:** `app.py`, `backend.py`, alle übrigen Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.19),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Problem:** Nach einem GitHub-Update lädt Streamlit Cloud nur `app.py` neu; `mock_data`, `engine`, `chart` und
+  `backend` bleiben in der alten Version im Speicher → „File versions do not match“, bis man „Reboot app“ klickt (auf
+  dem iPad oft nicht erreichbar).
+* **Lösung:** Erkennt die App unterschiedliche Versionen, lädt sie die veralteten Module selbst neu (einmal pro
+  Server, mit Sperre gegen gleichzeitiges Laden). Vorher werden ungespeicherte Daten gesichert.
+* **Sicher für Bots und Konten:** `backend` behält beim Neu-Laden seinen Laufzeit-Zustand — Datenspeicher, Sperren,
+  Hintergrund-Monitor (kein zweiter Monitor, also keine doppelten Trades), Einmal-Codes, Posteingang, letzte
+  Aufträge, Broker-Verbindung.
+* Getestet: Update simuliert (App neue Version, Module alt im Speicher) → Module laden sich selbst neu, Versionen
+  stimmen, gespeicherte Daten bleiben erhalten. „Reboot app“ ist nur noch nötig, wenn eine Datei fehlt oder einen
+  Fehler hat.
 
 ## Neu in v5.18 (Deutsch) — Forex & News mit 3–4 Top-Meldungen · Short-Interest-Auswahl ohne Tastatur · Zitat-Badges
 
