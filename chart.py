@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.20"
+CHART_VERSION = "5.21"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.20"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.21"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1969,6 +1969,534 @@ def vix_data(v, colors, h=220):
 def vix_html(data):
     """VIX-Grafik: Wert + Veränderung, Zeitrahmen 1D … Max (Wechsel ohne Neuladen), Linie mit Fläche, Kennzahlen."""
     return _lt_fill(_LT_VIX_HTML, data)
+
+
+# v5.21 — Macro & Economic Data (Markets, Global Macro haritasının hemen altı): 10 konu düğmesi (Pill) → alt grafik
+# düğmeleri → zaman aralığı (1Y · 5Y · 10Y · All). Açılır liste yok; seçim tarayıcıda, sayfa yenilenmez (localStorage).
+# Veri: econ.get_econ() (FRED · OECD · IMF · ECB · Dünya Bankası + Global Macro anlık görüntüsü).
+_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.21">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Pulse v5.21 — Macro & Economic Data (Markets, Global Macro haritasının altı). Konu → alt grafik → zaman aralığı
+   tamamen düğmelerle (açılır liste yok, klavye açılmaz). Grafikler SVG / HTML: zaman serisi (çubuk + çizgi, iki
+   eksen), ülke çubukları (x ekseninde bayraklar), ısı haritası. Veri yoksa 'n/a' — değer uydurulmaz. */
+:root{--txt:#ECEEF1;--soft:#C4CAD4;--mut:#8D96A5;--dim:#5B6270;--line:#1C1F25;--border:#22262D;--grid:#1A1D23;
+ --zero:#3A404A;--tipbg:#111317;--na:#22262D;--p0:#2A2A2E;--p0t:#E4E4E8;--p0h:#38383E;--p1:#FFFFFF;--p1t:#000000;
+ --sp:#2A2A2E;--spt:#A7ADB8;--spon:#FFFFFF;--hov:rgba(255,255,255,.05);
+ --font:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ --mono:ui-monospace,"SF Mono","IBM Plex Mono",Menlo,Consolas,monospace}
+:root.light{--na:#E6E8EC;--p0:#ECEEF1;--p0t:#2E3440;--p0h:#E1E4EA;--p1:#14171C;--p1t:#FFFFFF;--sp:#DADDE3;
+ --spt:#5F6878;--spon:#14171C;--hov:rgba(15,23,42,.05)}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden;height:100%}
+body{color:var(--txt);font-family:var(--font);font-size:13px;-webkit-font-smoothing:antialiased;
+ -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button{font-family:inherit;color:inherit;touch-action:manipulation}
+#app{height:100vh;display:flex;flex-direction:column;padding:12px 1px 2px 1px;border-top:1px solid var(--line)}
+.hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px 0}
+.hd h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.hd .hs{color:var(--mut);font-size:12px}
+.hd .st{margin-left:auto;color:var(--mut);font-size:11px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.st i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{border:0;border-radius:999px;background:var(--p0);color:var(--p0t);font-size:12.5px;font-weight:700;
+ padding:7px 13px;line-height:1.1;cursor:pointer;white-space:nowrap;transition:background .12s ease,color .12s ease}
+.pill:hover{background:var(--p0h)}
+.pill.on{background:var(--p1);color:var(--p1t)}
+.subs{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 10px 0;padding-top:9px;border-top:1px dashed var(--line)}
+.sp{border:1px solid var(--sp);border-radius:999px;background:transparent;color:var(--spt);font-size:11.5px;
+ font-weight:700;padding:4px 10px 4px 8px;line-height:1.15;cursor:pointer;white-space:nowrap;display:inline-flex;
+ align-items:center;gap:6px}
+.sp i{width:7px;height:7px;border-radius:2px;flex:none}
+.sp:hover{color:var(--txt);border-color:var(--zero)}
+.sp.on{border-color:var(--spon);color:var(--txt);background:var(--hov)}
+.card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;
+ padding:11px 12px 8px 12px;background:color-mix(in srgb,var(--tipbg) 55%,transparent)}
+.ch{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cht{flex:1 1 260px;min-width:0}
+.cht .t{font-size:15px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.cht .s{font-size:12px;color:var(--mut);margin-top:2px;line-height:1.35}
+.kp{display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:flex-end;flex:0 1 auto;max-width:100%}
+.k{display:flex;flex-direction:column;gap:1px;min-width:0}
+.k .kn{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:var(--mut);white-space:nowrap}
+.k .kn b{width:10px;height:10px;border-radius:2px;flex:none;display:inline-block}
+.k .kn b.ln{height:3px;border-radius:2px}
+.k .kv{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;white-space:nowrap}
+.k .kv small{font-family:var(--font);font-size:10.5px;font-weight:600;color:var(--mut);margin-left:5px}
+.k .kv .up{color:#22AB94}.k .kv .dn{color:#F7525F}
+.k .kv .fle{display:inline-flex;vertical-align:-2px;margin-right:5px;width:14px;height:14px;font-size:12px}
+.plot{position:relative;flex:1 1 auto;min-height:150px;margin-top:8px;overflow:hidden}
+svg{display:block;position:absolute;left:0;top:0;overflow:visible;touch-action:pan-y}
+.ax{font-size:10.5px;fill:var(--mut);font-variant-numeric:tabular-nums;font-family:var(--font)}
+.vl{font-size:10px;font-weight:700;fill:var(--soft);font-variant-numeric:tabular-nums;font-family:var(--font)}
+.xf{position:absolute;left:0;right:0;bottom:0;height:34px}
+.xf .f{position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px}
+.xf .f span{font-size:9.5px;font-weight:700;color:var(--mut);line-height:1}
+.fl{width:16px;height:16px;border-radius:50%;object-fit:cover;display:block;box-shadow:0 0 0 1px rgba(255,255,255,.12);
+ background:var(--na)}
+:root.light .fl{box-shadow:0 0 0 1px rgba(20,23,28,.14)}
+.fle{width:16px;height:16px;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1;
+ font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.hm{position:absolute;inset:0;display:grid}
+.hm .c{border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);
+ font-variant-numeric:tabular-nums;font-weight:700;overflow:hidden;cursor:default}
+.hm .c.sel{outline:2px solid var(--txt);outline-offset:-1px}
+.hm .rl{display:flex;align-items:center;justify-content:flex-end;padding-right:7px;font-size:10.5px;color:var(--mut);
+ font-variant-numeric:tabular-nums;white-space:nowrap}
+.hm .cl{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding-top:6px}
+.hm .cl span{font-size:10px;font-weight:700;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ max-width:100%}
+.tip{position:absolute;pointer-events:none;background:var(--tipbg);border:1px solid var(--border);border-radius:10px;
+ padding:7px 10px;font-size:12px;line-height:1.45;box-shadow:0 10px 26px rgba(0,0,0,.4);display:none;z-index:5;
+ white-space:nowrap}
+.tip .d{color:var(--mut);font-size:11px;font-weight:700;margin-bottom:2px;display:flex;align-items:center;gap:6px}
+.tip .r{display:flex;align-items:center;gap:7px}
+.tip .r b{width:9px;height:9px;border-radius:2px;flex:none;display:inline-block}
+.tip .r .n{color:var(--soft);flex:1}
+.tip .r .v{font-family:var(--mono);font-weight:700;margin-left:10px}
+.tip .p{color:var(--mut);font-size:10.5px}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;
+ color:var(--mut);font-size:12.5px;line-height:1.5}
+.ft{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}
+.tf{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;flex:none}
+.tf button{border:0;background:transparent;color:var(--mut);font-size:11.5px;font-weight:700;padding:5px 11px;
+ cursor:pointer;font-variant-numeric:tabular-nums}
+.tf button+button{border-left:1px solid var(--border)}
+.tf button.on{background:var(--p1);color:var(--p1t)}
+.tf button:hover:not(.on):not(:disabled){color:var(--txt)}
+.tf button:disabled{opacity:.38;cursor:default}
+.lg{display:flex;align-items:center;gap:3px;flex-wrap:wrap;font-size:10.5px;color:var(--mut)}
+.lg span{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:15px;border-radius:3px;
+ padding:0 4px;font-weight:700;font-variant-numeric:tabular-nums}
+.ftr{margin-left:auto;color:var(--mut);font-size:11px;text-align:right}
+</style></head><body><div id="app">
+<div class="hd"><h3>Macro &amp; Economic Data</h3><span class="hs">10 topics · official statistics · pick a topic, then a chart</span>
+ <span class="st" id="st"></span></div>
+<div class="pills" id="p1" role="tablist" aria-label="Topic"></div>
+<div class="subs" id="p2" role="tablist" aria-label="Chart"></div>
+<div class="card">
+ <div class="ch"><div class="cht"><div class="t" id="ct"></div><div class="s" id="cs"></div></div><div class="kp" id="kp"></div></div>
+ <div class="plot" id="plot"><svg id="svg"></svg><div class="xf" id="xf"></div><div class="hm" id="hm"></div>
+  <div class="msg" id="msg"></div><div class="tip" id="tip"></div></div>
+ <div class="ft"><div class="tf" id="tf"></div><div class="lg" id="lg"></div><div class="ftr" id="ftr"></div></div>
+</div></div>
+<script>
+(function(){
+"use strict";
+const D = /*__DATA__*/null || {};
+const C = D.c || {}, P = D.d || {}, LIGHT = !!D.light;
+const R = document.documentElement;
+function setv(k, v){ if(v) R.style.setProperty(k, v); }
+setv("--txt", C.txt); setv("--mut", C.mut); setv("--soft", C.soft); setv("--border", C.border);
+setv("--tipbg", C.tipbg); setv("--grid", C.grid); setv("--zero", C.zero); setv("--line", C.line);
+if(LIGHT) R.classList.add("light");
+
+const TOP = P.topics || [], CH = P.charts || [], S = P.S || {}, X = P.X || {}, HM = P.H || null, XS = P.xs || {};
+const BY = {}; CH.forEach(c => { BY[c.id] = c; });
+const TFS = ["1Y", "5Y", "10Y", "All"], DAY = 864e5, YR = 365.25 * DAY;
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const FLAG = "https://cdn.jsdelivr.net/npm/flag-icons@7/flags/1x1/";
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let st = {tp: TOP.length ? TOP[0].k : "", sub: {}, tf: {}};
+try { const j = JSON.parse(localStorage.getItem("pulse-econ-1") || "null");
+  if(j && typeof j === "object") st = Object.assign(st, j); } catch(e) {}
+if(!TOP.some(t => t.k === st.tp)) st.tp = TOP.length ? TOP[0].k : "";
+function save(){ try { localStorage.setItem("pulse-econ-1", JSON.stringify(st)); } catch(e) {} }
+
+/* ---------- yardımcılar ---------- */
+function emoji(a2){ a2 = String(a2 || "").toUpperCase(); if(!/^[A-Z]{2}$/.test(a2)) return "🏳";
+  return String.fromCodePoint(0x1F1E6 + a2.charCodeAt(0) - 65, 0x1F1E6 + a2.charCodeAt(1) - 65); }
+function flag(a2, sz){ const e = esc(emoji(a2)); const s = sz ? ' style="width:' + sz + 'px;height:' + sz + 'px"' : "";
+  return '<img class="fl" alt=""' + s + ' decoding="async" src="' + FLAG + esc(String(a2).toLowerCase()) + '.svg" data-e="' + e +
+    '" onerror="this.outerHTML=\'<span class=&quot;fle&quot;>\'+this.dataset.e+\'</span>\'">'; }
+function chartsOf(tp){ return CH.filter(c => c.tp === tp); }
+function curChart(){ const l = chartsOf(st.tp); let id = st.sub[st.tp];
+  if(!l.some(c => c.id === id)) id = l.length ? l[0].id : null; return id ? BY[id] : null; }
+function tfOf(c){ const t = st.tf[c.id]; return TFS.indexOf(t) >= 0 ? t : (c.tf || "5Y"); }
+function fmtDate(t, f){ const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth();
+  if(f === "a") return "" + y; if(f === "q") return "Q" + (Math.floor(m / 3) + 1) + " " + y;
+  if(f === "m") return MON[m] + " " + y; return d.getUTCDate() + " " + MON[m] + " " + y; }
+function grp(n, dg){ return n.toLocaleString("en-US", {minimumFractionDigits: dg, maximumFractionDigits: dg}); }
+function fmtV(v, u, sign){
+  if(v == null || !isFinite(v)) return "n/a";
+  const a = Math.abs(v), neg = v < 0 ? "−" : (sign && v > 0 ? "+" : "");
+  if(u === "%") return neg + (a >= 100 ? grp(a, 0) : a >= 10 ? a.toFixed(1) : a.toFixed(2)) + "%";
+  if(u === "k") return neg + (a >= 1000 ? grp(a / 1000, 2) + "M" : grp(a, a >= 100 ? 0 : 1) + "k");
+  if(u === "M") return neg + a.toFixed(2) + "M";
+  if(u === "$bn") return neg + "$" + (a >= 1000 ? grp(a / 1000, 2) + "tn" : grp(a, a >= 100 ? 0 : 1) + "bn");
+  if(u === "$") return neg + "$" + grp(a, a >= 1000 ? 0 : 2);
+  return neg + (a >= 1000 ? grp(a, 0) : a >= 100 ? a.toFixed(1) : a.toFixed(2));
+}
+function tick(v, u){
+  if(u === "%") return (Math.abs(v) < 1e-9 ? "0" : (+v.toFixed(2)).toString().replace("-", "−")) + "%";
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if(u === "$bn") return s + (a >= 1000 ? (+(a / 1000).toFixed(1)) + "tn" : (+a.toFixed(0)) + "bn");
+  if(u === "k") return s + (a >= 1000 ? (+(a / 1000).toFixed(1)) + "M" : (+a.toFixed(0)) + "k");
+  if(a >= 10000) return s + (+(a / 1000).toFixed(0)) + "k";
+  return s + (+a.toFixed(a >= 100 ? 0 : 2)).toString();
+}
+function nice(lo, hi, n){
+  if(!isFinite(lo) || !isFinite(hi)){ lo = 0; hi = 1; }
+  if(lo === hi){ const d = Math.abs(lo) * 0.1 || 1; lo -= d; hi += d; }
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, t = [];
+  for(let v = a; v <= b + step * 1e-6; v += step) t.push(+v.toFixed(10));
+  return {lo: a, hi: b, t};
+}
+function el(tag, at, parent){ const e = document.createElementNS(NS, tag); for(const k in at) e.setAttribute(k, at[k]);
+  if(parent) parent.appendChild(e); return e; }
+function signOf(r){ return /:(mom|diff)/.test(r || ""); }
+function lum(hex){ const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if(!m) return 0;
+  const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }
+
+/* ---------- seri çözme ---------- */
+const DEC = {};
+function dec(key){
+  if(DEC[key] !== undefined) return DEC[key];
+  const e = S[key]; if(!e || !e.v){ DEC[key] = null; return null; }
+  const x = [], y = []; let pj = -1;
+  for(let i = 0; i < e.v.length; i++){
+    const k = e.s + i; let t;
+    if(e.f === "m") t = Date.UTC(Math.floor(k / 12), k % 12, 1);
+    else if(e.f === "q") t = Date.UTC(Math.floor(k / 4), (k % 4) * 3, 1);
+    else if(e.f === "a") t = Date.UTC(k, 0, 1);
+    else t = (e.s + i * 7) * DAY;
+    x.push(t); y.push(e.v[i]);
+    if(e.pj != null && e.f === "a" && k >= e.pj && pj < 0) pj = i;
+  }
+  const per = {m: 31 * DAY, q: 92 * DAY, a: 366 * DAY, w: 7 * DAY}[e.f] || 31 * DAY;
+  return (DEC[key] = {f: e.f, x, y, pj, per});
+}
+function lastIdx(d){ for(let i = d.y.length - 1; i >= 0; i--) if(d.y[i] != null) return i; return -1; }
+function lastActual(d){ let i = lastIdx(d); if(d.pj >= 0) i = Math.min(i, d.pj - 1);
+  while(i >= 0 && d.y[i] == null) i--; return i; }
+function nearest(d, t){
+  let lo = 0, hi = d.x.length - 1; if(hi < 0) return -1;
+  while(hi - lo > 1){ const m = (lo + hi) >> 1; if(d.x[m] < t) lo = m; else hi = m; }
+  const i = Math.abs(d.x[lo] - t) <= Math.abs(d.x[hi] - t) ? lo : hi;
+  return Math.abs(d.x[i] - t) <= d.per * 0.62 ? i : -1;
+}
+
+/* ---------- üst kısım ---------- */
+function renderStatus(){
+  const s = (P.status || []).filter(z => z.k !== "Global Macro");
+  let h = s.map(z => '<span title="' + esc(z.ok ? "Updated" : (z.n ? "Last update kept — source not reachable right now" :
+    "Not reachable yet")) + '"><i style="background:' + (z.ok ? "#22AB94" : z.n ? "#F5B544" : "#F7525F") + '"></i>' + esc(z.k) + '</span>').join("");
+  if(P.t){ const d = new Date(P.t * 1000); h += '<span>· ' + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " +
+    String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0") + " UTC</span>"; }
+  $("st").innerHTML = h;
+}
+function renderPills(){
+  $("p1").innerHTML = TOP.map(t => '<button class="pill' + (t.k === st.tp ? " on" : "") + '" role="tab" aria-selected="' +
+    (t.k === st.tp) + '" data-k="' + esc(t.k) + '">' + esc(t.n) + "</button>").join("");
+  const cur = curChart();
+  $("p2").innerHTML = chartsOf(st.tp).map(c => {
+    const col = c.kind === "hm" ? "#14A9C2" : ((c.ser && c.ser[0] && c.ser[0].c) || (XS[c.id] && XS[c.id][0].c) || "#8D96A5");
+    const shape = c.kind === "xb" || (c.ser && c.ser[0] && c.ser[0].t === "bar") ? "2px" : "50%";
+    return '<button class="sp' + (cur && c.id === cur.id ? " on" : "") + '" role="tab" data-id="' + esc(c.id) + '"><i style="background:' +
+      col + ';border-radius:' + shape + '"></i>' + esc(c.lab) + "</button>"; }).join("");
+}
+$("p1").addEventListener("click", ev => { const b = ev.target.closest(".pill"); if(!b) return;
+  st.tp = b.dataset.k; save(); renderPills(); draw(); });
+$("p2").addEventListener("click", ev => { const b = ev.target.closest(".sp"); if(!b) return;
+  st.sub[st.tp] = b.dataset.id; save(); renderPills(); draw(); });
+$("tf").addEventListener("click", ev => { const b = ev.target.closest("button"); if(!b || b.disabled) return;
+  const c = curChart(); if(!c) return; st.tf[c.id] = b.dataset.tf; save(); draw(); });
+
+/* ---------- çizim ---------- */
+let HOV = null, LASTWH = "";
+const svg = $("svg"), tip = $("tip"), plot = $("plot");
+function clear(){
+  while(svg.firstChild) svg.removeChild(svg.firstChild);
+  $("xf").innerHTML = ""; $("hm").innerHTML = ""; $("hm").style.display = "none"; $("msg").style.display = "none";
+  $("kp").innerHTML = ""; $("lg").innerHTML = ""; tip.style.display = "none"; HOV = null; svg.style.display = "block";
+}
+function msg(t){ $("msg").innerHTML = t; $("msg").style.display = "flex"; }
+function noData(c){
+  msg(P.S ? ("No data from " + esc(c.src) + " yet — this chart fills in automatically as soon as the source responds.")
+    : "Loading macro data… Pulse fetches FRED, OECD, IMF, ECB and World Bank statistics in the background.<br>" +
+      "Reload the page in a minute.");
+}
+function draw(){
+  clear();
+  const c = curChart();
+  if(!c){ msg("No charts."); return; }
+  $("ct").textContent = c.title; $("cs").textContent = c.sub;
+  const tf = tfOf(c);
+  $("tf").innerHTML = TFS.map(t => '<button data-tf="' + t + '"' + (c.kind === "xb" ? " disabled" : "") +
+    (c.kind !== "xb" && t === tf ? ' class="on"' : "") + (c.kind === "xb" ? ' title="Latest release per country — no time axis"' : "") +
+    ">" + t + "</button>").join("");
+  const u = P.used || {};
+  const alt = (c.ser || []).some(s => u[s.r] && u[s.r] !== s.r.split("|")[0]);
+  $("ftr").textContent = "Source: " + c.src + (alt ? " (fallback series in use)" : "");
+  if(c.kind === "ts") drawTS(c, tf); else if(c.kind === "xb") drawXB(c); else drawHM(c, tf);
+}
+
+function kpiTS(c, items){
+  $("kp").innerHTML = items.map(it => {
+    const s = it.s, d = it.d, sw = '<b class="' + (s.t === "bar" ? "" : "ln") + '" style="background:' + s.c + '"></b>';
+    if(!d) return '<div class="k"><div class="kn">' + sw + esc(s.n) + '</div><div class="kv" style="color:var(--dim)">n/a</div></div>';
+    const i = lastActual(d), p = i > 0 ? d.y[i - 1] : null, v = i >= 0 ? d.y[i] : null;
+    const vv = c.idx ? (it.base ? v / it.base * 100 : null) : v;
+    let ch = "";
+    if(v != null && p != null && !c.idx){ const dlt = v - p;
+      ch = Math.abs(dlt) > 1e-9 ? '<span class="' + (dlt > 0 ? "up" : "dn") + '">' + (dlt > 0 ? "▲" : "▼") + "</span>" : ""; }
+    return '<div class="k"><div class="kn">' + sw + esc(s.n) + '</div><div class="kv">' +
+      fmtV(vv, c.idx ? "" : s.u, signOf(s.r)) + ch + "<small>" + (i >= 0 ? fmtDate(d.x[i], d.f) : "") + "</small></div></div>";
+  }).join("");
+}
+
+function drawTS(c, tf){
+  const items = (c.ser || []).map(s => ({s, d: dec(s.r)}));
+  const live = items.filter(it => it.d && lastIdx(it.d) >= 0);
+  if(!live.length){ kpiTS(c, items); noData(c); return; }
+  let xmax = -Infinity; live.forEach(it => { xmax = Math.max(xmax, it.d.x[lastIdx(it.d)]); });
+  const span = {"1Y": 1.0 * YR, "5Y": 5 * YR, "10Y": 10 * YR}[tf];
+  let x0 = span ? xmax - span : Infinity;
+  if(!span) live.forEach(it => { x0 = Math.min(x0, it.d.x[0]); });
+  const prim = live.slice().sort((a, b) => a.d.per - b.d.per || b.d.x.length - a.d.x.length)[0];
+  // en az 4 nokta görünsün (yıllık seriler · 1Y)
+  live.forEach(it => { const cnt = it.d.x.filter((t, i) => t >= x0 && it.d.y[i] != null).length;
+    if(cnt < 4){ const nn = it.d.x.length; if(nn) x0 = Math.min(x0, it.d.x[Math.max(0, nn - 4)]); } });
+  // görünür değerler (+ endeks tabanı)
+  live.forEach(it => { const d = it.d; it.i0 = d.x.findIndex(t => t >= x0); if(it.i0 < 0) it.i0 = d.x.length;
+    it.base = null;
+    if(c.idx){ for(let i = it.i0; i < d.y.length; i++) if(d.y[i] != null){ it.base = d.y[i]; break; } }
+    it.val = i => { const v = d.y[i]; return v == null ? null : (c.idx ? (it.base ? v / it.base * 100 : null) : v); }; });
+  kpiTS(c, items);
+  const W = plot.clientWidth, H = plot.clientHeight; LASTWH = W + "x" + H;
+  const axes = {l: {lo: Infinity, hi: -Infinity, bar: false, u: ""}, r: {lo: Infinity, hi: -Infinity, bar: false, u: ""}};
+  live.forEach(it => { const A = axes[it.s.a === "r" ? "r" : "l"]; A.u = A.u || (c.idx ? "" : it.s.u); if(it.s.t === "bar") A.bar = true;
+    for(let i = it.i0; i < it.d.x.length; i++){ const v = it.val(i); if(v == null) continue; A.lo = Math.min(A.lo, v); A.hi = Math.max(A.hi, v); } });
+  ["l", "r"].forEach(k => { const A = axes[k]; if(!isFinite(A.lo)) return;
+    if(A.bar || (A.lo < 0 && A.hi > 0)){ A.lo = Math.min(A.lo, 0); A.hi = Math.max(A.hi, 0); }
+    const pad = (A.hi - A.lo) * 0.06 || Math.abs(A.hi) * 0.05 || 1;
+    if(!(A.bar && A.lo === 0)) A.lo -= pad; A.hi += pad;
+    if(A.lo < 0 && A.lo + pad >= 0 && A.bar) A.lo = Math.min(A.lo, 0);
+    Object.assign(A, nice(A.lo, A.hi, Math.max(3, Math.min(6, Math.floor(H / 55))))); A.on = true; });
+  const hasR = axes.r.on, hasL = axes.l.on;
+  const tw = A => A.on ? Math.max(...A.t.map(v => tick(v, A.u).length)) * 6.2 + 10 : 0;
+  const ml = Math.max(hasL ? tw(axes.l) : 8, 8), mr = hasR ? tw(axes.r) : 10, mt = 6, mb = 22;
+  const pw = Math.max(40, W - ml - mr), ph = Math.max(40, H - mt - mb);
+  const bars = live.filter(it => it.s.t === "bar");
+  const halfP = bars.length ? Math.max(...bars.map(it => it.d.per)) * 0.5 : 0;
+  const xa = x0 - halfP, xb = xmax + halfP;
+  const X_ = t => ml + (t - xa) / Math.max(1, xb - xa) * pw;
+  const Y = (A, v) => mt + (1 - (v - A.lo) / Math.max(1e-12, A.hi - A.lo)) * ph;
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const g = el("g", {}, svg);
+  // ızgara + eksenler
+  const GA = hasL ? axes.l : axes.r;
+  GA.t.forEach(v => { el("line", {x1: ml, x2: ml + pw, y1: Y(GA, v), y2: Y(GA, v), stroke: "var(--grid)", "stroke-width": 1}, g); });
+  ["l", "r"].forEach(k => { const A = axes[k]; if(!A.on) return;
+    if(A.lo < 0 && A.hi > 0) el("line", {x1: ml, x2: ml + pw, y1: Y(A, 0), y2: Y(A, 0), stroke: "var(--zero)", "stroke-width": 1}, g);
+    A.t.forEach(v => { const tx = el("text", {x: k === "l" ? ml - 6 : ml + pw + 6, y: Y(A, v) + 3.5, class: "ax",
+      "text-anchor": k === "l" ? "end" : "start"}, g); tx.textContent = tick(v, A.u); }); });
+  if(hasL && hasR){ // eksen rengi ipucu: sağ eksen serilerinin rengi
+    const rc = live.find(it => it.s.a === "r"); if(rc) el("rect", {x: ml + pw + 2, y: mt, width: 2, height: ph, fill: rc.s.c, opacity: .35, rx: 1}, g); }
+  // x etiketleri
+  const yrs = (xmax - x0) / YR, ticks = [];
+  const y0 = new Date(Math.max(x0, xa)).getUTCFullYear(), y1 = new Date(xmax).getUTCFullYear();
+  if(yrs <= 1.6){ for(let y = y0; y <= y1 + 1; y++) for(let m = 0; m < 12; m += (yrs <= 0.8 ? 1 : 2)){
+    const t = Date.UTC(y, m, 1); if(t >= xa && t <= xb) ticks.push([t, m === 0 ? "" + y : MON[m]]); } }
+  else { const stp = yrs <= 9 ? 1 : yrs <= 18 ? 2 : yrs <= 40 ? 5 : 10;
+    for(let y = Math.ceil(y0 / stp) * stp; y <= y1 + 1; y += stp){ const t = Date.UTC(y, 0, 1); if(t >= xa && t <= xb) ticks.push([t, "" + y]); } }
+  let lastX = -1e9;
+  ticks.forEach(([t, lab]) => { const px = X_(t); if(px - lastX < 34) return; lastX = px;
+    el("line", {x1: px, x2: px, y1: mt + ph, y2: mt + ph + 4, stroke: "var(--zero)"}, g);
+    const tx = el("text", {x: px, y: mt + ph + 16, class: "ax", "text-anchor": "middle"}, g); tx.textContent = lab; });
+  // çubuklar
+  if(bars.length){
+    let minDx = Infinity; bars.forEach(it => { minDx = Math.min(minDx, it.d.per * pw / Math.max(1, xb - xa)); });
+    const slot = Math.max(1, Math.min(minDx * 0.8, 46)), bw = Math.max(1, slot / bars.length);
+    bars.forEach((it, k) => { const A = axes[it.s.a === "r" ? "r" : "l"], z = Y(A, Math.max(A.lo, Math.min(A.hi, 0)));
+      const gb = el("g", {fill: it.s.c}, g);
+      for(let i = it.i0; i < it.d.x.length; i++){ const v = it.val(i); if(v == null) continue;
+        const cx = X_(it.d.x[i]) - slot / 2 + k * bw, yv = Y(A, v);
+        el("rect", {x: (cx + (bw > 3 ? 0.5 : 0)).toFixed(1), y: Math.min(yv, z).toFixed(1), width: Math.max(0.8, bw - (bw > 3 ? 1 : 0)).toFixed(1),
+          height: Math.max(0.8, Math.abs(z - yv)).toFixed(1), rx: bw > 6 ? 1.5 : 0}, gb); } });
+  }
+  // çizgiler / alanlar
+  const defs = el("defs", {}, svg);
+  live.filter(it => it.s.t !== "bar").forEach((it, k) => {
+    const A = axes[it.s.a === "r" ? "r" : "l"], d = it.d;
+    const segs = [[]], dash = [[]]; let prev = null;
+    for(let i = Math.max(0, it.i0 - 0); i < d.x.length; i++){ const v = it.val(i);
+      if(v == null){ if(segs[segs.length - 1].length) segs.push([]); continue; }
+      const pt = [X_(d.x[i]), Y(A, v)];
+      if(d.pj >= 0 && i >= d.pj){ if(!dash[0].length && prev) dash[0].push(prev); dash[0].push(pt); }
+      else segs[segs.length - 1].push(pt);
+      prev = pt; }
+    const pathOf = pts => pts.map((p, j) => (j ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+    if(it.s.t === "area"){
+      const gid = "ga" + k; const lg = el("linearGradient", {id: gid, x1: 0, y1: 0, x2: 0, y2: 1}, defs);
+      el("stop", {offset: "0%", "stop-color": it.s.c, "stop-opacity": .32}, lg); el("stop", {offset: "100%", "stop-color": it.s.c, "stop-opacity": 0}, lg);
+      const zb = Y(A, A.lo < 0 && A.hi > 0 ? 0 : A.lo);
+      segs.forEach(pts => { if(pts.length < 2) return;
+        el("path", {d: pathOf(pts) + "L" + pts[pts.length - 1][0].toFixed(1) + " " + zb + "L" + pts[0][0].toFixed(1) + " " + zb + "Z",
+          fill: "url(#" + gid + ")", stroke: "none"}, g); }); }
+    const sw = live.length > 3 ? 1.7 : 2;
+    segs.forEach(pts => { if(pts.length === 1) el("circle", {cx: pts[0][0], cy: pts[0][1], r: 2.2, fill: it.s.c}, g);
+      else if(pts.length) el("path", {d: pathOf(pts), fill: "none", stroke: it.s.c, "stroke-width": sw, "stroke-linejoin": "round",
+        "stroke-linecap": "round"}, g); });
+    if(dash[0].length > 1) el("path", {d: pathOf(dash[0]), fill: "none", stroke: it.s.c, "stroke-width": sw, "stroke-dasharray": "4 4",
+      opacity: .85}, g);
+  });
+  if(live.some(it => it.d.pj >= 0)){
+    const it = live.find(z => z.d.pj >= 0), px = X_(it.d.x[it.d.pj]);
+    if(px > ml && px < ml + pw){ el("rect", {x: px, y: mt, width: ml + pw - px, height: ph, fill: "var(--hov)"}, g);
+      const tx = el("text", {x: px + 5, y: mt + 11, class: "ax"}, g); tx.textContent = "IMF projection"; } }
+  // imleç
+  const cross = el("line", {y1: mt, y2: mt + ph, stroke: "var(--mut)", "stroke-dasharray": "3 3", visibility: "hidden"}, svg);
+  const dots = live.map(it => el("circle", {r: 3.6, fill: it.s.c, stroke: "var(--tipbg)", "stroke-width": 1.5, visibility: "hidden"}, svg));
+  HOV = ev => {
+    const rc = svg.getBoundingClientRect(), mx = ev.clientX - rc.left;
+    if(mx < ml - 4 || mx > ml + pw + 4){ hide(); return; }
+    const t = xa + (mx - ml) / pw * (xb - xa);
+    const pi = nearest(prim.d, t); const tt = pi >= 0 ? prim.d.x[pi] : t;
+    let rows = "", any = false;
+    live.forEach((it, j) => { const i = nearest(it.d, tt), v = i >= 0 && i >= it.i0 ? it.val(i) : null;
+      const A = axes[it.s.a === "r" ? "r" : "l"];
+      if(v != null){ any = true; dots[j].setAttribute("cx", X_(it.d.x[i])); dots[j].setAttribute("cy", Y(A, v));
+        dots[j].setAttribute("visibility", it.s.t === "bar" ? "hidden" : "visible"); } else dots[j].setAttribute("visibility", "hidden");
+      rows += '<div class="r"><b style="background:' + it.s.c + '"></b><span class="n">' + esc(it.s.n) + '</span><span class="v">' +
+        fmtV(v, c.idx ? "" : it.s.u, signOf(it.s.r)) + (it.d.pj >= 0 && i >= it.d.pj ? ' <span class="p">proj.</span>' : "") + "</span></div>"; });
+    if(!any){ hide(); return; }
+    const px = X_(tt); cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = '<div class="d">' + fmtDate(tt, prim.d.f) + "</div>" + rows; tip.style.display = "block";
+    const tw2 = tip.offsetWidth, th = tip.offsetHeight;
+    let lx = px + 14; if(lx + tw2 > W - 2) lx = px - tw2 - 14; tip.style.left = Math.max(2, lx) + "px";
+    tip.style.top = Math.max(0, Math.min(H - th, (ev.clientY - rc.top) - th / 2)) + "px";
+  };
+  function hide(){ tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); }
+  HOV.hide = hide;
+}
+
+function drawXB(c){
+  const rows0 = (X[c.id] || []).slice(), ser = (c.ser && c.ser.length) ? c.ser : (XS[c.id] || []);
+  if(!rows0.length || !ser.length){ noData(c); return; }
+  const rows = rows0.sort((a, b) => ((b.v[0] == null) - (a.v[0] == null)) || ((b.v[0] == null ? -1e9 : b.v[0]) - (a.v[0] == null ? -1e9 : a.v[0])));
+  // göstergeler
+  const vals = rows.filter(r => r.v[0] != null);
+  const med = vals.length ? vals.map(r => r.v[0]).sort((a, b) => a - b)[Math.floor((vals.length - 1) / 2)] : null;
+  const kk = (lab, r) => r ? '<div class="k"><div class="kn">' + esc(lab) + '</div><div class="kv">' + flag(r.a2, 14).replace('class="fl"', 'class="fl" style="display:inline-block;vertical-align:-2px;width:14px;height:14px;margin-right:5px"') +
+    fmtV(r.v[0], c.u) + "<small>" + esc(r.n) + "</small></div></div>" : "";
+  $("kp").innerHTML = kk("Highest", vals[0]) + kk("Lowest", vals[vals.length - 1]) +
+    (med != null ? '<div class="k"><div class="kn">Median</div><div class="kv">' + fmtV(med, c.u) + "<small>" + vals.length + " countries</small></div></div>" : "");
+  $("lg").innerHTML = ser.length > 1 ? ser.map(s => '<span style="background:' + s.c + ';color:' + (lum(s.c) > .6 ? "#000" : "#fff") + '">' + esc(s.n) + "</span>").join("") :
+    (c.signc ? '<span style="background:' + c.signc[0] + ';color:#fff">surplus</span><span style="background:' + c.signc[1] + ';color:#fff">deficit</span>' : "");
+  const W = plot.clientWidth, H = plot.clientHeight, fh = 34; LASTWH = W + "x" + H;
+  let lo = 0, hi = 0; rows.forEach(r => r.v.forEach(v => { if(v != null){ lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  const pad = (hi - lo) * 0.1 || 1; const A = nice(lo < 0 ? lo - pad : 0, hi > 0 ? hi + pad : 0, Math.max(3, Math.min(6, Math.floor(H / 60))));
+  const tw = Math.max(...A.t.map(v => tick(v, c.u).length)) * 6.2 + 10;
+  const ml = tw, mr = 6, mt = 14, mb = fh + 4, pw = W - ml - mr, ph = Math.max(40, H - mt - mb);
+  const n = rows.length, slot = pw / n, bw = Math.max(2, Math.min(slot * 0.74 / ser.length, 30));
+  const Y = v => mt + (1 - (v - A.lo) / (A.hi - A.lo)) * ph;
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  const g = el("g", {}, svg);
+  A.t.forEach(v => { el("line", {x1: ml, x2: ml + pw, y1: Y(v), y2: Y(v), stroke: Math.abs(v) < 1e-9 ? "var(--zero)" : "var(--grid)"}, g);
+    const tx = el("text", {x: ml - 6, y: Y(v) + 3.5, class: "ax", "text-anchor": "end"}, g); tx.textContent = tick(v, c.u); });
+  const band = el("rect", {y: mt, height: ph, fill: "var(--hov)", visibility: "hidden"}, g);
+  const z = Y(0), lbl = ser.length === 1 ? bw >= 15 : bw >= 13;
+  rows.forEach((r, i) => { const cx = ml + slot * (i + 0.5);
+    ser.forEach((s, k) => { const v = r.v[k]; if(v == null) return;
+      const x = cx - bw * ser.length / 2 + k * bw, y = Y(v), col = c.signc && ser.length === 1 ? (v >= 0 ? c.signc[0] : c.signc[1]) : s.c;
+      el("rect", {x: (x + 0.5).toFixed(1), y: Math.min(y, z).toFixed(1), width: Math.max(1, bw - 1).toFixed(1), height: Math.max(1, Math.abs(z - y)).toFixed(1),
+        rx: bw > 8 ? 2 : 0, fill: col}, g);
+      if(lbl){ const tx = el("text", {x: x + bw / 2, y: v >= 0 ? y - 4 : y + 11, class: "vl", "text-anchor": "middle",
+        "font-size": ser.length > 1 ? 9 : 10}, g);
+        tx.textContent = c.u === "%" ? (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(1)).replace("-", "−") :
+          (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(0)); } }); });
+  const fz = slot >= 26 ? 16 : 13;
+  $("xf").innerHTML = rows.map((r, i) => '<div class="f" style="left:' + (ml + slot * (i + 0.5)).toFixed(1) + 'px">' + flag(r.a2, fz) +
+    (slot >= 22 ? "<span>" + esc(r.a2) + "</span>" : "") + "</div>").join("");
+  HOV = ev => { const rc = svg.getBoundingClientRect(), mx = ev.clientX - rc.left, i = Math.floor((mx - ml) / slot);
+    if(i < 0 || i >= n || ev.clientY - rc.top > H){ HOV.hide(); return; }
+    const r = rows[i]; band.setAttribute("x", ml + slot * i); band.setAttribute("width", slot); band.setAttribute("visibility", "visible");
+    tip.innerHTML = '<div class="d">' + flag(r.a2, 14) + esc(r.n) + "</div>" + ser.map((s, k) => '<div class="r"><b style="background:' +
+      (c.signc && ser.length === 1 ? (r.v[k] >= 0 ? c.signc[0] : c.signc[1]) : s.c) + '"></b><span class="n">' + esc(s.n) + '</span><span class="v">' +
+      fmtV(r.v[k], c.u) + '</span></div><div class="p">' + esc(r.p[k] || "") + "</div>").join("");
+    tip.style.display = "block"; const tw2 = tip.offsetWidth, th = tip.offsetHeight, px = ml + slot * (i + 0.5);
+    let lx = px + slot / 2 + 6; if(lx + tw2 > W - 2) lx = px - slot / 2 - tw2 - 6;
+    tip.style.left = Math.max(2, lx) + "px"; tip.style.top = Math.max(0, Math.min(H - th, ev.clientY - rc.top - th / 2)) + "px"; };
+  HOV.hide = () => { tip.style.display = "none"; band.setAttribute("visibility", "hidden"); };
+}
+
+const HEATC_D = [[-4, "#E07B2A"], [-2, "#B8641F"], [-1, "#8E5524"], [0, "#6B4A2E"], [1, "#16454F"], [2, "#136A78"],
+  [3, "#0E8C9E"], [5, "#14A9C2"], [7, "#2BC4DE"], [1e9, "#5ADCF0"]];
+const HEATC_L = [[-4, "#B8541A"], [-2, "#D9803F"], [-1, "#EBB07F"], [0, "#F6DCC6"], [1, "#DDF1F4"], [2, "#B3E3EA"],
+  [3, "#7FCFDC"], [5, "#3FB4C8"], [7, "#1593AB"], [1e9, "#0B6F85"]];
+function heatC(v){ if(v == null) return null; const P_ = LIGHT ? HEATC_L : HEATC_D;
+  if(v < 0){ for(const [t, c] of P_.slice(0, 4)) if(v <= t) return c; return P_[3][1]; }
+  for(const [t, c] of P_.slice(4)) if(v < t) return c; return P_[9][1]; }
+function qLab(q, short){ const m = /^(\d{4})-Q(\d)$/.exec(q); if(!m) return q; return "Q" + m[2] + (short ? " '" + m[1].slice(2) : " " + m[1]); }
+
+function drawHM(c, tf){
+  if(!HM || !HM.q || !HM.q.length){ noData(c); return; }
+  svg.style.display = "none";
+  const nq = {"1Y": 6, "5Y": 20, "10Y": 40}[tf] || HM.q.length;
+  const qs = HM.q.slice(-nq), vs = HM.v.slice(-nq), cols = HM.cols;
+  // göstergeler: en son çeyrek
+  let lr = qs.length - 1; while(lr > 0 && vs[lr].every(v => v == null)) lr--;
+  const pairs = cols.map((col, j) => [col, vs[lr][j]]).filter(p => p[1] != null).sort((a, b) => b[1] - a[1]);
+  const kk = (lab, p) => p ? '<div class="k"><div class="kn">' + esc(lab) + '</div><div class="kv">' + flag(p[0].a2, 14).replace('class="fl"', 'class="fl" style="display:inline-block;vertical-align:-2px;width:14px;height:14px;margin-right:5px"') +
+    fmtV(p[1], "%") + "<small>" + esc(p[0].n) + "</small></div></div>" : "";
+  $("kp").innerHTML = '<div class="k"><div class="kn">Latest quarter</div><div class="kv">' + qLab(qs[lr]) + "<small>" + pairs.length + " of " + cols.length + " reported</small></div></div>" +
+    kk("Strongest", pairs[0]) + kk("Weakest", pairs[pairs.length - 1]);
+  const P_ = LIGHT ? HEATC_L : HEATC_D, labs = ["≤ −4", "−4…−2", "−2…−1", "−1…0", "0…1", "1…2", "2…3", "3…5", "5…7", "≥ 7"];
+  $("lg").innerHTML = P_.map((p, i) => '<span style="background:' + p[1] + ";color:" + (lum(p[1]) > 0.58 ? "#0B0D10" : "#F4F6F8") + '">' + labs[i] + "</span>").join("") +
+    '<span style="background:var(--na);color:var(--mut)">n/a</span>';
+  const W = plot.clientWidth, H = plot.clientHeight, axH = 40, lw = 50; LASTWH = W + "x" + H;
+  const rows = qs.length, cw = (W - lw) / cols.length, chh = (H - axH) / rows;
+  const gap = chh >= 12 ? 3 : chh >= 6 ? 1 : 0, showV = chh >= 15 && cw >= 34;
+  const hm = $("hm"); hm.style.display = "grid";
+  hm.style.gridTemplateColumns = lw + "px repeat(" + cols.length + ",minmax(0,1fr))";
+  hm.style.gridTemplateRows = "repeat(" + rows + ",minmax(0,1fr)) " + axH + "px"; hm.style.gap = gap + "px";
+  const labEvery = Math.max(1, Math.ceil(12 / Math.max(1, chh)));
+  let h = "";
+  for(let r = rows - 1; r >= 0; r--){
+    const k = rows - 1 - r;
+    h += '<div class="rl">' + ((k % labEvery === 0 || /Q1$/.test(qs[r]) && labEvery <= 4) && chh * labEvery >= 11 ? (labEvery > 3 ? qs[r].slice(0, 4) : qLab(qs[r], true)) : "") + "</div>";
+    cols.forEach((col, j) => { const v = vs[r][j], bg = heatC(v);
+      h += '<div class="c" data-r="' + r + '" data-j="' + j + '" style="background:' + (bg || "var(--na)") + ";color:" +
+        (bg && lum(bg) > 0.58 ? "#0B0D10" : "#F4F6F8") + ";font-size:" + Math.max(9, Math.min(13, chh * 0.5)).toFixed(0) + 'px">' +
+        (showV ? (v == null ? '<span style="opacity:.45">n/a</span>' : (v < 0 ? "−" : "") + Math.abs(v).toFixed(1)) : "") + "</div>"; }); }
+  h += "<div></div>" + cols.map(col => '<div class="cl">' + flag(col.a2, 16) + "<span>" + esc(cw >= 70 ? col.n.replace("United States", "USA").replace("United Kingdom", "UK") : col.a2) + "</span></div>").join("");
+  hm.innerHTML = h;
+  let sel = null;
+  HOV = ev => { const cell = ev.target.closest && ev.target.closest(".c"); if(!cell){ HOV.hide(); return; }
+    if(sel && sel !== cell) sel.classList.remove("sel"); sel = cell; cell.classList.add("sel");
+    const r = +cell.dataset.r, j = +cell.dataset.j, col = cols[j], v = vs[r][j];
+    tip.innerHTML = '<div class="d">' + flag(col.a2, 14) + esc(col.n) + '</div><div class="r"><span class="n">' + qLab(qs[r]) +
+      '</span><span class="v">' + fmtV(v, "%") + '</span></div><div class="p">' + esc(v == null ? "no figure published" : "real GDP, YoY · " + (col.src || "")) + "</div>";
+    tip.style.display = "block"; const rc = plot.getBoundingClientRect(), cr = cell.getBoundingClientRect();
+    const tw2 = tip.offsetWidth, th = tip.offsetHeight; let lx = cr.right - rc.left + 6; if(lx + tw2 > W - 2) lx = cr.left - rc.left - tw2 - 6;
+    tip.style.left = Math.max(2, lx) + "px"; tip.style.top = Math.max(0, Math.min(H - th, cr.top - rc.top + cr.height / 2 - th / 2)) + "px"; };
+  HOV.hide = () => { tip.style.display = "none"; if(sel) sel.classList.remove("sel"); sel = null; };
+}
+
+plot.addEventListener("pointermove", ev => { if(HOV) HOV(ev); });
+plot.addEventListener("pointerdown", ev => { if(HOV) HOV(ev); });
+plot.addEventListener("pointerleave", ev => { if(HOV && HOV.hide && ev.pointerType !== "touch") HOV.hide(); });
+let rq = 0;
+window.addEventListener("resize", () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(draw); });
+if(window.ResizeObserver) new ResizeObserver(() => { if(plot.clientWidth + "x" + plot.clientHeight !== LASTWH){
+  cancelAnimationFrame(rq); rq = requestAnimationFrame(draw); } }).observe(plot);
+renderStatus(); renderPills(); draw();
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw());
+})();
+</script></body></html>"""
+
+
+def econ_html(data):
+    """Makro & ekonomi modülü. data: {c (renkler, _lt_colors), light, d (econ.get_econ yükü), h}."""
+    return _lt_fill(_ECON_HTML, data)
 
 
 # v5.16 — Tastatur-Sperre NUR für die reinen Filter-Dropdowns im Markets-Bereich: Top Movers („All markets“, „All

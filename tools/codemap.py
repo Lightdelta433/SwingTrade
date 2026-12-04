@@ -15,6 +15,7 @@ FILES = [
     ("mock_data.py", "Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet"),
     ("chart.py", "Chart-Komponente (pulse_chart), Browser-Sicherung (Vault), Long-Term-Grafiken"),
     ("macro.py", "Makro-Modul (pulse_macro)"),
+    ("econ.py", "Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank"),
     ("worker.py", "24/7-Worker für einen PC / VPS (Shared mode)"),
     ("broker.py", "Broker-Anbindung"),
     ("backtest_app.py", "Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/"),
