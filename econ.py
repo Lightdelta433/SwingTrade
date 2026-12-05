@@ -37,12 +37,13 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları ve OECD ısı haritası boş kalır
     mc = None
 
-ECON_VERSION = "5.21"
+ECON_VERSION = "5.22"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
 TTL = 6 * 3600
 RETRY_FAIL = 20 * 60
+RETRY_PART = 10 * 60            # başarısız kaynaklar (ör. FRED) bu aralıkla yeniden denenir — 6 saat beklenmez
 START = "1990-01-01"            # aylık / çeyreklik / yıllık seriler bu tarihten ('All')
 START_W = "2005-01-01"          # haftalık seriler
 _UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -52,6 +53,7 @@ FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 ECB_URL = "https://data-api.ecb.europa.eu/service/data/{flow}/{key}"
 IMF_URL = "https://www.imf.org/external/datamapper/api/v1/"
 WB_URL = "https://api.worldbank.org/v2/country/all/indicator/{code}"
+WB_URLC = "https://api.worldbank.org/v2/country/{c}/indicator/{code}"
 OECD_BASE = "https://sdmx.oecd.org/public/rest/"
 
 # ----------------------------------------------------------------------
@@ -89,6 +91,10 @@ FRED = {
 ECB_SER = {"EUR3M": ("FM", "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA")}       # 3 aylık Euribor, aylık ortalama
 IMF_CODES = ("NGDP_RPCH", "PCPIPCH", "BCA_NGDPD", "GGXCNL_NGDP")
 IMF_GROUPS = ("WEOWORLD", "ADVEC", "OEMDC")
+# v5.21b: IMF Streamlit Cloud'dan çoğu zaman erişilemez (bot koruması) → Dünya Bankası yedekleri
+WB_AGG = {"NY.GDP.MKTP.KD.ZG": "gdp", "FP.CPI.TOTL.ZG": "infl"}       # WLD / HIC / LMY yıllık seriler
+WB_CTRY = {"BN.CAB.XOKA.GD.ZS": "ca", "GC.NLD.TOTL.GD.ZS": "bal"}       # ülke başına en son yıl
+WB_GROUPS = ("WLD", "HIC", "LMY")
 # Isı haritası: 10 büyük ekonomi (sıra = sütun sırası) → FRED reel GSYH seviyesi (yedek)
 HEAT = [("USA", "GDPC1"), ("CHN", None), ("DEU", "CLVMNACSCAB1GQDE"), ("JPN", "JPNRGDPEXP"),
         ("GBR", "NGDPRSAXDCGBQ"), ("IND", "NGDPRNSAXDCINQ"), ("FRA", "CLVMNACSCAB1GQFR"),
@@ -110,9 +116,13 @@ TOPICS = [
 ]
 
 
-def _s(r, n, t, c, a="l", u="%"):
-    """Seri tanımı: r = kaynak referansı ('f:ID[:dönüşüm][/bölen]', 'i:KOD:GRUP', 'e:ANAHTAR'; '|' = yedek)."""
-    return {"r": r, "n": n, "t": t, "c": c, "a": a, "u": u}
+def _s(r, n, t, c, a="l", u="%", n2=None):
+    """Seri tanımı: r = kaynak referansı ('f:ID[:dönüşüm][/bölen]', 'i:KOD:GRUP', 'w:KOD:GRUP', 'e:ANAHTAR';
+    '|' = yedek). n2 = yedek kaynak kullanılırken gösterilen ad."""
+    d = {"r": r, "n": n, "t": t, "c": c, "a": a, "u": u}
+    if n2:
+        d["n2"] = n2
+    return d
 
 
 # kind: ts = zaman serisi (çubuk / çizgi / alan, iki eksen) · xb = ülke çubukları (bayraklı) · hm = ısı haritası
@@ -120,14 +130,20 @@ CHARTS = [
     # ---- Global Trends
     {"id": "gt_growth", "tp": "gt", "lab": "World growth", "title": "World GDP Growth",
      "sub": "Real GDP, % change on a year earlier · dashed = IMF projection", "src": "IMF World Economic Outlook",
-     "kind": "ts", "tf": "10Y", "ser": [_s("i:NGDP_RPCH:WEOWORLD", "World", "line", BLUE),
-                                       _s("i:NGDP_RPCH:ADVEC", "Advanced economies", "line", TEAL),
-                                       _s("i:NGDP_RPCH:OEMDC", "Emerging & developing", "line", ORANGE)]},
+     "src2": "World Bank (annual data)", "sub2": "Real GDP, % change on a year earlier · World Bank annual data",
+     "kind": "ts", "tf": "10Y",
+     "ser": [_s("i:NGDP_RPCH:WEOWORLD|w:NY.GDP.MKTP.KD.ZG:WLD", "World", "line", BLUE),
+             _s("i:NGDP_RPCH:ADVEC|w:NY.GDP.MKTP.KD.ZG:HIC", "Advanced economies", "line", TEAL, n2="High income"),
+             _s("i:NGDP_RPCH:OEMDC|w:NY.GDP.MKTP.KD.ZG:LMY", "Emerging & developing", "line", ORANGE,
+                n2="Low & middle income")]},
     {"id": "gt_infl", "tp": "gt", "lab": "World inflation", "title": "World Inflation",
      "sub": "Consumer prices, % change on a year earlier (annual average) · dashed = IMF projection",
-     "src": "IMF World Economic Outlook", "kind": "ts", "tf": "10Y",
-     "ser": [_s("i:PCPIPCH:WEOWORLD", "World", "line", BLUE), _s("i:PCPIPCH:ADVEC", "Advanced economies", "line", TEAL),
-             _s("i:PCPIPCH:OEMDC", "Emerging & developing", "line", ORANGE)]},
+     "src": "IMF World Economic Outlook", "kind": "ts", "tf": "10Y", "src2": "World Bank (annual data)",
+     "sub2": "Consumer prices, % change on a year earlier · World Bank annual data",
+     "ser": [_s("i:PCPIPCH:WEOWORLD|w:FP.CPI.TOTL.ZG:WLD", "World", "line", BLUE),
+             _s("i:PCPIPCH:ADVEC|w:FP.CPI.TOTL.ZG:HIC", "Advanced economies", "line", TEAL, n2="High income"),
+             _s("i:PCPIPCH:OEMDC|w:FP.CPI.TOTL.ZG:LMY", "Emerging & developing", "line", ORANGE,
+                n2="Low & middle income")]},
     {"id": "gt_cmdty", "tp": "gt", "lab": "Oil & copper", "title": "Oil & Copper Prices",
      "sub": "Brent crude, USD per barrel (left) · copper, USD per metric ton (right) · monthly average",
      "src": "EIA · IMF via FRED", "kind": "ts", "tf": "5Y",
@@ -223,7 +239,9 @@ CHARTS = [
      "x": "macro:debt", "ser": [{"n": "Debt / GDP", "c": PINK}], "u": "%"},
     {"id": "gov_bal", "tp": "gov", "lab": "Budget balance", "title": "Budget Balance by Country (G20)",
      "sub": "General government net lending (+) / borrowing (−), % of GDP · current year, IMF estimate",
-     "src": "IMF World Economic Outlook", "kind": "xb", "x": "imf:GGXCNL_NGDP",
+     "src": "IMF World Economic Outlook", "kind": "xb", "x": "imf:GGXCNL_NGDP|wb:bal",
+     "src2": "World Bank (central government, latest year)",
+     "sub2": "Central government net lending (+) / borrowing (−), % of GDP · latest year per country",
      "ser": [{"n": "Budget balance", "c": TEAL}], "u": "%", "signc": [TEAL, BROWN]},
     {"id": "gov_us", "tp": "gov", "lab": "US federal debt", "title": "US Federal Debt",
      "sub": "Total public debt, % of GDP", "src": "US Treasury · OMB via FRED", "kind": "ts", "tf": "All",
@@ -239,7 +257,9 @@ CHARTS = [
      "kind": "hm", "tf": "1Y"},
     {"id": "gdp_imf", "tp": "gdp", "lab": "IMF forecasts", "title": "GDP Growth Forecasts (G20)",
      "sub": "Real GDP, % change on a year earlier · IMF World Economic Outlook, this year and next year",
-     "src": "IMF World Economic Outlook", "kind": "xb", "x": "imf:NGDP_RPCH:2", "ser": [], "u": "%"},
+     "src": "IMF World Economic Outlook", "kind": "xb", "x": "imf:NGDP_RPCH:2|gep", "ser": [], "u": "%",
+     "src2": "World Bank Global Economic Prospects",
+     "sub2": "Real GDP, % change on a year earlier · World Bank Global Economic Prospects, this year and next year"},
     {"id": "gdp_us", "tp": "gdp", "lab": "US GDP", "title": "US Real GDP Growth",
      "sub": "% change on the quarter at an annual rate (bars) · Atlanta Fed GDPNow nowcast (line)",
      "src": "BEA · Atlanta Fed via FRED", "kind": "ts", "tf": "5Y",
@@ -288,7 +308,9 @@ CHARTS = [
     # ---- Trade & Capital Flows
     {"id": "trd_ca", "tp": "trd", "lab": "Current account", "title": "Current Account Balance by Country (G20)",
      "sub": "% of GDP · current year, IMF estimate · surplus (+) / deficit (−)", "src": "IMF World Economic Outlook",
-     "kind": "xb", "x": "imf:BCA_NGDPD", "ser": [{"n": "Current account", "c": TEAL}], "u": "%", "signc": [TEAL, BROWN]},
+     "kind": "xb", "x": "imf:BCA_NGDPD|wb:ca", "ser": [{"n": "Current account", "c": TEAL}], "u": "%",
+     "signc": [TEAL, BROWN], "src2": "World Bank (latest year)",
+     "sub2": "% of GDP · latest year per country · surplus (+) / deficit (−)"},
     {"id": "trd_us", "tp": "trd", "lab": "US trade balance", "title": "US Trade in Goods & Services",
      "sub": "Trade balance, USD bn per month (bars) · exports and imports, USD bn (lines, right)",
      "src": "Census Bureau · BEA via FRED", "kind": "ts", "tf": "5Y",
@@ -340,12 +362,22 @@ def _get(url, params=None, accept=None, timeout=20):
         return 0, ""
 
 
-def _get_retry(url, params=None, accept=None, timeout=20):
+def _get_retry(url, params=None, accept=None, timeout=20, src=None):
+    """Bir kez yeniden dener (429 → 4 sn bekler). src verilirse başarısızlık nedeni _ERR'e yazılır."""
     st_, txt = _get(url, params, accept, timeout)
     if st_ in (0, 429, 500, 502, 503, 504):
-        time.sleep(1.5)
+        time.sleep(4.0 if st_ == 429 else 1.5)
         st_, txt = _get(url, params, accept, timeout)
+    if src and st_ != 200:
+        _note(src, st_)
     return st_, txt
+
+
+_ERR = globals().get("_ERR") or {}      # kaynak → son başarısızlık nedeni (bileşende gösterilir)
+
+
+def _note(src, st_):
+    _ERR[src] = "no connection / timeout" if not st_ else ("rate limited (HTTP 429)" if st_ == 429 else f"HTTP {st_}")
 
 
 def _rnd(x, sig=5):
@@ -410,41 +442,47 @@ def fetch_fred_one(sid, freq):
     prm = {"id": sid, "cosd": START_W if freq == "w" else START}
     if freq == "d":
         prm.update({"fq": "Monthly", "fam": "avg"})
-    st_, txt = _get_retry(FRED_URL, params=prm, timeout=25)
-    if st_ != 200 and freq == "d":
+    st_, txt = _get_retry(FRED_URL, params=prm, timeout=25, src="fred")
+    if st_ != 200 and st_ not in (0, 403) and freq == "d":
         prm.pop("fq", None)
         prm.pop("fam", None)
-        st_, txt = _get_retry(FRED_URL, params=prm, timeout=25)
+        st_, txt = _get_retry(FRED_URL, params=prm, timeout=25, src="fred")
     if st_ != 200:
-        return None
+        return None, st_
     obs = parse_fred_csv(txt)
+    if not obs:
+        _ERR["fred"] = "unexpected answer (no CSV)"
     if freq == "d" and _looks_daily(obs):
         obs = _monthly_avg(obs)
-    return obs or None
+    return (obs or None), st_
 
 
 def fetch_fred(ids=None):
-    """Tüm FRED serileri (6 paralel istek). FRED hiç yanıt vermiyorsa (ilk 10 istek boş, hiç başarı yok) kalanlar
-    denenmez — arka plan yenilemesi dakikalarca asılı kalmasın."""
+    """Tüm FRED serileri (3 paralel istek — FRED yoğun istekleri kısıtlar). FRED hiç yanıt vermiyorsa / reddediyorsa
+    (ilk 8 istek bağlantısız ya da HTTP 403, hiç başarı yok) kalanlar denenmez — yenileme asılı kalmasın."""
     ids = dict(ids or FRED)
     res = {}
     cnt = {"ok": 0, "bad": 0}
+    _ERR.pop("fred", None)
 
     def one(sid):
-        if cnt["ok"] == 0 and cnt["bad"] >= 10:
+        if cnt["ok"] == 0 and cnt["bad"] >= 8:
             return sid, None
         try:
-            obs = fetch_fred_one(sid, ids[sid])
+            obs, st_ = fetch_fred_one(sid, ids[sid])
         except Exception:
-            obs = None
-        cnt["ok" if obs else "bad"] += 1
+            obs, st_ = None, 0
+        if obs:
+            cnt["ok"] += 1
+        elif st_ in (0, 403):
+            cnt["bad"] += 1
         return sid, obs
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=3) as ex:
         for sid, obs in ex.map(one, list(ids)):
             if obs:
                 res[sid] = {"f": {"d": "m"}.get(ids[sid], ids[sid]), "o": [[d, _rnd(v)] for d, v in obs]}
-    return res, len(res) == len(ids)
+    return res, len(res) >= len(ids) - 3
 
 
 # ----------------------------------------------------------------------
@@ -479,9 +517,10 @@ def _period_to_date(tp, freq):
 
 def fetch_ecb():
     res = {}
+    _ERR.pop("ecb", None)
     for k, (flow, key) in ECB_SER.items():
-        st_, txt = _get_retry(ECB_URL.format(flow=flow, key=key),
-                              params={"format": "csvdata", "startPeriod": START[:7]}, accept="text/csv", timeout=25)
+        st_, txt = _get_retry(ECB_URL.format(flow=flow, key=key), params={"format": "csvdata", "startPeriod": START[:7]},
+                              accept="text/csv", timeout=25, src="ecb")
         if st_ != 200:
             continue
         obs = []
@@ -532,9 +571,10 @@ def parse_imf_all(js, code, cy):
 def fetch_imf(cy=None):
     cy = cy or _now().year
     res = {}
+    _ERR.pop("imf", None)
 
     def one(code):
-        st_, txt = _get_retry(IMF_URL + code, accept="application/json", timeout=30)
+        st_, txt = _get_retry(IMF_URL + code, accept="application/json", timeout=30, src="imf")
         if st_ != 200:
             return code, None
         try:
@@ -599,22 +639,74 @@ def parse_wb_gold(total_rows, xgold_rows):
     return out
 
 
-def fetch_wb():
+def parse_wb_agg(rows):
+    """Bölge serileri (WLD / HIC / LMY) → {grup: {yıl: v}}."""
+    out = {}
+    for r in rows:
+        g = str((r or {}).get("countryiso3code") or "").upper()
+        v = _num((r or {}).get("value"))
+        y = str((r or {}).get("date") or "")
+        if g in WB_GROUPS and v is not None and y.isdigit():
+            out.setdefault(g, {})[y] = round(v, 2)
+    return out
+
+
+def parse_wb_years(rows):
+    """Ülke başına yıllar (GEP tahminleri) → {iso3: {yıl: v}}."""
+    out = {}
+    known = mc.COUNTRY if mc is not None else None
+    for r in rows:
+        iso = str((r or {}).get("countryiso3code") or "").upper()
+        v = _num((r or {}).get("value"))
+        y = str((r or {}).get("date") or "")
+        if iso and v is not None and y.isdigit() and (known is None or iso in known):
+            out.setdefault(iso, {})[y] = round(v, 2)
+    return out
+
+
+def fetch_wb(cy=None):
+    """Kredi faizi, altın değeri + IMF yedekleri: dünya / yüksek gelir / düşük-orta gelir büyüme ve enflasyonu,
+    ülke bazında cari denge ve bütçe dengesi (% GSYH), Global Economic Prospects büyüme tahminleri."""
+    cy = cy or _now().year
     res = {}
+    _ERR.pop("wb", None)
+    js = "application/json"
     st_, txt = _get_retry(WB_URL.format(code="FR.INR.LEND"), params={"format": "json", "mrnev": 1, "per_page": 500},
-                          accept="application/json", timeout=25)
+                          accept=js, timeout=25, src="wb")
     if st_ == 200:
         d = parse_wb_latest(_wb_rows(txt))
         if d:
             res["lend"] = d
     prm = {"format": "json", "mrv": 5, "per_page": 2000}
-    s1, t1 = _get_retry(WB_URL.format(code="FI.RES.TOTL.CD"), params=prm, accept="application/json", timeout=30)
-    s2, t2 = _get_retry(WB_URL.format(code="FI.RES.XGLD.CD"), params=prm, accept="application/json", timeout=30)
+    s1, t1 = _get_retry(WB_URL.format(code="FI.RES.TOTL.CD"), params=prm, accept=js, timeout=30, src="wb")
+    s2, t2 = _get_retry(WB_URL.format(code="FI.RES.XGLD.CD"), params=prm, accept=js, timeout=30, src="wb")
     if s1 == 200 and s2 == 200:
         d = parse_wb_gold(_wb_rows(t1), _wb_rows(t2))
         if d:
             res["gold"] = d
-    return res, len(res) == 2
+    agg = {}
+    for code, k in WB_AGG.items():
+        st_, txt = _get_retry(WB_URLC.format(c=";".join(WB_GROUPS), code=code),
+                              params={"format": "json", "date": f"1980:{cy}", "per_page": 1000}, accept=js, timeout=25,
+                              src="wb")
+        d = parse_wb_agg(_wb_rows(txt)) if st_ == 200 else {}
+        if d:
+            agg[k] = d
+    if agg:
+        res["agg"] = agg
+    for code, k in WB_CTRY.items():
+        st_, txt = _get_retry(WB_URL.format(code=code), params={"format": "json", "mrnev": 1, "per_page": 500},
+                              accept=js, timeout=25, src="wb")
+        d = parse_wb_latest(_wb_rows(txt)) if st_ == 200 else {}
+        if d:
+            res[k] = d
+    st_, txt = _get_retry(WB_URL.format(code="NYGDPMKTPKDZ"),
+                          params={"format": "json", "source": 27, "date": f"{cy}:{cy + 1}", "per_page": 1000},
+                          accept=js, timeout=25, src="wb")
+    d = parse_wb_years(_wb_rows(txt)) if st_ == 200 else {}
+    if d:
+        res["gep"] = d
+    return res, len(res) >= 5
 
 
 # ----------------------------------------------------------------------
@@ -663,14 +755,30 @@ def fetch_oecd(dims=None):
         return {}, False, dims
     agency, flow, ver = mc.OECD_FLOW
     areas = "+".join(iso for iso, _ in HEAT)
-    prm = {"startPeriod": f"{HEAT_START - 1}-Q1", "dimensionAtObservation": "AllDimensions", "format": "csvfile"}
+    prm = {"startPeriod": f"{HEAT_START - 1}-01", "dimensionAtObservation": "AllDimensions", "format": "csvfile"}
+    _ERR.pop("oecd", None)
 
     def go(dl):
         sel = {"REF_AREA": areas, "FREQ": "Q", "MEASURE": "B1GQ"}
         key = ".".join(sel.get(d, "") for d in dl)
-        st_, txt = _get(f"{OECD_BASE}data/{agency},{flow},{ver}/{key}", params=prm, timeout=45)
-        return st_, (parse_oecd_gdpq(mc.parse_sdmx(txt)) if st_ == 200 else {})
+        url = f"{OECD_BASE}data/{agency},{flow},{ver}/{key}"
+        st_, txt = _get(url, params=prm, timeout=60)
+        if st_ in (0, 429, 503):
+            time.sleep(6.0)
+            st_, txt = _get(url, params=prm, timeout=60)
+        if st_ != 200:
+            _note("oecd", st_)
+            return st_, {}
+        d = parse_oecd_gdpq(mc.parse_sdmx(txt))
+        if not d:
+            _ERR["oecd"] = "no quarterly GDP rows in the answer"
+        return st_, d
 
+    if not dims:                        # Global Macro modülü boyut sırasını zaten öğrendiyse onu kullan
+        try:
+            dims = ((mc._ST.get("snap") or {}).get("oecd_dims")) or None
+        except Exception:
+            dims = None
     dl = list(dims or mc.OECD_DIMS)
     st_, d = go(dl)
     if d:
@@ -766,8 +874,8 @@ def _parse_ref(ref):
         div = _num(d) or 1.0
     p = ref.split(":")
     src = p[0]
-    if src == "i":
-        return src, p[1] + ":" + (p[2] if len(p) > 2 else "WEOWORLD"), "lvl", div
+    if src in ("i", "w"):
+        return src, p[1] + ":" + (p[2] if len(p) > 2 else ("WEOWORLD" if src == "i" else "WLD")), "lvl", div
     return src, p[1] if len(p) > 1 else "", p[2] if len(p) > 2 else "lvl", div
 
 
@@ -787,6 +895,11 @@ def resolve(ref, snap, cy):
             o = sorted([f"{y}-01-01", v] for y, v in g.items() if str(y).isdigit() and int(y) <= cy + 5)
             raw = {"f": "a", "o": o} if o else None
             pj = cy
+        elif src == "w":
+            code, grp = sid.split(":", 1)
+            g = ((((snap.get("wb") or {}).get("d") or {}).get("agg") or {}).get(WB_AGG.get(code, "")) or {}).get(grp) or {}
+            o = sorted([f"{y}-01-01", v] for y, v in g.items() if str(y).isdigit())
+            raw = {"f": "a", "o": o} if o else None
         if not raw or not raw.get("o"):
             continue
         f, obs = transform(raw, tr, div)
@@ -818,8 +931,15 @@ def _plabel(p, est=False):
 
 
 def xbars(ch, snap, macro, cy):
-    """Ülke çubukları: [{'i','a2','n','v':[…],'p':[…]}] (en az bir değer dolu)."""
-    x = ch.get("x") or ""
+    """Ülke çubukları (yedeklerle, '|'): ([{'i','a2','n','v':[…],'p':[…]}], kullanılan kaynak)."""
+    for alt in str(ch.get("x") or "").split("|"):
+        rows = _xbars1(alt.strip(), snap, macro, cy)
+        if rows:
+            return rows, alt.strip()
+    return [], None
+
+
+def _xbars1(x, snap, macro, cy):
     rows = []
     if x.startswith("macro:"):
         k = x.split(":", 1)[1]
@@ -850,6 +970,23 @@ def xbars(ch, snap, macro, cy):
                 rows.append({"i": iso, "a2": a2, "n": n, "v": v, "p": pp})
         return rows
     wb = (snap.get("wb") or {}).get("d") or {}
+    if x.startswith("wb:"):
+        d = wb.get(x.split(":", 1)[1]) or {}
+        for iso in _g20():
+            if iso in d:
+                a2, n = _cinfo(iso)
+                rows.append({"i": iso, "a2": a2, "n": n, "v": [d[iso][0]], "p": [d[iso][1] + " · World Bank"]})
+        return rows
+    if x == "gep":
+        d = wb.get("gep") or {}
+        for iso in _g20():
+            ys = d.get(iso) or {}
+            v = [ys.get(str(cy)), ys.get(str(cy + 1))]
+            if any(z is not None for z in v):
+                a2, n = _cinfo(iso)
+                rows.append({"i": iso, "a2": a2, "n": n, "v": v,
+                             "p": [f"{cy} World Bank est.", f"{cy + 1} World Bank forecast"]})
+        return rows
     if x == "rates":
         keys = list((mc.IND_KEYS if mc is not None else []))
         j = keys.index("rate") if "rate" in keys else -1
@@ -914,7 +1051,7 @@ def build_payload(snap, macro=None, today=None):
     today = today or _now()
     cy = today.year
     snap = snap or {}
-    S, used, X = {}, {}, {}
+    S, used, X, XU = {}, {}, {}, {}
     for chd in CHARTS:
         if chd["kind"] == "ts":
             for s in chd["ser"]:
@@ -925,19 +1062,22 @@ def build_payload(snap, macro=None, today=None):
                     S[s["r"]] = enc
                     used[s["r"]] = alt
         elif chd["kind"] == "xb":
-            rows = xbars(chd, snap, macro, cy)
+            rows, alt = xbars(chd, snap, macro, cy)
             if rows:
                 X[chd["id"]] = rows
+                XU[chd["id"]] = alt
     hm = heat(snap)
     status = []
     for k in ("fred", "oecd", "imf", "ecb", "wb"):
         e = snap.get(k) or {}
-        status.append({"k": SRC_NAMES[k], "ok": bool(e.get("ok")), "n": len(e.get("d") or {}), "t": e.get("t") or 0})
+        status.append({"k": SRC_NAMES[k], "ok": bool(e.get("ok")), "n": len(e.get("d") or {}), "t": e.get("t") or 0,
+                       "err": "" if e.get("ok") else str(e.get("err") or ("loading" if not e else ""))})
     if macro:
         status.append({"k": "Global Macro", "ok": True, "n": len(macro.get("c") or []), "t": macro.get("t") or 0})
     xs = {"gdp_imf": [{"n": f"{cy}", "c": BLUE}, {"n": f"{cy + 1}", "c": TEAL}]}
     p = meta()
-    p.update({"t": snap.get("t") or 0, "cy": cy, "S": S, "used": used, "X": X, "xs": xs, "H": hm, "status": status})
+    p.update({"t": snap.get("t") or 0, "cy": cy, "S": S, "used": used, "X": X, "XU": XU, "xs": xs, "H": hm,
+              "status": status})
     return p
 
 
@@ -977,17 +1117,22 @@ def _usable(snap):
     return bool(snap) and any(((snap.get(k) or {}).get("d")) for k in SRC_NAMES)
 
 
-def refresh(prev=None, on_part=None, today=None):
+def refresh(prev=None, on_part=None, today=None, only=None):
     """Beş kaynağı paralel çeker; biten her kaynakta on_part(ara görüntü). Başarısız kaynakta önceki veri korunur,
     kısmi başarıda eksik seriler eski veriden tamamlanır."""
     prev = prev or {}
     today = today or _now()
     now_t = time.time()
-    jobs = {"fred": fetch_fred, "imf": lambda: fetch_imf(today.year), "ecb": fetch_ecb, "wb": fetch_wb,
-            "oecd": lambda: fetch_oecd(prev.get("oecd_dims"))}
+    def fred_job():                     # kısmi yenilemede yalnızca eksik FRED serileri
+        have = ((prev.get("fred") or {}).get("d") or {}) if only else {}
+        data, _ = fetch_fred({k: v for k, v in FRED.items() if k not in have})
+        return data, len(set(have) | set(data)) >= len(FRED) - 3
+
+    jobs = {"fred": fred_job, "imf": lambda: fetch_imf(today.year), "ecb": fetch_ecb,
+            "wb": lambda: fetch_wb(today.year), "oecd": lambda: fetch_oecd(prev.get("oecd_dims"))}
+    if only:
+        jobs = {k: v for k, v in jobs.items() if k in only}
     snap = {k: v for k, v in prev.items() if k in SRC_NAMES}
-    for k in list(snap):
-        snap[k] = dict(snap[k], ok=False)
     dims = prev.get("oecd_dims")
     with ThreadPoolExecutor(max_workers=5) as ex:
         futs = {ex.submit(fn): k for k, fn in jobs.items()}
@@ -1001,24 +1146,25 @@ def refresh(prev=None, on_part=None, today=None):
             if k == "oecd" and r:
                 dims = r[2]
             old = (prev.get(k) or {}).get("d") or {}
+            err = "" if ok else (_ERR.get(k) or "incomplete answer")
             if data:
-                if not ok and old:
+                if old:                     # başarısız / eksik parçalar son başarılı veriden kalır
                     m_ = dict(old)
                     m_.update(data)
                     data = m_
-                snap[k] = {"d": data, "ok": bool(ok), "t": now_t}
+                snap[k] = {"d": data, "ok": bool(ok), "t": now_t, "err": err}
             elif old:
-                snap[k] = dict(prev[k], ok=False)
+                snap[k] = dict(prev[k], ok=False, err=err)
             else:
-                snap[k] = {"d": {}, "ok": False, "t": 0}
+                snap[k] = {"d": {}, "ok": False, "t": 0, "err": err}
             if on_part is not None:
                 try:
                     part = dict(snap)
-                    part.update({"v": ECON_VERSION, "t": now_t, "oecd_dims": dims})
+                    part.update({"v": ECON_VERSION, "t": prev.get("t") if only else now_t, "oecd_dims": dims})
                     on_part(part)
                 except Exception:
                     pass
-    snap.update({"v": ECON_VERSION, "t": now_t, "oecd_dims": dims})
+    snap.update({"v": ECON_VERSION, "t": (prev.get("t") or now_t) if only else now_t, "oecd_dims": dims})
     if _usable(snap):
         save_snapshot(snap)
     return snap
@@ -1030,12 +1176,12 @@ def _set_snap(snap):
             _ST["snap"], _ST["payload"] = snap, None
 
 
-def _bg_refresh():
+def _bg_refresh(only=None):
     try:
         with _LOCK:
             prev = _ST["snap"]
         prev = prev if _usable(prev) else (load_snapshot() or {})
-        _set_snap(refresh(prev, on_part=_set_snap))
+        _set_snap(refresh(prev, on_part=_set_snap, only=only))
     except Exception:
         pass
     finally:
@@ -1043,17 +1189,17 @@ def _bg_refresh():
             _ST["busy"] = False
 
 
-def start_refresh(min_gap=RETRY_FAIL):
+def start_refresh(min_gap=RETRY_FAIL, only=None):
     with _LOCK:
         if _ST["busy"] or (_ST["last_try"] and time.time() - _ST["last_try"] < min_gap):
             return False
         _ST["busy"] = True
         _ST["last_try"] = time.time()
-    threading.Thread(target=_bg_refresh, name="pulse-econ", daemon=True).start()
+    threading.Thread(target=_bg_refresh, kwargs={"only": only}, name="pulse-econ", daemon=True).start()
     return True
 
 
-def get_econ(wait=8.0, macro=None):
+def get_econ(wait=4.0, macro=None):
     """Bileşen yükü — her zaman tanımları içerir; veri yoksa (ilk açılış) en çok `wait` sn bekler, gelen ilk
     kaynaklarla döner. 6 saatten eski veri arka planda yenilenir."""
     with _LOCK:
@@ -1075,8 +1221,14 @@ def get_econ(wait=8.0, macro=None):
             time.sleep(0.2)
         with _LOCK:
             snap = _ST["snap"]
+    elif snap.get("v") != ECON_VERSION:         # yeni sürüm (ör. yeni yedek kaynaklar) → bir kez tam yenile
+        start_refresh(min_gap=60)
     elif time.time() - float(snap.get("t") or 0) > TTL:
         start_refresh()
+    else:                               # v5.21b: başarısız kaynaklar 10 dakikada bir yeniden denenir
+        failed = [k for k in SRC_NAMES if not (snap.get(k) or {}).get("ok")]
+        if failed:
+            start_refresh(min_gap=RETRY_PART, only=failed)
     mt = (macro or {}).get("t") if macro else None
     key = (id(snap), (snap or {}).get("t"), mt, _now().year)
     with _LOCK:

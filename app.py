@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.21"
+APP_VERSION = "5.22"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -3503,15 +3503,29 @@ def _econ_section():
         H('<div class="muted small" style="margin-top:10px">The Macro &amp; Economic Data module needs '
           '<code>econ.py</code> next to app.py on GitHub.</div>')
         return
-    try:
-        mp = mc.get_macro(wait=0) if mc is not None else None
-    except Exception:
-        mp = None
     with st.spinner("Loading macro & economic data (FRED · OECD · IMF · ECB · World Bank)…"):
         try:
-            data = ec.get_econ(wait=8, macro=mp)
-        except Exception:           # veri katmanında beklenmedik hata → yalnızca tanımlar (grafikler 'loading')
-            data = None
+            ec.get_econ(wait=4, macro=_econ_mp())   # ilk açılışta yenilemeyi başlatır (en çok 4 sn bekler)
+        except Exception:
+            pass
+    if econ_poll is not None and ec.is_loading():
+        econ_poll()                 # v5.21b: veriler gelirken bölüm 6 sn'de bir kendini yeniler
+    else:
+        _econ_render()
+
+
+def _econ_mp():
+    try:
+        return mc.get_macro(wait=0) if mc is not None else None
+    except Exception:
+        return None
+
+
+def _econ_render():
+    try:
+        data = ec.get_econ(wait=0, macro=_econ_mp())
+    except Exception:               # veri katmanında beklenmedik hata → yalnızca tanımlar (grafikler 'loading')
+        data = None
     if not data:
         data = ec.meta()
     html = ch.econ_html({"c": _lt_colors(), "light": LIGHT, "d": data, "h": ECON_H})
@@ -3522,6 +3536,21 @@ def _econ_section():
         except Exception:
             pass
     components.html(html, height=ECON_H)
+
+
+def _econ_poll_impl():
+    """Nachladen: zeigt den aktuellen Stand; sind alle Quellen fertig, einmal die ganze Seite neu (Nachladen endet)."""
+    _econ_render()
+    if ec is not None and not ec.is_loading():
+        st.rerun()
+
+
+econ_poll = None
+if _frag0 is not None:
+    try:
+        econ_poll = _frag0(run_every=6)(_econ_poll_impl)
+    except TypeError:
+        econ_poll = None
 
 
 if _frag0 is not None:              # sekme değişimi yalnızca bu bölümü yeniden çalıştırır (sayfanın tamamını değil)
