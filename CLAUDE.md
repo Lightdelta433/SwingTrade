@@ -71,6 +71,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `n2` label a fallback. Never invented: missing → "n/a" plus the reason from the status line (`_ERR`). Snapshot
   `.pulse_data/econ_snapshot.json` (version-tagged), TTL 3 h, failed sources retry every 10 min (`RETRY_GAP`).
   Watchlist News next to it stretches to the left column's height and scrolls (`.st-key-mk_news` / `mk_news_list`).
+- Markets right column (v5.26): the "Indicators" header in `render_tech` is a click-only toggle (`st.button` key
+  `ind_tog`, `_toggle_ind`, state `ss["ind_open"]`, default collapsed). Collapsed: only the header with the overall
+  signal; the watchlist below (`render_watchlist_compact`) gets `max_h` for all rows (62 px per row). Expanded: tiles +
+  indicator rows, watchlist back to 300 px.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

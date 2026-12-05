@@ -1,4 +1,15 @@
-# Pulse — Market Dashboard (Streamlit) · v5.25 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.26 · Backtest Lab v1.3
+
+## Neu in v5.26 (Deutsch) — Indikatoren einklappbar, Watchlist in voller Länge
+
+**Dateien:** `app.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.26), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* **Markets, rechte Spalte:** Die Kopfzeile „Indicators · … on your chart + … auto-picked“ ist jetzt ein Klapp-Schalter
+  mit Pfeil. Standard: eingeklappt — nur die Kopfzeile mit dem Gesamtsignal (Sell / Neutral / Buy) bleibt sichtbar.
+* **Eingeklappt** rutscht die Watchlist nach oben und zeigt alle Werte in voller Länge ohne Scrollen; **ausgeklappt**
+  erscheinen Sell/Neutral/Buy-Zahlen und alle Indikator-Zeilen wieder, die Watchlist ist wie bisher 300 px hoch.
+* Der Schalter ist ein reiner Knopf (kein Eingabefeld, keine Bildschirmtastatur auf dem iPad).
 
 ## Neu in v5.25 (Deutsch) — US-Einkommen & Konsum ohne Schlüssel
 
