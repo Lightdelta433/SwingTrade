@@ -9,7 +9,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Modules: `app.py` (UI and pages), `backend.py` (storage, logins, profiles, demo accounts, bots, monitor, mail),
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
-  `econ.py` (Macro & Economic Data, v5.21–5.23),
+  `econ.py` (Macro & Economic Data, v5.21–5.24),
   `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -51,29 +51,23 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   key `lt_quote`) closes the right column under Short Interest. Quote texts live in `mock_data` (`_FG_QUOTE`,
   `LT_QUOTE_RULE1`, `LT_QUOTE_LEVERAGE`). The app's CSS has no `--panel` / `--acc` variables: use literal colors or
   `var(--x, #fallback)`. Streamlit gives markdown blocks `margin-bottom:-1rem` — reset it when a card ends with H().
-- Markets → Macro & Economic Data (v5.21): sits directly under the Global Macro map / Top 10, inside the same frame
-  (`_econ_section()` after `macro_live()`). No dropdowns — only pill buttons: 10 topic pills (inactive `#2A2A2E` with
-  light text, active `#FFFFFF` with black text), compact sub-pills per topic, timeframe buttons 1Y · 5Y · 10Y · All at
-  the bottom left (disabled for country comparisons). Chart definitions (`TOPICS`, `CHARTS`, TradingView colours) live
-  in `econ.py`; the HTML/JS is `chart._ECON_HTML` (`econ_html`), embedded with `st.iframe` (fallback
-  `components.html`), height `ECON_H`. Selection is client-side (localStorage `pulse-econ-1`), no rerun. Data: FRED
-  fredgraph.csv (no key), OECD KEI quarterly GDP (heatmap; FRED real-GDP levels as fallback), IMF DataMapper (one
-  request returns all countries + WEOWORLD / ADVEC / OEMDC), ECB 3M Euribor, World Bank (lending rate; gold value =
-  FI.RES.TOTL.CD − FI.RES.XGLD.CD) and the macro.py payload for G20 bars. Never invented: missing → "n/a". Snapshot
-  `.pulse_data/econ_snapshot.json`, TTL 6 h, background refresh. Series refs: `f:ID[:yoy|mom|diff|inv][/div]`,
-  `i:CODE:GROUP`, `w:CODE:GROUP` (World Bank aggregates WLD / HIC / LMY), `e:KEY`, alternatives with `|`; country
-  bars `x` likewise (`imf:…|wb:ca|gep`), with `src2` / `sub2` / `n2` labels when the fallback is used. v5.22: the IMF
-  DataMapper is blocked from Streamlit Cloud (the macro map gets no IMF data either) → World Bank fallbacks; failed
-  sources retry every 10 min (`RETRY_PART`, FRED fetches only missing series); while `ec.is_loading()` the section is
-  a fragment with `run_every=6` (`econ_poll`) that calls `st.rerun()` once loading ends; the status line shows the
-  reason per source (`_ERR`). v5.23: FRED is fetched in batches (`_fred_batch`, `id=A,B,C` with comma lists for
-  cosd / fq / fam, ≤ 10 per request, singles only for gaps, none when FRED answers 0 / 403); optional `FRED_API_KEY`
-  in Streamlit secrets → official FRED API (`ec.set_fred_key`, never logged). Fallback refs when FRED fails:
-  `o:MEASURE:AREA[:yoy|mom]` (OECD KEI monthly: UNEMP, IR3TIB, IRLT, CP, PRVM, TOVM, CCICP, H_EARN; `o:SPREAD:USA`),
-  `b:SPP:XX:yoy` (BIS property prices), `e:FX_EUR|FX_CNY|FX_JPY` (ECB, USD per unit), `y:TICKER` (Yahoo monthly
-  close). KEI GDP code is `B1GQ_Q` (not `B1GQ`); heatmap picks the newest of OECD / FRED levels / World Bank GEM
-  (`NYGDPMKTPSAKD`, source 15). Watchlist News next to it stretches to the left column's height and scrolls
-  (`.st-key-mk_news` / `mk_news_list`).
+- Markets → Macro & Economic Data (v5.21, owner's focus since v5.24): directly under the Global Macro map / Top 10,
+  inside the same frame (`_econ_section()` after `macro_live()`). Only 3 topics — Banking & Finance · Consumer · Labor
+  Market — as pill buttons (inactive `#2A2A2E` with light text, active `#FFFFFF` with black text), sub-pills per chart,
+  timeframe buttons 1Y · 5Y · 10Y · All bottom left (disabled for country comparisons). No dropdowns. Definitions
+  (`TOPICS`, `CHARTS`, TradingView colours, `need` = sources a chart depends on) live in `econ.py`; the HTML/JS is
+  `chart._ECON_HTML` (`econ_html`), embedded with `st.iframe` (fallback `components.html`), height `ECON_H`; selection
+  client-side (localStorage `pulse-econ-1`). While `ec.is_loading()` the section is a fragment (`econ_poll`,
+  `run_every=6`) that calls `st.rerun()` once loading ends.
+- Data sources (only what answers Streamlit Cloud; FRED times out and the IMF DataMapper is blocked there — do not use
+  them): OECD KEI monthly (`o:MEASURE:AREA[:yoy|mom|diff]`, measures IR3TIB IRLT UNEMP EMP H_EARN TOVM CCICP, areas
+  USA EA20 CHN DEU GBR ITA JPN, one request), BLS API v1 without key (`l:SERIES`, POST, 10 years; DBnomics BLS mirror
+  as fallback; retried at most hourly — daily quota), BEA API (`a:CODE`, NIPA T20600 monthly; needs the owner's free
+  `BEA_API_KEY` secret via `ec.set_keys`, never logged), World Bank (lending rate; gold value = FI.RES.TOTL.CD −
+  FI.RES.XGLD.CD), ECB 3M Euribor (`e:EUR3M`), macro.py payload for G20 bars. `|` chains fallbacks; `src2` / `sub2` /
+  `n2` label a fallback. Never invented: missing → "n/a" plus the reason from the status line (`_ERR`). Snapshot
+  `.pulse_data/econ_snapshot.json` (version-tagged), TTL 3 h, failed sources retry every 10 min (`RETRY_GAP`).
+  Watchlist News next to it stretches to the left column's height and scrolls (`.st-key-mk_news` / `mk_news_list`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

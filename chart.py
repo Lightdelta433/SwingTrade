@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.23"
+CHART_VERSION = "5.24"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.23"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.24"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1971,10 +1971,10 @@ def vix_html(data):
     return _lt_fill(_LT_VIX_HTML, data)
 
 
-# v5.21 — Macro & Economic Data (Markets, Global Macro haritasının hemen altı): 10 konu düğmesi (Pill) → alt grafik
+# v5.21 — Macro & Economic Data (Markets, Global Macro haritasının hemen altı; v5.24: 3 konu): konu düğmeleri (Pill) → alt grafik
 # düğmeleri → zaman aralığı (1Y · 5Y · 10Y · All). Açılır liste yok; seçim tarayıcıda, sayfa yenilenmez (localStorage).
 # Veri: econ.get_econ() (FRED · OECD · IMF · ECB · Dünya Bankası + Global Macro anlık görüntüsü).
-_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.23">
+_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.24">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -2073,7 +2073,7 @@ svg{display:block;position:absolute;left:0;top:0;overflow:visible;touch-action:p
  padding:0 4px;font-weight:700;font-variant-numeric:tabular-nums}
 .ftr{margin-left:auto;color:var(--mut);font-size:11px;text-align:right}
 </style></head><body><div id="app">
-<div class="hd"><h3>Macro &amp; Economic Data</h3><span class="hs">10 topics · official statistics · pick a topic, then a chart</span>
+<div class="hd"><h3>Macro &amp; Economic Data</h3><span class="hs">official statistics, refreshed automatically · pick a topic, then a chart</span>
  <span class="st" id="st"></span></div>
 <div class="pills" id="p1" role="tablist" aria-label="Topic"></div>
 <div class="subs" id="p2" role="tablist" aria-label="Chart"></div>
@@ -2232,13 +2232,15 @@ function msg(t){ $("msg").innerHTML = "<div>" + t + "</div>"; $("msg").style.dis
 function noData(c){
   if(!P.S){ msg("Loading macro data… Pulse fetches the statistics in the background — this module fills in by itself.");
     return; }
-  const fr = (P.status || []).find(z => z.k === "FRED");
-  const needsFred = (c.ser || []).some(s => /^f:/.test(s.r));
-  if(P.loading) msg("Loading " + esc(c.src) + " … this chart fills in automatically.");
-  else if(needsFred && fr && !fr.ok && fr.err && fr.err !== "loading")
-    msg("FRED does not answer the Pulse server right now (" + esc(fr.err) + "). Pulse retries every 10 minutes.<br>" +
-      "Tip: a free FRED API key in the Streamlit secrets (<b>FRED_API_KEY</b>) makes these US charts load reliably.");
-  else msg("No data from " + esc(c.src) + " yet — this chart fills in automatically as soon as the source responds.");
+  if(P.loading){ msg("Loading " + esc(c.src) + " … this chart fills in automatically."); return; }
+  const stl = P.status || [];
+  const bad = (c.need || []).map(id => stl.find(z => z.id === id)).filter(z => z && !z.ok && z.err && z.err !== "loading");
+  if(bad.some(z => z.id === "bea" && /BEA_API_KEY/.test(z.err))){
+    msg("This chart comes straight from the official BEA interface, which needs a free key.<br>" +
+      "Add <b>BEA_API_KEY</b> to the Streamlit secrets (free sign-up at apps.bea.gov/API/signup) — it then fills in by itself.");
+    return; }
+  if(bad.length){ msg(bad.map(z => esc(z.k) + ": " + esc(z.err)).join(" · ") + "<br>Pulse retries automatically."); return; }
+  msg("No data from " + esc(c.src) + " yet — this chart fills in automatically as soon as the source responds.");
 }
 function draw(){
   clear();
