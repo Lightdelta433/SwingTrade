@@ -9,7 +9,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Modules: `app.py` (UI and pages), `backend.py` (storage, logins, profiles, demo accounts, bots, monitor, mail),
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
-  `econ.py` (Macro & Economic Data, v5.21),
+  `econ.py` (Macro & Economic Data, v5.21–5.23),
   `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -66,7 +66,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   DataMapper is blocked from Streamlit Cloud (the macro map gets no IMF data either) → World Bank fallbacks; failed
   sources retry every 10 min (`RETRY_PART`, FRED fetches only missing series); while `ec.is_loading()` the section is
   a fragment with `run_every=6` (`econ_poll`) that calls `st.rerun()` once loading ends; the status line shows the
-  reason per source (`_ERR`). Watchlist News next to it stretches to the left column's height and scrolls
+  reason per source (`_ERR`). v5.23: FRED is fetched in batches (`_fred_batch`, `id=A,B,C` with comma lists for
+  cosd / fq / fam, ≤ 10 per request, singles only for gaps, none when FRED answers 0 / 403); optional `FRED_API_KEY`
+  in Streamlit secrets → official FRED API (`ec.set_fred_key`, never logged). Fallback refs when FRED fails:
+  `o:MEASURE:AREA[:yoy|mom]` (OECD KEI monthly: UNEMP, IR3TIB, IRLT, CP, PRVM, TOVM, CCICP, H_EARN; `o:SPREAD:USA`),
+  `b:SPP:XX:yoy` (BIS property prices), `e:FX_EUR|FX_CNY|FX_JPY` (ECB, USD per unit), `y:TICKER` (Yahoo monthly
+  close). KEI GDP code is `B1GQ_Q` (not `B1GQ`); heatmap picks the newest of OECD / FRED levels / World Bank GEM
+  (`NYGDPMKTPSAKD`, source 15). Watchlist News next to it stretches to the left column's height and scrolls
   (`.st-key-mk_news` / `mk_news_list`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps

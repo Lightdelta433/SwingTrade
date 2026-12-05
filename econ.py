@@ -37,7 +37,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları ve OECD ısı haritası boş kalır
     mc = None
 
-ECON_VERSION = "5.22"
+ECON_VERSION = "5.23"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
@@ -89,6 +89,15 @@ FRED = {
     "FDHBFIN": "q", "FDHBFRBN": "q",
 }
 ECB_SER = {"EUR3M": ("FM", "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA")}       # 3 aylık Euribor, aylık ortalama
+ECB_FX = ("EXR", "M.USD+CNY+JPY.EUR.SP00.A")            # EUR referans kurları (aylık ort.) → USD başına EUR / CNY / JPY
+# v5.23: FRED Streamlit Cloud'dan yanıt vermezse yedekler — OECD KEI (aylık), BIS konut fiyatları, ECB kurları,
+#   Yahoo (Brent, bakır, dolar endeksi). İsteğe bağlı: FRED_API_KEY (ücretsiz) → resmi FRED API'si kullanılır.
+OECD_M_AREAS = ("USA", "EA20", "DEU", "FRA", "ITA", "GBR", "JPN", "CHN")
+OECD_M_MEAS = ("UNEMP", "IR3TIB", "IRLT", "CP", "PRVM", "TOVM", "CCICP", "H_EARN")
+BIS_SPP_URL = "https://stats.bis.org/api/v1/data/WS_SPP/{key}/all"
+BIS_SPP = ("US", "DE", "GB", "CN", "JP")
+YAHOO = ("BZ=F", "HG=F", "DX-Y.NYB")
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"
 IMF_CODES = ("NGDP_RPCH", "PCPIPCH", "BCA_NGDPD", "GGXCNL_NGDP")
 IMF_GROUPS = ("WEOWORLD", "ADVEC", "OEMDC")
 # v5.21b: IMF Streamlit Cloud'dan çoğu zaman erişilemez (bot koruması) → Dünya Bankası yedekleri
@@ -146,28 +155,31 @@ CHARTS = [
                 n2="Low & middle income")]},
     {"id": "gt_cmdty", "tp": "gt", "lab": "Oil & copper", "title": "Oil & Copper Prices",
      "sub": "Brent crude, USD per barrel (left) · copper, USD per metric ton (right) · monthly average",
-     "src": "EIA · IMF via FRED", "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:DCOILBRENTEU", "Brent crude", "line", ORANGE, "l", "$"),
-             _s("f:PCOPPUSDM", "Copper", "line", TEAL, "r", "$")]},
+     "src": "EIA · IMF via FRED", "kind": "ts", "tf": "5Y", "src2": "Yahoo Finance (futures, monthly close)",
+     "sub2": "Brent crude futures, USD per barrel (left) · COMEX copper, USD per pound (right) · monthly close",
+     "ser": [_s("f:DCOILBRENTEU|y:BZ=F", "Brent crude", "line", ORANGE, "l", "$"),
+             _s("f:PCOPPUSDM|y:HG=F", "Copper", "line", TEAL, "r", "$")]},
     {"id": "gt_usd", "tp": "gt", "lab": "US dollar", "title": "US Dollar Index (broad)",
      "sub": "Trade-weighted value of the dollar against major trading partners · Jan 2006 = 100 · monthly average",
-     "src": "Federal Reserve via FRED", "kind": "ts", "tf": "10Y",
-     "ser": [_s("f:DTWEXBGS", "Broad dollar index", "area", BLUE, "l", "")]},
+     "src": "Federal Reserve via FRED", "kind": "ts", "tf": "10Y", "src2": "ICE via Yahoo Finance (monthly close)",
+     "sub2": "US Dollar Index (DXY) against six major currencies · 1973 = 100 · monthly close",
+     "ser": [_s("f:DTWEXBGS|y:DX-Y.NYB", "Broad dollar index", "area", BLUE, "l", "", n2="US Dollar Index (DXY)")]},
     # ---- Inflation
     {"id": "inf_world", "tp": "inf", "lab": "By country", "title": "Inflation by Country (G20)",
      "sub": "Consumer prices, % change on a year earlier · latest release per country", "src": "OECD · IMF · World Bank",
      "kind": "xb", "x": "macro:infl", "ser": [{"n": "Inflation YoY", "c": AMBER}], "u": "%"},
     {"id": "inf_us", "tp": "inf", "lab": "US CPI & PCE", "title": "US Consumer Prices",
      "sub": "% change on a year earlier · headline CPI, core CPI and core PCE (the Fed's target measure)",
-     "src": "BLS · BEA via FRED", "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:CPIAUCSL:yoy", "CPI", "line", BLUE), _s("f:CPILFESL:yoy", "Core CPI", "line", TEAL),
+     "src": "BLS · BEA via FRED", "kind": "ts", "tf": "5Y", "src2": "OECD (headline CPI; core series need FRED)",
+     "ser": [_s("f:CPIAUCSL:yoy|o:CP:USA:yoy", "CPI", "line", BLUE), _s("f:CPILFESL:yoy", "Core CPI", "line", TEAL),
              _s("f:PCEPILFE:yoy", "Core PCE", "line", PINK)]},
     {"id": "inf_eu", "tp": "inf", "lab": "Europe HICP", "title": "Euro Area Inflation (HICP)",
      "sub": "Harmonised consumer prices, % change on a year earlier", "src": "Eurostat via FRED", "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:CP0000EZ19M086NEST:yoy", "Euro area", "line", BLUE),
-             _s("f:CP0000DEM086NEST:yoy", "Germany", "line", AMBER),
-             _s("f:CP0000FRM086NEST:yoy", "France", "line", VIOLET),
-             _s("f:CP0000ITM086NEST:yoy", "Italy", "line", TEAL)]},
+     "src2": "OECD", "sub2": "Consumer prices, % change on a year earlier",
+     "ser": [_s("f:CP0000EZ19M086NEST:yoy|o:CP:EA20:yoy", "Euro area", "line", BLUE),
+             _s("f:CP0000DEM086NEST:yoy|o:CP:DEU:yoy", "Germany", "line", AMBER),
+             _s("f:CP0000FRM086NEST:yoy|o:CP:FRA:yoy", "France", "line", VIOLET),
+             _s("f:CP0000ITM086NEST:yoy|o:CP:ITA:yoy", "Italy", "line", TEAL)]},
     {"id": "inf_exp", "tp": "inf", "lab": "Expectations", "title": "US Inflation Expectations",
      "sub": "5-year and 10-year breakeven inflation (bond market) · consumers' 1-year expectation (Univ. of Michigan)",
      "src": "Federal Reserve · Univ. of Michigan via FRED", "kind": "ts", "tf": "5Y",
@@ -176,7 +188,8 @@ CHARTS = [
     {"id": "inf_ppi", "tp": "inf", "lab": "Producer prices", "title": "US Producer vs Consumer Prices",
      "sub": "% change on a year earlier · PPI final demand (bars) and CPI (line)", "src": "BLS via FRED",
      "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:PPIFIS:yoy", "PPI final demand", "bar", VIOLET), _s("f:CPIAUCSL:yoy", "CPI", "line", AMBER)]},
+     "src2": "OECD (CPI only; PPI needs FRED)",
+     "ser": [_s("f:PPIFIS:yoy", "PPI final demand", "bar", VIOLET), _s("f:CPIAUCSL:yoy|o:CP:USA:yoy", "CPI", "line", AMBER)]},
     # ---- Labor Market
     {"id": "lab_world", "tp": "lab", "lab": "Unemployment by country", "title": "Unemployment Rate by Country (G20)",
      "sub": "% of the labour force · latest release per country", "src": "OECD · IMF · World Bank", "kind": "xb",
@@ -185,8 +198,9 @@ CHARTS = [
      "sub": "Monthly change in jobs, thousands (bars) · unemployment rate and average hourly earnings MoM (lines, right)",
      "src": "BLS via FRED", "kind": "ts", "tf": "5Y",
      "ser": [_s("f:PAYEMS:diff", "Payrolls change", "bar", BLUE, "l", "k"),
-             _s("f:UNRATE", "Unemployment rate", "line", TEAL, "r"),
-             _s("f:CES0500000003:mom", "Hourly earnings MoM", "line", VIOLET, "r")]},
+             _s("f:UNRATE|o:UNEMP:USA", "Unemployment rate", "line", TEAL, "r"),
+             _s("f:CES0500000003:mom|o:H_EARN:USA:mom", "Hourly earnings MoM", "line", VIOLET, "r",
+                n2="Hourly earnings MoM (manufacturing)")], "src2": "OECD (payrolls need FRED)"},
     {"id": "lab_claims", "tp": "lab", "lab": "Jobless claims", "title": "US Jobless Claims",
      "sub": "Initial claims, thousands per week (bars) · continuing claims, thousands (line, right)",
      "src": "US Dept. of Labor via FRED", "kind": "ts", "tf": "1Y",
@@ -206,10 +220,14 @@ CHARTS = [
     {"id": "con_retail", "tp": "con", "lab": "Retail sales", "title": "US Retail Sales",
      "sub": "% change on the month (bars) · % change on a year earlier (line, right)", "src": "Census Bureau via FRED",
      "kind": "ts", "tf": "1Y",
-     "ser": [_s("f:RSAFS:mom", "Retail sales MoM", "bar", BLUE), _s("f:RSAFS:yoy", "Retail sales YoY", "line", AMBER, "r")]},
+     "src2": "OECD (retail trade volume)", "sub2": "Retail trade volume, % change on the month (bars) and on a year earlier (line, right)",
+     "ser": [_s("f:RSAFS:mom|o:TOVM:USA:mom", "Retail sales MoM", "bar", BLUE, n2="Retail volume MoM"),
+             _s("f:RSAFS:yoy|o:TOVM:USA:yoy", "Retail sales YoY", "line", AMBER, "r", n2="Retail volume YoY")]},
     {"id": "con_sent", "tp": "con", "lab": "Sentiment", "title": "US Consumer Sentiment",
      "sub": "University of Michigan consumer sentiment index (1966 Q1 = 100)", "src": "Univ. of Michigan via FRED",
-     "kind": "ts", "tf": "10Y", "ser": [_s("f:UMCSENT", "Consumer sentiment", "area", TEAL, "l", "")]},
+     "kind": "ts", "tf": "10Y", "src2": "OECD (consumer confidence)",
+     "sub2": "OECD consumer confidence indicator for the US (long-term average = 100)",
+     "ser": [_s("f:UMCSENT|o:CCICP:USA", "Consumer sentiment", "area", TEAL, "l", "", n2="Consumer confidence")]},
     {"id": "con_credit", "tp": "con", "lab": "Consumer credit", "title": "US Consumer Credit & Card Delinquencies",
      "sub": "Consumer credit outstanding, % change on a year earlier (line) · credit-card delinquency rate, % (bars, right)",
      "src": "Federal Reserve via FRED", "kind": "ts", "tf": "10Y",
@@ -222,7 +240,8 @@ CHARTS = [
     {"id": "biz_ip", "tp": "biz", "lab": "US industry", "title": "US Industrial Production & Capacity Use",
      "sub": "Industrial production, % change on a year earlier (bars) · capacity utilization, % (line, right)",
      "src": "Federal Reserve via FRED", "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:INDPRO:yoy", "Industrial production YoY", "bar", BLUE),
+     "src2": "OECD (production; capacity use needs FRED)",
+     "ser": [_s("f:INDPRO:yoy|o:PRVM:USA:yoy", "Industrial production YoY", "bar", BLUE),
              _s("f:TCU", "Capacity utilization", "line", AMBER, "r")]},
     {"id": "biz_orders", "tp": "biz", "lab": "Durable goods", "title": "US Durable Goods Orders",
      "sub": "Durable goods orders, % change on the month (bars) · core capital goods orders, % YoY (line, right)",
@@ -253,7 +272,8 @@ CHARTS = [
              _s("f:A091RC1Q027SBEA", "Interest payments", "line", AMBER, "r", "$bn")]},
     # ---- Economic Growth
     {"id": "gdp_heat", "tp": "gdp", "lab": "GDP heatmap", "title": "GDP Growth Heatmap — 10 Largest Economies",
-     "sub": "Real GDP, % change on the same quarter a year earlier · newest quarter on top", "src": "OECD · FRED",
+     "sub": "Real GDP, % change on the same quarter a year earlier · newest quarter on top",
+     "src": "OECD · FRED · World Bank",
      "kind": "hm", "tf": "1Y"},
     {"id": "gdp_imf", "tp": "gdp", "lab": "IMF forecasts", "title": "GDP Growth Forecasts (G20)",
      "sub": "Real GDP, % change on a year earlier · IMF World Economic Outlook, this year and next year",
@@ -267,7 +287,8 @@ CHARTS = [
     {"id": "gdp_rec", "tp": "gdp", "lab": "Recession signals", "title": "US Recession Signals",
      "sub": "Sahm rule indicator (≥ 0.50 has signalled past recessions) · 10Y minus 3M Treasury spread (< 0 = inverted)",
      "src": "Federal Reserve via FRED", "kind": "ts", "tf": "10Y",
-     "ser": [_s("f:SAHMREALTIME", "Sahm rule", "line", PINK), _s("f:T10Y3M", "10Y − 3M spread", "line", TEAL)]},
+     "src2": "OECD (spread: 10Y yield minus 3M interbank rate)",
+     "ser": [_s("f:SAHMREALTIME", "Sahm rule", "line", PINK), _s("f:T10Y3M|o:SPREAD:USA", "10Y − 3M spread", "line", TEAL)]},
     # ---- Banking & Finance
     {"id": "bank_rates", "tp": "bank", "lab": "Policy & lending rates", "title": "Policy Rate vs Lending Rate (G20)",
      "sub": "Central bank policy rate (BIS, latest) vs average bank lending rate (World Bank, latest year), % per year",
@@ -279,14 +300,18 @@ CHARTS = [
     {"id": "bank_short", "tp": "bank", "lab": "Short-term rates", "title": "Short-Term Interest Rates: US · Euro Area · China",
      "sub": "3-month interbank rates, % per year (monthly average)", "src": "OECD · ECB via FRED / ECB Data Portal",
      "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:IR3TIB01USM156N", "United States", "line", ORANGE),
-             _s("e:EUR3M|f:IR3TIB01EZM156N", "Euro area (Euribor)", "line", BLUE),
-             _s("f:IR3TIB01CNM156N", "China (Shibor)", "line", PURPLE)]},
+     "src2": "OECD · ECB",
+     "ser": [_s("f:IR3TIB01USM156N|o:IR3TIB:USA", "United States", "line", ORANGE),
+             _s("e:EUR3M|f:IR3TIB01EZM156N|o:IR3TIB:EA20", "Euro area (Euribor)", "line", BLUE),
+             _s("f:IR3TIB01CNM156N|o:IR3TIB:CHN", "China (Shibor)", "line", PURPLE)]},
     {"id": "bank_10y", "tp": "bank", "lab": "10Y bond yields", "title": "10-Year Government Bond Yields",
      "sub": "% per year, monthly average", "src": "Federal Reserve · OECD via FRED", "kind": "ts", "tf": "5Y",
-     "ser": [_s("f:DGS10", "United States", "line", ORANGE), _s("f:IRLTLT01DEM156N", "Germany", "line", BLUE),
-             _s("f:IRLTLT01GBM156N", "United Kingdom", "line", TEAL), _s("f:IRLTLT01ITM156N", "Italy", "line", VIOLET),
-             _s("f:IRLTLT01JPM156N", "Japan", "line", PINK)]},
+     "src2": "OECD",
+     "ser": [_s("f:DGS10|o:IRLT:USA", "United States", "line", ORANGE),
+             _s("f:IRLTLT01DEM156N|o:IRLT:DEU", "Germany", "line", BLUE),
+             _s("f:IRLTLT01GBM156N|o:IRLT:GBR", "United Kingdom", "line", TEAL),
+             _s("f:IRLTLT01ITM156N|o:IRLT:ITA", "Italy", "line", VIOLET),
+             _s("f:IRLTLT01JPM156N|o:IRLT:JPN", "Japan", "line", PINK)]},
     # ---- Housing & Real Estate
     {"id": "hou_starts", "tp": "hou", "lab": "Starts & permits", "title": "US Housing Starts & Building Permits",
      "sub": "Thousands of units at an annual rate · starts (bars), permits (line)", "src": "Census Bureau via FRED",
@@ -295,9 +320,12 @@ CHARTS = [
     {"id": "hou_prices", "tp": "hou", "lab": "House prices", "title": "House Prices: US vs Germany, UK, China, Japan",
      "sub": "Residential property prices, % change on a year earlier · US = Case-Shiller national index",
      "src": "S&P · BIS via FRED", "kind": "ts", "tf": "10Y",
-     "ser": [_s("f:CSUSHPISA:yoy", "United States", "line", BLUE), _s("f:QDEN628BIS:yoy", "Germany", "line", AMBER),
-             _s("f:QGBN628BIS:yoy", "United Kingdom", "line", TEAL), _s("f:QCNN628BIS:yoy", "China", "line", PURPLE),
-             _s("f:QJPN628BIS:yoy", "Japan", "line", PINK)]},
+     "src2": "BIS residential property prices", "sub2": "Residential property prices, % change on a year earlier",
+     "ser": [_s("f:CSUSHPISA:yoy|b:SPP:US:yoy", "United States", "line", BLUE),
+             _s("f:QDEN628BIS:yoy|b:SPP:DE:yoy", "Germany", "line", AMBER),
+             _s("f:QGBN628BIS:yoy|b:SPP:GB:yoy", "United Kingdom", "line", TEAL),
+             _s("f:QCNN628BIS:yoy|b:SPP:CN:yoy", "China", "line", PURPLE),
+             _s("f:QJPN628BIS:yoy|b:SPP:JP:yoy", "Japan", "line", PINK)]},
     {"id": "hou_mort", "tp": "hou", "lab": "Mortgage rates", "title": "US Mortgage Rates",
      "sub": "Average fixed mortgage rate, % per year (weekly)", "src": "Freddie Mac via FRED", "kind": "ts", "tf": "5Y",
      "ser": [_s("f:MORTGAGE30US", "30-year fixed", "line", PINK), _s("f:MORTGAGE15US", "15-year fixed", "line", BLUE)]},
@@ -320,9 +348,10 @@ CHARTS = [
     {"id": "trd_fx", "tp": "trd", "lab": "Dollar vs EUR · CNY · JPY", "title": "Exchange Rates vs the US Dollar",
      "sub": "Indexed to 100 at the start of the selected range · above 100 = currency stronger vs USD · monthly average",
      "src": "Federal Reserve via FRED", "kind": "ts", "tf": "5Y", "idx": 1,
-     "ser": [_s("f:DEXUSEU", "Euro (USD per EUR)", "line", BLUE, "l", ""),
-             _s("f:DEXCHUS:inv", "Yuan (USD per CNY)", "line", PURPLE, "l", ""),
-             _s("f:DEXJPUS:inv", "Yen (USD per JPY)", "line", PINK, "l", "")]},
+     "src2": "ECB reference rates",
+     "ser": [_s("f:DEXUSEU|e:FX_EUR", "Euro (USD per EUR)", "line", BLUE, "l", ""),
+             _s("f:DEXCHUS:inv|e:FX_CNY", "Yuan (USD per CNY)", "line", PURPLE, "l", ""),
+             _s("f:DEXJPUS:inv|e:FX_JPY", "Yen (USD per JPY)", "line", PINK, "l", "")]},
     {"id": "trd_hold", "tp": "trd", "lab": "Foreign Treasury holdings", "title": "Who Holds US Treasuries",
      "sub": "Federal debt held by foreign & international investors (bars) and by the Federal Reserve (line), USD bn",
      "src": "US Treasury · Federal Reserve via FRED", "kind": "ts", "tf": "10Y",
@@ -374,6 +403,16 @@ def _get_retry(url, params=None, accept=None, timeout=20, src=None):
 
 
 _ERR = globals().get("_ERR") or {}      # kaynak → son başarısızlık nedeni (bileşende gösterilir)
+_KEYS = globals().get("_KEYS") or {"fred": os.environ.get("FRED_API_KEY", "")}
+
+
+def set_fred_key(key):
+    """Streamlit Secrets'taki FRED_API_KEY (ücretsiz) → fredgraph.csv yerine resmi FRED API'si. Anahtar loglanmaz."""
+    k = str(key or "").strip()
+    if k != _KEYS.get("fred"):
+        _KEYS["fred"] = k
+        with _LOCK:
+            _ST["last_try"] = 0.0           # yeni anahtar → başarısız FRED hemen yeniden denensin
 
 
 def _note(src, st_):
@@ -438,7 +477,38 @@ def _looks_daily(obs):
     return sorted(gaps)[len(gaps) // 2] <= 4
 
 
+def parse_fred_json(text):
+    """FRED API (series/observations, JSON) → [('YYYY-MM-DD', değer)]."""
+    try:
+        js = json.loads(text or "")
+    except ValueError:
+        return []
+    out = []
+    for o in (js or {}).get("observations") or []:
+        d = _parse_date(o.get("date"))
+        v = _num(o.get("value")) if str(o.get("value")).strip() not in ("", ".") else None
+        if d is not None and v is not None:
+            out.append((d.isoformat(), v))
+    out.sort()
+    return out
+
+
 def fetch_fred_one(sid, freq):
+    key = _KEYS.get("fred")
+    if key:                                 # resmi API (anahtarlı) — sunuculardan güvenilir
+        prm = {"series_id": sid, "api_key": key, "file_type": "json",
+               "observation_start": START_W if freq == "w" else START}
+        if freq == "d":
+            prm.update({"frequency": "m", "aggregation_method": "avg"})
+        st_, txt = _get_retry(FRED_API, params=prm, accept="application/json", timeout=25, src="fred")
+        if st_ == 200:
+            obs = parse_fred_json(txt)
+            if freq == "d" and _looks_daily(obs):
+                obs = _monthly_avg(obs)
+            return (obs or None), st_
+        if st_ in (400, 401, 403):
+            _ERR["fred"] = f"FRED API key rejected (HTTP {st_})"
+            return None, st_
     prm = {"id": sid, "cosd": START_W if freq == "w" else START}
     if freq == "d":
         prm.update({"fq": "Monthly", "fam": "avg"})
@@ -457,13 +527,99 @@ def fetch_fred_one(sid, freq):
     return (obs or None), st_
 
 
+FRED_BATCH = 10
+
+
+def parse_fred_multi(text):
+    """Çok sütunlu fredgraph.csv (id=A,B,C) → {kimlik: [('YYYY-MM-DD', v)]}."""
+    out = {}
+    t = (text or "").lstrip("\ufeff")
+    if not t or "<html" in t[:200].lower():
+        return out
+    rd = csv.reader(io.StringIO(t))
+    head = next(rd, None)
+    if not head or len(head) < 2:
+        return out
+    keys = [h.strip() for h in head[1:]]
+    for k in keys:
+        out[k] = []
+    for row in rd:
+        d = _parse_date(row[0]) if row else None
+        if d is None:
+            continue
+        ds = d.isoformat()
+        for i, k in enumerate(keys, 1):
+            if i < len(row) and row[i].strip() not in ("", "."):
+                v = _num(row[i])
+                if v is not None:
+                    out[k].append((ds, v))
+    return out
+
+
+def _fred_batch(sids, freq):
+    """Bir istekte en çok FRED_BATCH seri → ({kimlik: gözlemler}, durum). Başarısızsa (None, durum)."""
+    n = len(sids)
+    prm = {"id": ",".join(sids), "cosd": ",".join([START_W if freq == "w" else START] * n)}
+    if freq == "d":
+        prm.update({"fq": ",".join(["Monthly"] * n), "fam": ",".join(["avg"] * n)})
+    st_, txt = _get_retry(FRED_URL, params=prm, timeout=45, src="fred")
+    if st_ != 200:
+        return None, st_
+    cols = parse_fred_multi(txt)
+    if not cols:
+        _ERR["fred"] = "unexpected answer (no CSV)"
+        return None, st_
+    out = {}
+    for sid in sids:
+        obs = cols.get(sid) or []
+        if freq == "d" and _looks_daily(obs):
+            obs = _monthly_avg(obs)
+        if obs:
+            out[sid] = obs
+    return out, st_
+
+
 def fetch_fred(ids=None):
-    """Tüm FRED serileri (3 paralel istek — FRED yoğun istekleri kısıtlar). FRED hiç yanıt vermiyorsa / reddediyorsa
-    (ilk 8 istek bağlantısız ya da HTTP 403, hiç başarı yok) kalanlar denenmez — yenileme asılı kalmasın."""
+    """Tüm FRED serileri. Anahtarsız: fredgraph.csv sıklık gruplarına göre toplu (≈ 9 istek yerine 76 değil), eksik
+    kalan seri tek tek; FRED bağlantı vermiyor / HTTP 403 ise tek tek denenmez. FRED_API_KEY varsa resmi API (seri
+    başına bir istek, 3 paralel; ilk 8 istek başarısızsa kalanlar denenmez)."""
     ids = dict(ids or FRED)
     res = {}
     cnt = {"ok": 0, "bad": 0}
     _ERR.pop("fred", None)
+
+    def put(sid, obs):
+        res[sid] = {"f": {"d": "m"}.get(ids[sid], ids[sid]), "o": [[d, _rnd(v)] for d, v in obs]}
+
+    if not _KEYS.get("fred"):
+        groups = {}
+        for sid, f in ids.items():
+            groups.setdefault(f, []).append(sid)
+        batches = [(f, l[i:i + FRED_BATCH]) for f, l in groups.items() for i in range(0, len(l), FRED_BATCH)]
+
+        def onebatch(b):
+            f, sids = b
+            try:
+                got, st_ = _fred_batch(sids, f)
+            except Exception:
+                got, st_ = None, 0
+            if got is None and st_ in (0, 403):
+                return {}                   # FRED bu sunucuya kapalı → tek tek denemenin anlamı yok
+            got = got or {}
+            for sid in [x for x in sids if x not in got]:
+                try:
+                    obs, _ = fetch_fred_one(sid, f)
+                except Exception:
+                    obs = None
+                if obs:
+                    got[sid] = obs
+            return got
+
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            for got in ex.map(onebatch, batches):
+                for sid, obs in got.items():
+                    put(sid, obs)
+        return res, len(res) >= len(ids) - 3
 
     def one(sid):
         if cnt["ok"] == 0 and cnt["bad"] >= 8:
@@ -481,7 +637,7 @@ def fetch_fred(ids=None):
     with ThreadPoolExecutor(max_workers=3) as ex:
         for sid, obs in ex.map(one, list(ids)):
             if obs:
-                res[sid] = {"f": {"d": "m"}.get(ids[sid], ids[sid]), "o": [[d, _rnd(v)] for d, v in obs]}
+                put(sid, obs)
     return res, len(res) >= len(ids) - 3
 
 
@@ -531,7 +687,24 @@ def fetch_ecb():
                 obs.append([d, _rnd(v)])
         if obs:
             res[k] = {"f": "m", "o": sorted(obs)}
-    return res, len(res) == len(ECB_SER)
+    st_, txt = _get_retry(ECB_URL.format(flow=ECB_FX[0], key=ECB_FX[1]),
+                          params={"format": "csvdata", "startPeriod": "1999-01"}, accept="text/csv", timeout=25, src="ecb")
+    if st_ == 200:
+        per = {}
+        for r in _sdmx_rows(txt):
+            cur = str(r.get("CURRENCY") or "").upper()
+            d = _period_to_date(r.get("TIME_PERIOD"), "m")
+            v = _num(r.get("OBS_VALUE"))
+            if cur and d and v:
+                per.setdefault(cur, {})[d] = v
+        usd = per.get("USD") or {}
+        if usd:                             # USD başına EUR / CNY / JPY (FRED DEXUSEU, 1/DEXCHUS, 1/DEXJPUS ile aynı yön)
+            res["FX_EUR"] = {"f": "m", "o": [[d, _rnd(v)] for d, v in sorted(usd.items())]}
+            for c in ("CNY", "JPY"):
+                o = [[d, _rnd(usd[d] / v, 6)] for d, v in sorted((per.get(c) or {}).items()) if d in usd]
+                if o:
+                    res["FX_" + c] = {"f": "m", "o": o}
+    return res, ("EUR3M" in res and "FX_EUR" in res)
 
 
 # ----------------------------------------------------------------------
@@ -664,6 +837,18 @@ def parse_wb_years(rows):
     return out
 
 
+def parse_wb_quarters(rows):
+    """GEM çeyrekleri ('2026Q2') → {iso3: {'2026-Q2': seviye}}."""
+    out = {}
+    for r in rows:
+        iso = str((r or {}).get("countryiso3code") or "").upper()
+        v = _num((r or {}).get("value"))
+        m = re.match(r"^(\d{4})Q([1-4])$", str((r or {}).get("date") or ""))
+        if iso and v is not None and m:
+            out.setdefault(iso, {})[f"{m.group(1)}-Q{m.group(2)}"] = v
+    return out
+
+
 def fetch_wb(cy=None):
     """Kredi faizi, altın değeri + IMF yedekleri: dünya / yüksek gelir / düşük-orta gelir büyüme ve enflasyonu,
     ülke bazında cari denge ve bütçe dengesi (% GSYH), Global Economic Prospects büyüme tahminleri."""
@@ -706,7 +891,13 @@ def fetch_wb(cy=None):
     d = parse_wb_years(_wb_rows(txt)) if st_ == 200 else {}
     if d:
         res["gep"] = d
-    return res, len(res) >= 5
+    st_, txt = _get_retry(WB_URLC.format(c=";".join(i for i, _ in HEAT), code="NYGDPMKTPSAKD"),
+                          params={"format": "json", "source": 15, "date": f"{HEAT_START - 1}Q1:{cy}Q4",
+                                  "per_page": 3000}, accept=js, timeout=30, src="wb")
+    d = parse_wb_quarters(_wb_rows(txt)) if st_ == 200 else {}
+    if d:
+        res["gemq"] = d
+    return res, len(res) >= 6
 
 
 # ----------------------------------------------------------------------
@@ -719,7 +910,7 @@ def parse_oecd_gdpq(rows):
     series = {}
     for r in rows:
         area = str(r.get("REF_AREA") or "").upper()
-        if str(r.get("MEASURE") or "").upper() != "B1GQ" or str(r.get("FREQ") or "Q").upper() != "Q":
+        if str(r.get("MEASURE") or "").upper() not in ("B1GQ_Q", "B1GQ") or str(r.get("FREQ") or "Q").upper() != "Q":
             continue
         tp = str(r.get("TIME_PERIOD") or "")
         v = _num(r.get("OBS_VALUE"))
@@ -759,7 +950,7 @@ def fetch_oecd(dims=None):
     _ERR.pop("oecd", None)
 
     def go(dl):
-        sel = {"REF_AREA": areas, "FREQ": "Q", "MEASURE": "B1GQ"}
+        sel = {"REF_AREA": areas, "FREQ": "Q", "MEASURE": "B1GQ_Q"}       # KEI'de GSYH kodu B1GQ_Q
         key = ".".join(sel.get(d, "") for d in dl)
         url = f"{OECD_BASE}data/{agency},{flow},{ver}/{key}"
         st_, txt = _get(url, params=prm, timeout=60)
@@ -781,17 +972,112 @@ def fetch_oecd(dims=None):
             dims = None
     dl = list(dims or mc.OECD_DIMS)
     st_, d = go(dl)
-    if d:
-        return {"gdpq": d}, True, dl
-    if st_ in (400, 404):
+    if not d and st_ in (400, 404):
         s2, xml = _get(f"{OECD_BASE}dataflow/{agency}/{flow}/{ver}", params={"references": "datastructure"},
                        accept="application/xml", timeout=30)
         got = mc._oecd_dims_from_structure(xml) if s2 == 200 else []
         if "MEASURE" in got and "REF_AREA" in got and got != dl:
-            st_, d = go(got)
-            if d:
-                return {"gdpq": d}, True, got
-    return {}, False, dl
+            st2, d2 = go(got)
+            if d2:
+                d, dl = d2, got
+    res = {"gdpq": d} if d else {}
+    m = fetch_oecd_m(dl)                     # aylık yedek seriler (TÜFE, işsizlik, faizler, üretim, perakende …)
+    if m:
+        res["m"] = m
+    return res, bool(d and m), dl
+
+
+def parse_oecd_m(rows):
+    """KEI aylık satırları → {'ÖLÇÜ:BÖLGE:tür': {'f': 'm', 'o': [[tarih, v]]}} (tür: lvl / yoy / mom)."""
+    pref_act = {"BTE": 4, "G47": 4, "_T": 3, "_Z": 3, "": 2, "C": 1}
+    groups = {}
+    for r in rows:
+        if str(r.get("FREQ") or "M").upper() != "M":
+            continue
+        meas = str(r.get("MEASURE") or "").upper()
+        area = str(r.get("REF_AREA") or "").upper()
+        if meas not in OECD_M_MEAS:
+            continue
+        kind = {"GY": "yoy", "G1": "mom", "_Z": "lvl", "": "lvl"}.get(str(r.get("TRANSFORMATION") or "").upper())
+        if kind is None or (meas in ("UNEMP", "IR3TIB", "IRLT", "CCICP") and kind != "lvl"):
+            continue
+        d = _period_to_date(r.get("TIME_PERIOD"), "m")
+        v = _num(r.get("OBS_VALUE"))
+        if not d or v is None:
+            continue
+        unit, act = str(r.get("UNIT_MEASURE") or "").upper(), str(r.get("ACTIVITY") or "").upper()
+        adj = str(r.get("ADJUSTMENT") or "").upper()
+        groups.setdefault((meas, area, kind, unit, act, adj), {})[d] = v
+    best = {}
+    for (meas, area, kind, unit, act, adj), obs in groups.items():
+        rank = (pref_act.get(act, 0), adj == "Y", unit in ("IX", "PA", "PT_LF", "PB", "GR"), len(obs))
+        k = f"{meas}:{area}:{kind}"
+        if k not in best or rank > best[k][0]:
+            best[k] = (rank, obs)
+    return {k: {"f": "m", "o": [[d, _rnd(v)] for d, v in sorted(obs.items())]} for k, (_, obs) in best.items()}
+
+
+def fetch_oecd_m(dl):
+    if mc is None:
+        return {}
+    agency, flow, ver = mc.OECD_FLOW
+    sel = {"REF_AREA": "+".join(OECD_M_AREAS), "FREQ": "M", "MEASURE": "+".join(OECD_M_MEAS),
+           "TRANSFORMATION": "_Z+GY+G1"}
+    key = ".".join(sel.get(d, "") for d in dl)
+    url = f"{OECD_BASE}data/{agency},{flow},{ver}/{key}"
+    prm = {"startPeriod": "2000-01", "dimensionAtObservation": "AllDimensions", "format": "csvfile"}
+    st_, txt = _get(url, params=prm, timeout=90)
+    if st_ in (0, 429, 503):
+        time.sleep(8.0)
+        st_, txt = _get(url, params=prm, timeout=90)
+    if st_ != 200:
+        _note("oecd", st_)
+        return {}
+    return parse_oecd_m(mc.parse_sdmx(txt))
+
+
+# ----------------------------------------------------------------------
+# BIS — konut fiyatları (FRED yedeği) · Yahoo — Brent, bakır, dolar endeksi (FRED yedeği)
+# ----------------------------------------------------------------------
+def fetch_bis():
+    _ERR.pop("bis", None)
+    acc = "application/vnd.sdmx.data+csv;version=1.0.0, text/csv;q=0.9, */*;q=0.5"
+    st_, txt = _get_retry(BIS_SPP_URL.format(key="Q." + "+".join(BIS_SPP) + ".N.628"),
+                          params={"startPeriod": "1995", "detail": "dataonly"}, accept=acc, timeout=30, src="bis")
+    if st_ != 200:
+        return {}, False
+    per = {}
+    for r in _sdmx_rows(txt):
+        a = str(r.get("REF_AREA") or "").upper()
+        d = _period_to_date(r.get("TIME_PERIOD"), "q")
+        v = _num(r.get("OBS_VALUE"))
+        if a and d and v is not None:
+            per.setdefault(a, {})[d] = v
+    spp = {a: {"f": "q", "o": [[d, _rnd(v)] for d, v in sorted(o.items())]} for a, o in per.items()}
+    return ({"spp": spp} if spp else {}), bool(spp)
+
+
+def fetch_yahoo():
+    """Aylık kapanışlar (yfinance; uygulama zaten kullanıyor). Kütüphane yoksa boş."""
+    try:
+        import yfinance as yf
+    except Exception:
+        _ERR["yahoo"] = "yfinance not installed"
+        return {}, False
+    _ERR.pop("yahoo", None)
+    res = {}
+    for t in YAHOO:
+        try:
+            h = yf.Ticker(t).history(period="max", interval="1mo", auto_adjust=False)
+            col = h["Close"].dropna()
+            o = {}
+            for ts, v in col.items():
+                o[f"{ts.year:04d}-{ts.month:02d}-01"] = float(v)
+            if o:
+                res[t] = {"f": "m", "o": [[d, _rnd(v)] for d, v in sorted(o.items()) if d >= "1990-01-01"]}
+        except Exception:
+            _ERR["yahoo"] = "no answer from Yahoo"
+    return res, len(res) == len(YAHOO)
 
 
 # ----------------------------------------------------------------------
@@ -876,6 +1162,8 @@ def _parse_ref(ref):
     src = p[0]
     if src in ("i", "w"):
         return src, p[1] + ":" + (p[2] if len(p) > 2 else ("WEOWORLD" if src == "i" else "WLD")), "lvl", div
+    if src in ("o", "b"):                   # 'o:CP:USA:yoy' · 'b:SPP:US:yoy'
+        return src, p[1] + ":" + (p[2] if len(p) > 2 else ""), p[3] if len(p) > 3 else "lvl", div
     return src, p[1] if len(p) > 1 else "", p[2] if len(p) > 2 else "lvl", div
 
 
@@ -895,6 +1183,22 @@ def resolve(ref, snap, cy):
             o = sorted([f"{y}-01-01", v] for y, v in g.items() if str(y).isdigit() and int(y) <= cy + 5)
             raw = {"f": "a", "o": o} if o else None
             pj = cy
+        elif src == "o":
+            meas, area = sid.split(":", 1)
+            m = (((snap.get("oecd") or {}).get("d") or {}).get("m")) or {}
+            if meas == "SPREAD":            # 10 yıllık − 3 aylık faiz (aynı ay)
+                a = dict((d, v) for d, v in (m.get(f"IRLT:{area}:lvl") or {}).get("o") or [])
+                b = dict((d, v) for d, v in (m.get(f"IR3TIB:{area}:lvl") or {}).get("o") or [])
+                o = [[d, round(a[d] - b[d], 3)] for d in sorted(a) if d in b]
+                raw = {"f": "m", "o": o} if o else None
+            elif m.get(f"{meas}:{area}:{tr}"):
+                raw, tr = m[f"{meas}:{area}:{tr}"], "lvl"
+            else:
+                raw = m.get(f"{meas}:{area}:lvl")
+        elif src == "b":
+            raw = ((((snap.get("bis") or {}).get("d") or {}).get("spp")) or {}).get(sid.split(":", 1)[1])
+        elif src == "y":
+            raw = ((snap.get("yahoo") or {}).get("d") or {}).get(sid)
         elif src == "w":
             code, grp = sid.split(":", 1)
             g = ((((snap.get("wb") or {}).get("d") or {}).get("agg") or {}).get(WB_AGG.get(code, "")) or {}).get(grp) or {}
@@ -1015,6 +1319,7 @@ def heat(snap):
     """Isı haritası: {'cols': [{'i','a2','n','src'}], 'q': ['2000-Q1', …], 'v': [[ülke değerleri] dönem başına]}."""
     oecd = ((snap.get("oecd") or {}).get("d") or {}).get("gdpq") or {}
     fred = (snap.get("fred") or {}).get("d") or {}
+    gem = (((snap.get("wb") or {}).get("d") or {}).get("gemq")) or {}
     per = {}
     cols = []
     for iso, fid in HEAT:
@@ -1025,8 +1330,17 @@ def heat(snap):
             for d, v in obs:
                 if int(d[:4]) >= HEAT_START:
                     b[f"{d[:4]}-Q{(int(d[5:7]) - 1) // 3 + 1}"] = round(v, 2)
-        la, lb = max(a) if a else "", max(b) if b else ""
-        use, src = (a, "OECD") if (a and la >= lb) else ((b, "FRED (" + fid + ", YoY calc.)") if b else ({}, ""))
+        c = {}                              # Dünya Bankası GEM: reel GSYH seviyesi → aynı çeyreğe göre YoY
+        lv = gem.get(iso) or {}
+        for q, v in lv.items():
+            y, k = int(q[:4]), q[5:]
+            base = lv.get(f"{y - 1}-{k}")
+            if y >= HEAT_START and base:
+                c[q] = round((v / base - 1) * 100, 2)
+        cands = [(a, "OECD"), (b, "FRED (" + str(fid) + ", YoY calc.)"), (c, "World Bank GEM (real GDP, YoY calc.)")]
+        cands = [x for x in cands if x[0]]
+        # en yeni çeyreği olan kaynak kazanır (eşitlikte sıra: OECD, FRED, GEM)
+        use, src = max(cands, key=lambda x: max(x[0])) if cands else ({}, "")
         a2, n = _cinfo(iso)
         cols.append({"i": iso, "a2": a2, "n": n, "src": src})
         per[iso] = use
@@ -1039,7 +1353,8 @@ def heat(snap):
 # ----------------------------------------------------------------------
 # Yük
 # ----------------------------------------------------------------------
-SRC_NAMES = {"fred": "FRED", "oecd": "OECD", "imf": "IMF", "ecb": "ECB", "wb": "World Bank"}
+SRC_NAMES = {"fred": "FRED", "oecd": "OECD", "imf": "IMF", "ecb": "ECB", "wb": "World Bank", "bis": "BIS",
+             "yahoo": "Yahoo"}
 
 
 def meta():
@@ -1068,7 +1383,7 @@ def build_payload(snap, macro=None, today=None):
                 XU[chd["id"]] = alt
     hm = heat(snap)
     status = []
-    for k in ("fred", "oecd", "imf", "ecb", "wb"):
+    for k in SRC_NAMES:
         e = snap.get(k) or {}
         status.append({"k": SRC_NAMES[k], "ok": bool(e.get("ok")), "n": len(e.get("d") or {}), "t": e.get("t") or 0,
                        "err": "" if e.get("ok") else str(e.get("err") or ("loading" if not e else ""))})
@@ -1129,12 +1444,13 @@ def refresh(prev=None, on_part=None, today=None, only=None):
         return data, len(set(have) | set(data)) >= len(FRED) - 3
 
     jobs = {"fred": fred_job, "imf": lambda: fetch_imf(today.year), "ecb": fetch_ecb,
-            "wb": lambda: fetch_wb(today.year), "oecd": lambda: fetch_oecd(prev.get("oecd_dims"))}
+            "wb": lambda: fetch_wb(today.year), "oecd": lambda: fetch_oecd(prev.get("oecd_dims")),
+            "bis": fetch_bis, "yahoo": fetch_yahoo}
     if only:
         jobs = {k: v for k, v in jobs.items() if k in only}
     snap = {k: v for k, v in prev.items() if k in SRC_NAMES}
     dims = prev.get("oecd_dims")
-    with ThreadPoolExecutor(max_workers=5) as ex:
+    with ThreadPoolExecutor(max_workers=7) as ex:
         futs = {ex.submit(fn): k for k, fn in jobs.items()}
         for fu in as_completed(futs):
             k = futs[fu]

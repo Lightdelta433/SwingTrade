@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.22 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.23 · Backtest Lab v1.3
+
+## Neu in v5.23 (Deutsch) — Makro-Daten: schneller und mit Ersatz für FRED
+
+**Dateien:** `econ.py`, `app.py`, `chart.py`, alle übrigen Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.23), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **FRED in 11 statt 76 Abrufen:** Bis zu 10 Reihen pro Anfrage — die Daten sind in Sekunden da statt nach Minuten.
+* **Ersatzquellen, falls FRED den Server nicht bedient:** OECD (VPI USA/Euroraum/DE/FR/IT, Arbeitslosenquote,
+  Stundenlöhne, Industrieproduktion, Einzelhandel, Verbrauchervertrauen, 3-Monats- und 10-Jahres-Zinsen, Zinskurve),
+  BIS (Hauspreise), EZB (Wechselkurse EUR/CNY/JPY gegen USD), Yahoo Finance (Brent, Kupfer, Dollar-Index).
+  Titel, Untertitel und Quelle zeigen dann die Ersatzquelle.
+* **BIP-Heatmap:** OECD-Abfrage korrigiert (Kennung `B1GQ_Q`) und zusätzlich die Weltbank (Global Economic Monitor,
+  Quartals-BIP) — damit auch China, Indien und Russland. Es zählt jeweils die Quelle mit dem neuesten Quartal.
+* **Optional FRED-API-Schlüssel:** Trägt man einen kostenlosen Schlüssel als `FRED_API_KEY` in die Streamlit-Secrets
+  ein, nutzt Pulse die offizielle FRED-Schnittstelle. Ohne Schlüssel bleibt alles wie bisher.
+* Leere Grafik → klarer Hinweis mit Grund (z. B. „FRED does not answer … (HTTP 403)“) statt nur „No data“.
 
 ## Neu in v5.22 (Deutsch) — Makro-Daten füllen sich selbst, Ersatzquellen
 
