@@ -85,6 +85,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `md.NAMES` list, other text resolved by `_wl_resolve` via `md.search_symbols`; normal keyboard — not in
   `chart.NOKBD_KEYS`; `_wl_pick` callback adds and clears it). Rows are `removable=True` (× right of ↑ ↓,
   `on_remove` → `_wl_set`).
+- Valuation data (v5.28): SEC requests go only through `md._sec_get` (declared User-Agent `sec_ua()` — default the
+  repo's GitHub no-reply alias, override with the owner's secret `SEC_USER_AGENT`; never put the owner's e-mail in
+  code; ≤ 8 req/s; after an error `_sec_down()` pauses direct calls 10 min; `sec_status()` gives the reason). Fallback
+  order for `get_sec_quarterly`: SEC → mirror (`sec_mirror`, branch `sec-data`, written only by
+  `.github/workflows/sec-data.yml` / `tools/fetch_sec_data.py`) → Alpha Vantage (`get_av_quarterly`, owner's
+  `ALPHAVANTAGE_API_KEY`); `get_revenue_breakdown`: SEC → mirror (segments exist only in SEC XBRL). Peers: empty
+  multiples get a fallback (`_val_alt`, mark †) or a reason (`v["nm"]`: loss / neg. growth / neg. EBITDA) instead of
+  "—". Piotroski rows always carry a value note (`engine.piotroski`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
