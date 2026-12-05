@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Pulse v5.24 — Macro & Economic Data (Markets sekmesi, Global Macro haritasının hemen altı).
+"""Pulse v5.25 — Macro & Economic Data (Markets sekmesi, Global Macro haritasının hemen altı).
 
 Sahibin kararı (v5.24): yalnızca 3 ana konu — Banking & Finance · Consumer · Labor Market — ve her konuda TradingView
 tarzı alt grafikler. Seçim tamamen tarayıcıda (konu / alt grafik / zaman aralığı düğmeleri, açılır liste yok).
@@ -10,7 +10,9 @@ vermiyor → kullanılmaz):
     işsizlik, istihdam, saatlik kazanç, perakende satış hacmi, tüketici güveni.
   • BLS Public Data API v1 (anahtarsız): tarım dışı istihdam (payrolls), işsizlik oranı, ortalama saatlik kazanç;
     BLS yanıt vermezse DBnomics'teki BLS yansısı, o da yoksa OECD (hane anketi istihdamı · imalat kazançları).
-  • BEA API (kişisel gelir, tüketim harcaması, tasarruf oranı): ücretsiz BEA_API_KEY gerekir (Streamlit Secrets).
+  • FRED'in günlük GitHub yansısı (v5.25): GitHub Actions FRED'den kişisel gelir / tüketim / tasarruf oranını
+    (BEA verisi) 6 saatte bir çeker, 'data' dalına yazar; uygulama raw.githubusercontent.com'dan okur.
+  • BEA API (aynı seriler, isteğe bağlı): ücretsiz BEA_API_KEY varsa yedek olarak kullanılır.
   • Dünya Bankası: ticari banka kredi faizi (FR.INR.LEND), altın rezervlerinin değeri (toplam rezerv − altın hariç).
   • ECB Data Portal: 3 aylık Euribor (OECD euro bölgesi faizinin yedeği).
   • Global Macro anlık görüntüsü (macro.py): ülke bazında işsizlik ve politika faizi (OECD · BIS · Dünya Bankası).
@@ -39,7 +41,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları boş kalır
     mc = None
 
-ECON_VERSION = "5.24"
+ECON_VERSION = "5.25"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
@@ -62,8 +64,12 @@ BEA_SER = ("A065RC", "DPCERC", "A072RC")        # kişisel gelir · tüketim har
 WB_URL = "https://api.worldbank.org/v2/country/all/indicator/{code}"
 ECB_URL = "https://data-api.ecb.europa.eu/service/data/{flow}/{key}"
 ECB_SER = {"EUR3M": ("FM", "M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA")}       # 3 aylık Euribor, aylık ortalama
+# v5.25: FRED'in GitHub yansısı — .github/workflows/econ-data.yml 6 saatte bir FRED'den çeker ve "data" dalına yazar
+GH_DATA_URL = os.environ.get("PULSE_ECON_DATA_URL") or \
+    "https://raw.githubusercontent.com/Lightdelta433/SwingTrade/data/econ_us.json"
+GH_SER = ("PI", "PCE", "PSAVERT")
 
-SRC_NAMES = {"oecd": "OECD", "bls": "BLS", "bea": "BEA", "wb": "World Bank", "ecb": "ECB"}
+SRC_NAMES = {"oecd": "OECD", "bls": "BLS", "gh": "FRED (daily mirror)", "bea": "BEA", "wb": "World Bank", "ecb": "ECB"}
 
 # ----------------------------------------------------------------------
 # Renkler (TradingView ekonomi grafikleri) ve konular / grafikler
@@ -113,10 +119,10 @@ CHARTS = [
     # ---- Consumer
     {"id": "con_inc", "tp": "con", "lab": "US income & spending", "title": "US Personal Income & Consumer Spending",
      "sub": "Personal income and consumer spending, % change on the month (bars) · personal saving rate, % (line, right)",
-     "src": "BEA", "kind": "ts", "tf": "1Y", "need": ["bea"],
-     "ser": [_s("a:A065RC:mom", "Personal income, MoM", "bar", TEAL),
-             _s("a:DPCERC:mom", "Personal spending, MoM", "bar", PINK),
-             _s("a:A072RC", "Personal saving rate", "line", ORANGE, "r")]},
+     "src": "BEA via FRED", "kind": "ts", "tf": "1Y", "need": ["gh", "bea"],
+     "ser": [_s("g:PI:mom|a:A065RC:mom", "Personal income, MoM", "bar", TEAL),
+             _s("g:PCE:mom|a:DPCERC:mom", "Personal spending, MoM", "bar", PINK),
+             _s("g:PSAVERT|a:A072RC", "Personal saving rate", "line", ORANGE, "r")]},
     {"id": "con_retail", "tp": "con", "lab": "US retail sales", "title": "US Retail Sales",
      "sub": "Retail trade volume excl. motor vehicles, index (bars) · % change on a year earlier (line, right)",
      "src": "OECD (US Census Bureau data)", "kind": "ts", "tf": "10Y", "need": ["oecd"],
@@ -450,7 +456,7 @@ def fetch_bea(cy=None):
     key = _KEYS.get("bea")
     if not key:
         _ERR["bea"] = "needs a free BEA_API_KEY"
-        return {}, False
+        return {}, True                 # ohne Schlüssel kein Fehler: der FRED-Spiegel liefert dieselben BEA-Daten
     years = ",".join(str(y) for y in range(int(START[:4]), cy + 1))
     prm = {"UserID": key, "method": "GetData", "DataSetName": "NIPA", "TableName": "T20600", "Frequency": "M",
            "Year": years, "ResultFormat": "JSON"}
@@ -461,6 +467,46 @@ def fetch_bea(cy=None):
     if err:
         _ERR["bea"] = "BEA: " + err
     return d, all(c in d for c in BEA_SER)
+
+
+# ----------------------------------------------------------------------
+# FRED'in GitHub yansısı (GitHub Actions 6 saatte bir FRED'den çeker; Streamlit Cloud FRED'e ulaşamıyor)
+# ----------------------------------------------------------------------
+def parse_gh(text):
+    """econ_us.json → ({kimlik: ham seri}, dosya zamanı)."""
+    try:
+        js = json.loads(text or "")
+    except ValueError:
+        return {}, 0
+    out = {}
+    for k, obs in ((js or {}).get("series") or {}).items():
+        d = {}
+        for row in obs or []:
+            if isinstance(row, list) and len(row) == 2:
+                dt, v = _period_to_date(str(row[0])), _num(row[1])
+                if dt and v is not None:
+                    d[dt] = v
+        s = _series(d)
+        if s:
+            out[str(k)] = s
+    return out, int((js or {}).get("t") or 0)
+
+
+def fetch_gh():
+    _ERR.pop("gh", None)
+    st_, txt = _get_retry(GH_DATA_URL, params={"t": int(time.time() // 600)}, accept="application/json", timeout=25,
+                          src="gh")
+    if st_ != 200:
+        if st_ == 404:
+            _ERR["gh"] = "mirror not created yet (GitHub Action)"
+        return {}, False
+    d, t = parse_gh(txt)
+    if not d:
+        _ERR["gh"] = "unexpected answer"
+    elif t and time.time() - t > 3 * 86400:
+        _ERR["gh"] = "mirror older than 3 days (GitHub Action failing?)"
+        return d, False
+    return d, all(k in d for k in GH_SER)
 
 
 # ----------------------------------------------------------------------
@@ -609,9 +655,9 @@ def resolve(ref, snap):
                 raw, tr = m[f"{p[1]}:{p[2]}:{tr}"], "lvl"
             else:
                 raw = m.get(f"{p[1]}:{p[2]}:lvl")
-        elif src in ("l", "a", "e") and len(p) >= 2:
+        elif src in ("l", "a", "e", "g") and len(p) >= 2:
             tr = p[2] if len(p) > 2 else "lvl"
-            raw = ((snap.get({"l": "bls", "a": "bea", "e": "ecb"}[src]) or {}).get("d") or {}).get(p[1])
+            raw = ((snap.get({"l": "bls", "a": "bea", "e": "ecb", "g": "gh"}[src]) or {}).get("d") or {}).get(p[1])
         if not raw or not raw.get("o"):
             continue
         enc = encode(transform(raw, tr, div))
@@ -697,6 +743,8 @@ def build_payload(snap, macro=None, today=None):
                 XU[chd["id"]] = alt
     status = []
     for k, nm in SRC_NAMES.items():
+        if k == "bea" and not _KEYS.get("bea"):
+            continue                    # BEA nur mit Schlüssel (sonst übernimmt der FRED-Spiegel)
         e = snap.get(k) or {}
         status.append({"k": nm, "id": k, "ok": bool(e.get("ok")), "n": len(e.get("d") or {}), "t": e.get("t") or 0,
                        "err": "" if e.get("ok") else str(e.get("err") or ("loading" if not e else ""))})
@@ -750,8 +798,8 @@ def refresh(prev=None, on_part=None, today=None, only=None):
     prev = prev if (prev or {}).get("v") == ECON_VERSION else {}
     today = today or _now()
     now_t = time.time()
-    jobs = {"oecd": fetch_oecd, "bls": lambda: fetch_bls(today.year), "bea": lambda: fetch_bea(today.year),
-            "wb": fetch_wb, "ecb": fetch_ecb}
+    jobs = {"oecd": fetch_oecd, "bls": lambda: fetch_bls(today.year), "gh": fetch_gh,
+            "bea": lambda: fetch_bea(today.year), "wb": fetch_wb, "ecb": fetch_ecb}
     if only:
         jobs = {k: v for k, v in jobs.items() if k in only}
     snap = {k: v for k, v in prev.items() if k in SRC_NAMES}

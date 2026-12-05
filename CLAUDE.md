@@ -9,7 +9,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Modules: `app.py` (UI and pages), `backend.py` (storage, logins, profiles, demo accounts, bots, monitor, mail),
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
-  `econ.py` (Macro & Economic Data, v5.21–5.24),
+  `econ.py` (Macro & Economic Data, v5.21–5.25),
   `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -62,8 +62,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Data sources (only what answers Streamlit Cloud; FRED times out and the IMF DataMapper is blocked there — do not use
   them): OECD KEI monthly (`o:MEASURE:AREA[:yoy|mom|diff]`, measures IR3TIB IRLT UNEMP EMP H_EARN TOVM CCICP, areas
   USA EA20 CHN DEU GBR ITA JPN, one request), BLS API v1 without key (`l:SERIES`, POST, 10 years; DBnomics BLS mirror
-  as fallback; retried at most hourly — daily quota), BEA API (`a:CODE`, NIPA T20600 monthly; needs the owner's free
-  `BEA_API_KEY` secret via `ec.set_keys`, never logged), World Bank (lending rate; gold value = FI.RES.TOTL.CD −
+  as fallback; retried at most hourly — daily quota), FRED mirror (`g:SERIES`, v5.25: GitHub Action
+  `.github/workflows/econ-data.yml` runs `tools/fetch_us_data.py` every 6 h and force-pushes `econ_us.json` to the
+  branch `data` — never to main; the app reads it from raw.githubusercontent.com; add FRED series there, not in the
+  app), BEA API (`a:CODE`, NIPA T20600 monthly; optional fallback with the owner's free `BEA_API_KEY` secret via
+  `ec.set_keys`, never logged), World Bank (lending rate; gold value = FI.RES.TOTL.CD −
   FI.RES.XGLD.CD), ECB 3M Euribor (`e:EUR3M`), macro.py payload for G20 bars. `|` chains fallbacks; `src2` / `sub2` /
   `n2` label a fallback. Never invented: missing → "n/a" plus the reason from the status line (`_ERR`). Snapshot
   `.pulse_data/econ_snapshot.json` (version-tagged), TTL 3 h, failed sources retry every 10 min (`RETRY_GAP`).

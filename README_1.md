@@ -1,4 +1,17 @@
-# Pulse — Market Dashboard (Streamlit) · v5.24 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.25 · Backtest Lab v1.3
+
+## Neu in v5.25 (Deutsch) — US-Einkommen & Konsum ohne Schlüssel
+
+**Dateien:** `econ.py`, `tools/fetch_us_data.py` (neu), `.github/workflows/econ-data.yml` (neu), übrige Module nur
+Versionsnummer, `pulse_chart/index.html` (Meta 5.25), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **„US income & spending“ füllt sich jetzt ohne BEA-Schlüssel:** Eine GitHub Action holt alle 6 Stunden persönliches
+  Einkommen, Konsumausgaben und Sparquote (BEA-Daten über FRED) und legt sie auf den Branch `data`
+  (`econ_us.json`). Pulse liest die Datei von dort — Streamlit Cloud selbst erreicht FRED nicht, GitHub schon.
+* Der Branch `data` wird nur von der Action geschrieben (ein Commit, überschrieben) — `main` bleibt unberührt, die App
+  startet durch Daten-Updates nicht neu.
+* Ein BEA-Schlüssel (`BEA_API_KEY`) ist optional und dient nur noch als Ersatz; ohne Schlüssel erscheint BEA nicht
+  mehr in der Statuszeile.
 
 ## Neu in v5.24 (Deutsch) — Makro-Modul: Fokus auf Banken, Konsum, Arbeitsmarkt
 

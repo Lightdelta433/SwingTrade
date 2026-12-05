@@ -1,0 +1,44 @@
+# Pulse v5.25 — holt US-Einkommen / -Konsum / Sparquote (FRED) alle 6 Stunden und legt sie auf den Branch "data".
+# Streamlit Cloud erreicht FRED nicht; GitHub schon. Die App liest data/econ_us.json über raw.githubusercontent.com.
+# Der Branch "data" wird nur hier geschrieben (ein einziger Commit, per Force-Push) — main bleibt unberührt,
+# also kein Neustart der App durch Daten-Updates.
+name: econ-data
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: econ-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: src
+      - name: Fetch US data from FRED
+        run: |
+          mkdir -p out
+          python3 src/tools/fetch_us_data.py out/econ_us.json
+      - name: Publish to branch "data"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b data
+          git add econ_us.json
+          git commit -q -m "US macro data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" data
