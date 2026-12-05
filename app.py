@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.26"
+APP_VERSION = "5.27"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -776,73 +776,31 @@ def chg(x, dec=2):
 EXT_META = {"pre": ("\u2600\ufe0f", "Pre-market", "#F5B544"), "post": ("\U0001F319", "After-hours", "#8B9CF8")}
 
 
-def _ext_when(e):
-    """v5.11: zaman etiketi Almanya saatiyle (☀️ / 🌙 satırları sabit Alman saatleriyle açılır)."""
-    at = e.get("at_de") or ""
-    if e.get("carry"):
-        return " · no trades yet — last after-hours" + (f" {at}" if at else "")
-    return f" · {at}" if at else ""
-
-
-def _ext_tip(e, dec):
-    _ic, lab, _c = EXT_META.get(e.get("phase"), EXT_META["post"])
-    when = ""
-    if e.get("at_de"):
-        when = f' · last trade {e["at_de"]} German time' + (f' ({e["at"]} New York)' if e.get("at") else "")
-    elif e.get("at"):
-        when = f' · last trade {e["at"]} New York'
-    ref = f' {tr(e["ref"], dec)}' if e.get("ref") else ""
-    win = ("shown from 10:00 German time until the US open" if e.get("phase") == "pre" else
-           "shown 00:00–10:00 German time and on days without US trading")
-    return (f'{lab}{when} — {chg(e.get("chg_abs"), dec)} vs the regular close{ref} · {win}'
-            + (" · no pre-market trade yet, last after-hours price" if e.get("carry") else ""))
-
-
 def ext_html(q, label=False, size=12):
-    """v5.0 → v5.11 — seans dışı satır: ☀️ / 🌙 + fiyat + (yüzde), örn. ☀️ 126.10 (+0.46%).
-    label=True: arkasında küçük 'Pre-market · 13:12' etiketi (Almanya saati). Referans ilgili normal kapanış.
-    Satırın ne zaman görüneceğine md.ext_window (sabit Alman saatleri) karar verir; ext yoksa boş döner."""
-    e = (q or {}).get("ext") or {}
-    if not e or e.get("px") is None:
-        return ""
-    ic, lab, icol = EXT_META.get(e["phase"], EXT_META["post"])
-    dec = pdec((q or {}).get("ticker") or "", e["px"])
-    c = col(e.get("chg_abs", e.get("chg_pct")))
-    return (f'<span class="extq mono" style="font-size:{size}px" title="{esc(_ext_tip(e, dec))}">'
-            f'<span class="exti" style="color:{icol}">{ic}</span>'
-            f'<b>{tr(e["px"], dec)}</b><span style="color:{c}">({pct(e["chg_pct"])})</span>'
-            + (f'<span class="extl">{lab}{esc(_ext_when(e))}</span>' if label else "") + '</span>')
+    """v5.27: seans dışı ayrı satır YOK (23 saatlik işlem) — fiyat zaten tek canlı kurs (md.live_merge). Eski
+    çağrılar için boş döner."""
+    return ""
 
 
 def ext_text(q, sym=""):
-    """v5.11: düz metin (st.dataframe sütunları için): '☀️ 126.10 (+0.46%)'."""
-    e = (q or {}).get("ext") or {}
-    if not e or e.get("px") is None:
-        return ""
-    dec = pdec(sym or (q or {}).get("ticker") or "", e["px"])
-    return f'{EXT_META.get(e["phase"], EXT_META["post"])[0]} {tr(e["px"], dec)} ({pct(e["chg_pct"])})'
+    """v5.27: ayrı ☀️ / 🌙 metni yok — boş."""
+    return ""
 
 
 def ext_row(q):
-    """Sıralanabilir liste bileşeni için ext alanı (satır içinde sağa yaslı küçük satır): ☀️ PRE 126.10 (+0.46%)."""
-    e = (q or {}).get("ext") or {}
-    if not e or e.get("px") is None:
-        return None
-    ic, lab, icol = EXT_META.get(e["phase"], EXT_META["post"])
-    dec = pdec((q or {}).get("ticker") or "", e["px"])
-    return {"i": ic, "ic": icol, "px": tr(e["px"], dec), "t": f'({pct(e["chg_pct"])})',
-            "c": col(e.get("chg_abs", e.get("chg_pct"))), "lab": _ext_tip(e, dec),
-            "s": "Pre" if e["phase"] == "pre" else "After"}
+    """v5.27: sıralanabilir listede ayrı seans dışı satırı yok — None."""
+    return None
 
 
 def px_when(sym, d):
-    """v5.11: ana fiyatın etiketi — ABD seansı açıkken 'Today', ☀️ / 🌙 satırı varken ya da ABD kapanışından sonra
-    'At close' (ana fiyat her zaman normal seansın fiyatı / resmî kapanışıdır)."""
-    if (d or {}).get("ext"):
-        return "At close"
+    """v5.27 — ana fiyatın etiketi: tek canlı kurs. Seans dışı son işlem birleştirildiyse 'Live · 13:12' (Almanya
+    saati), ABD normal seansında 'Today', ABD kapalı ve seans dışı işlem yoksa 'Last price'."""
+    d = d or {}
+    if d.get("live"):
+        return "Live" + (f' · {d["live_at"]}' if d.get("live_at") else "")
     try:
-        if md.ext_eligible(sym, (d or {}).get("quote_type")) and not md.us_regular_open():
-            return "At close"
+        if md.ext_eligible(sym, d.get("quote_type")) and not md.us_regular_open():
+            return "Last price"
     except Exception:
         pass
     return "Today"
@@ -1874,6 +1832,10 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  box-shadow:none}
 .st-key-ind_tog button p{font-size:12px;margin:0;text-align:left;white-space:normal;line-height:1.35}
 .st-key-ind_tog button [data-testid="stIconMaterial"]{font-size:18px;opacity:.8}
+/* v5.27 — kompakte Ticker-Suche oben in der Watchlist (normales Suchfeld, Tastatur erlaubt) */
+.st-key-wl_add{margin:2px 0 4px 0}
+.st-key-wl_add [data-baseweb="select"]>div,.st-key-wl_add [role="group"]{min-height:34px;border-radius:9px}
+.st-key-wl_add input{font-size:12.5px}
 </style>
 """)
 
@@ -2871,7 +2833,7 @@ def render_chart_panel(sym):
         return None, TF_DEF, None
     cur = d.get("currency") or "USD"
     dec = pdec(sym, d["last"])
-    d = dict(d, ext=md.get_ext(sym, d))       # v5.11: taze ☀️ / 🌙 satırı — sabit Alman saatleri, Yahoo dakika barları
+    d = md.live_detail(sym, d)       # v5.27: tek canlı kurs (23 saatlik işlem) — seans dışı son işlem fiyata birleşik
     h1, h2 = st.columns([2.6, 1.15], vertical_alignment="top")
     with h1:
         H(f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">{avatar(sym, 30)}'
@@ -2881,9 +2843,7 @@ def render_chart_panel(sym):
           f'<span class="mono" style="font-size:32px;font-weight:600;letter-spacing:-.03em">{tr(d["last"], dec)}</span>'
           f'<span class="mono" style="color:{col(d["change_abs"])};font-weight:600;font-size:14px">'
           f'{chg(d["change_abs"], dec)} ({pct(d["change_pct"])})</span>'
-          f'<span class="muted">{px_when(sym, d)} · {esc(cur)}</span>'
-          + (f'</div><div class="extrow" style="margin-top:3px">{ext_html(d, label=True, size=13)}'
-             if d.get("ext") else "") + '</div>')
+          f'<span class="muted">{px_when(sym, d)} · {esc(cur)}</span></div>')
     with h2:
         in_wl = sym in ss.watchlist
         if button("★ Watching — remove from list" if in_wl else "☆ Add to watchlist", key="wl_toggle"):
@@ -3200,14 +3160,70 @@ def watch_list_ui(syms, key, *, rows_fn, cols, colw, title_col="", removable=Fal
     H(f'<div class="fb-list" style="max-height:{max_h}px">{out}</div>')
 
 
+def _wl_resolve(v):
+    """v5.27: arama kutusuna yazılan metin → Yahoo sembolü (yerel liste, sonra Yahoo araması; bulunamazsa None)."""
+    raw = str(v or "").strip()
+    t = _SYM_RE.sub("", raw).upper()[:24]
+    if not raw:
+        return None
+    if t in md.KNOWN:
+        return t
+    try:
+        hits = md.search_symbols(raw)
+    except Exception:
+        hits = []
+    for h in hits:
+        if str(h.get("ticker", "")).upper() == t:
+            return h["ticker"]
+    if hits:
+        return hits[0]["ticker"]
+    try:
+        return t if t and md.get_quotes([t]).get(t, {}).get("src") == "real" else None
+    except Exception:
+        return None
+
+
+def _wl_pick():
+    """v5.27: arama kutusundan seçilen / yazılan sembolü tek dokunuşla izleme listesine ekler (kutu sonra boşalır)."""
+    v = ss.get("wl_add")
+    ss["wl_add"] = None
+    if not v:
+        return
+    t = _wl_resolve(v)
+    if not t:
+        ss["_wl_msg"] = f"No symbol found for “{str(v)[:24]}”"
+    elif t in ss.watchlist:
+        ss["_wl_msg"] = f"{t} is already on the watchlist"
+    else:
+        _wl_set(list(ss.watchlist) + [t])
+        ss["_wl_msg"] = f"{t} added to the watchlist"
+
+
+def _wl_label(t):
+    nm = (md.NAMES.get(t) or ("", ""))[0]
+    return f"{t} · {nm}" if nm and nm != t else str(t)
+
+
 def render_watchlist_compact():
     wl = list(ss.watchlist)
-    q = md.get_ext_quotes(wl)
+    q = md.get_ext_quotes(wl)          # v5.27: tek canlı kurs — ayrı ☀️ / 🌙 satırı yok
     add = "" if ACTIVE in wl else \
         f'<a class="lnk small" target="_self" href="{link(add_wl=ACTIVE)}">＋ add {esc(ACTIVE)}</a>'
     H(f'<div class="hd" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap">'
       f'<span class="panel-title">Watchlist</span><span class="chip">{len(wl)}</span><span class="muted small">click → '
-      f'chart · hold &amp; drag a row (or use ↑ ↓) to reorder</span><span style="margin-left:auto">{add}</span></div>')
+      f'chart · drag or ↑ ↓ to reorder · × removes</span><span style="margin-left:auto">{add}</span></div>')
+    # v5.27: kompakt arama kutusu — her sembol aranabilir (yerel liste anında, bilinmeyen metin Enter → Yahoo araması);
+    # normal klavye açılır (chart.NOKBD_KEYS'te DEĞİL)
+    opts = [t for t in md.NAMES if t not in wl]
+    kw = dict(index=None, key="wl_add", on_change=_wl_pick, format_func=_wl_label, label_visibility="collapsed",
+              placeholder="+ Add ticker…")
+    try:
+        st.selectbox("Add ticker", opts, accept_new_options=True, **kw)
+    except TypeError:                   # eski Streamlit: yalnızca listeden
+        st.selectbox("Add ticker", opts, **kw)
+    msg = ss.pop("_wl_msg", None)
+    if msg:
+        st.toast(msg)
     q_ = q
 
     def rows_fn(syms):
@@ -3216,7 +3232,6 @@ def render_watchlist_compact():
             qq = q_.get(t)
             last, chp = (qq["last"], qq["change_pct"]) if qq else (float("nan"), float("nan"))
             out.append(dict(av_parts(t), id=t, title=t, sub=md.company_name(t) or "", sel=(t == ACTIVE),
-                            ext=ext_row(qq),
                             cells=[{"v": tr(last, pdec(t, last)), "s": pct(chp),
                                     "sc": (col(chp) if chp == chp else MUT)}]))
         return out
@@ -3225,11 +3240,16 @@ def render_watchlist_compact():
         st.query_params["sym"] = t
         st.rerun()
 
+    def on_remove(t):                   # v5.27: × sağda, ↑ ↓ oklarının yanında — tek dokunuşla siler
+        _wl_set([x for x in ss.watchlist if x != t])
+        ss["_wl_msg"] = f"{t} removed from the watchlist"
+        st.rerun()
+
     # v5.26: Indikatoren eingeklappt → Liste in voller Länge (alle Werte ohne Scrollen), sonst wie bisher 300 px
     max_h = 300 if ss.get("ind_open", False) else max(300, 62 * len(wl) + 24)
-    watch_list_ui(wl, "wl_main", rows_fn=rows_fn, cols=[""], colw=["86px"], clickable=True, max_h=max_h, av=24,
-                  on_order=_wl_set, on_open=on_open,
-                  empty="The list is empty. Find a symbol with the search above and press “Add to watchlist”.")
+    watch_list_ui(wl, "wl_main", rows_fn=rows_fn, cols=[""], colw=["86px"], clickable=True, removable=True,
+                  max_h=max_h, av=24, on_order=_wl_set, on_open=on_open, on_remove=on_remove,
+                  empty="The list is empty — type a ticker in the field above to add it.")
 
 
 def squarify(values, x, y, w, h):
@@ -3349,7 +3369,6 @@ def render_sector_map():
             H('<div class="muted">Could not load constituent data for this sector.</div>')
 
 
-MV_SES_LABEL = {"day": "Session", "pre": "☀️ Pre-market", "post": "🌙 After-hours"}
 MV_REG_LABEL = {"all": "All markets", "US": "US · NYSE / NASDAQ", "EU": "Europe"}
 MV_CAP_LABEL = {"all": "All sizes", "small": "Small cap < $2B", "mid": "Mid cap $2–10B", "large": "Large cap > $10B"}
 MV_RVOL = {0.0: "Any volume", 1.5: "RVOL ≥ 1.5×", 3.0: "RVOL ≥ 3×", 5.0: "RVOL ≥ 5×"}
@@ -3362,19 +3381,14 @@ def _mv_cap_txt(v):
 
 
 def render_movers():
-    """v5.3: Top Movers — tüm işlem gören evren (small / mid / large cap, NYSE / NASDAQ + Avrupa), seans öncesi ve
-    sonrası dahil; seçilen seans yüzdesinin mutlak büyüklüğüne, eşitlikte göreli hacme göre sıralı."""
-    win_ = md.ext_window()        # v5.11: ☀️ / 🌙 görünümü sabit Alman saatleriyle kendiliğinden açılır
-    if ss.get("w_mov_ses") not in MV_SES_LABEL or ss.get("_mv_win", "?") != win_:
-        ss["w_mov_ses"] = md.mv_default_session()
-        ss["_mv_win"] = win_
-    h1, h2, h3 = st.columns([1.0, 1.15, 1.75], vertical_alignment="center")
+    """v5.3: Top Movers — tüm işlem gören evren (small / mid / large cap, NYSE / NASDAQ + Avrupa).
+    v5.27 (23 saatlik işlem): seans seçimi yok — her satır TEK canlı kurs ve önceki resmî kapanışa göre yüzde
+    (md.mv_live); mutlak büyüklüğe, eşitlikte göreli hacme göre sıralı."""
+    h1, h2 = st.columns([1.0, 1.4], vertical_alignment="center")
     with h1:
         H('<span class="panel-title">Top Movers</span>')
     with h2:
         tab = seg("List", ["Gainers", "Losers"], "w_mov", "Gainers")
-    with h3:
-        ses = seg("Session", list(MV_SES_LABEL), "w_mov_ses", ss["w_mov_ses"], fmt=MV_SES_LABEL.get)
     f1, f2, f3 = st.columns(3)
     with f1:
         reg = st.selectbox("Market", list(MV_REG_LABEL), key="w_mov_reg", format_func=MV_REG_LABEL.get,
@@ -3384,31 +3398,18 @@ def render_movers():
                            label_visibility="collapsed")
     with f3:
         rv = st.selectbox("Relative volume", list(MV_RVOL), key="w_mov_rv", format_func=MV_RVOL.get,
-                          label_visibility="collapsed", disabled=ses != "day",
-                          help="Today's volume ÷ 3-month average volume. Applies to the regular session — pre- and "
-                               "after-market volume is not part of Yahoo's screener data.")
-    res = md.get_movers("up" if tab == "Gainers" else "down", ses, reg, cap, rv if ses == "day" else 0.0, 15)
+                          label_visibility="collapsed",
+                          help="Today's volume ÷ 3-month average volume (Yahoo screener volume).")
+    res = md.get_movers("up" if tab == "Gainers" else "down", "live", reg, cap, rv, 15)
     items = res["rows"]
     if not items:
-        H('<div class="muted" style="padding:12px 2px">'
-          + ({"pre": "No pre-market prices in the pool right now — the ☀️ view opens at 10:00 German time and runs "
-                     "until the US open (15:30).",
-              "post": "No after-hours prices in the pool right now — the 🌙 view runs from 00:00 to 10:00 German "
-                      "time and on days without US trading (last after-hours session)."}.get(ses)
-             or "No stock matches these settings right now.")
-          + '</div>')
+        H('<div class="muted" style="padding:12px 2px">No stock matches these settings right now.</div>')
     rows = ""
     for q in items:
         v = q["value"]
         c = col(v)
         bg = UP_BG if v >= 0 else DOWN_BG
         sub = []
-        if ses != "day" and q.get("day_pct") is not None:
-            sub.append(f'<span style="color:{col(q["day_pct"])}">{pct(q["day_pct"])} session</span>')
-        if ses == "day":
-            for k_, ic in (("pre_pct", "☀️"), ("post_pct", "🌙")):
-                if q.get(k_) is not None:
-                    sub.append(f'<span style="color:{col(q[k_])}">{ic} {pct(q[k_])}</span>')
         if q.get("rvol"):
             sub.append(f'<span class="muted">{tr(q["rvol"], 1)}× vol</span>')
         chips = ""
@@ -3418,7 +3419,7 @@ def render_movers():
             chips += '<span class="mvchip">small</span>'
         if q["last"] < 1:
             chips += f'<span class="mvchip" style="color:{WARN}">penny</span>'
-        px_show = q.get("pre_px") if ses == "pre" else q.get("post_px") if ses == "post" else None
+        px_show = q.get("live_px")
         rows += (f'<a class="plain" target="_self" href="{link(sym=q["ticker"])}"><div class="row">'
                  f'{avatar(q["ticker"], 34, q.get("name"))}<div style="flex:1;min-width:0"><b class="mono" '
                  f'style="font-size:13px">{esc(q["ticker"])}</b>{chips}<div class="muted small" style="white-space:'
@@ -3426,15 +3427,14 @@ def render_movers():
                  f'{(" · " + _mv_cap_txt(q.get("cap"))) if q.get("cap") else ""}</div></div>'
                  f'<div style="text-align:right"><div class="mono" style="font-size:13px">'
                  f'{tr(px_show or q["last"], pdec(q["ticker"], px_show or q["last"]))}</div>'
-                 f'<span class="badge mono" style="color:{c};background:{bg}">'
-                 f'{({"pre": "☀️ ", "post": "🌙 "}.get(ses, ""))}{pct(v)}</span>'
+                 f'<span class="badge mono" style="color:{c};background:{bg}">{pct(v)}</span>'
                  + (f'<div class="mvsub">{" · ".join(sub)}</div>' if sub else "") + '</div></div></a>')
     H(f'<div class="mvlist">{rows}</div>')
     H(f'<div class="muted" style="font-size:10.5px;margin-top:8px;line-height:1.5">{src_chip(res["src"])} '
       f'{res["n_pool"]} stocks screened (Yahoo: day gainers / losers, most active, small-cap gainers, aggressive '
-      f'small caps, growth tech, most shorted + US and European movers without a size limit + trending) · sorted by '
-      f'the largest absolute move{" and relative volume" if ses == "day" else ""} · updated {res["at"]} · refreshes '
-      f'every 90 s</div>')
+      f'small caps, growth tech, most shorted + US and European movers without a size limit + trending) · live price '
+      f'vs the previous close, sorted by the largest absolute move and relative volume · updated {res["at"]} · '
+      f'refreshes every 90 s</div>')
 
 
 if _frag0 is not None:          # v5.3: Top Movers sayfa açıkken 90 sn'de bir tazelenir (yalnızca bu panel)
@@ -3597,9 +3597,11 @@ def render_piyasalar():
     idxs = md.get_index_summary()
     extq = md.get_ext_quotes([i["ticker"] for i in idxs if i.get("src") == "real"])
     for c_, idx in zip(cols, idxs):
+        lq = extq.get(idx["ticker"]) or {}
+        if lq.get("live") and lq.get("last"):          # v5.27: tek canlı kurs (seans dışı son işlem birleşik)
+            idx = dict(idx, last=lq["last"], change_pct=lq.get("change_pct", idx["change_pct"]))
         cc = col(idx["change_pct"])
-        e_ = ext_html(extq.get(idx["ticker"]), size=11)
-        act = f"border-color:{ACCENT};background:#151922;" if ACTIVE == idx["ticker"] else ""
+        act =f"border-color:{ACCENT};background:#151922;" if ACTIVE == idx["ticker"] else ""
         with c_:
             H(f'<a class="plain" target="_self" href="{link(sym=idx["ticker"])}"><div class="idx" style="{act}">'
               f'<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:13px">'
@@ -3607,8 +3609,7 @@ def render_piyasalar():
               f'<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px"><div>'
               f'<div class="mono" style="font-size:18px;font-weight:600">{tr(idx["last"])}</div>'
               f'<div class="mono" style="font-size:12px;font-weight:600;color:{cc}">{pct(idx["change_pct"])}</div>'
-              f'</div>{svg_spark(idx["series"], cc, w=150, h=46)}</div>'
-              + (f'<div class="extrow" style="margin-top:7px">{e_}</div>' if e_ else "") + '</div></a>')
+              f'</div>{svg_spark(idx["series"], cc, w=150, h=46)}</div></div></a>')
     H("<div style='height:6px'></div>")
     with st.container(border=True):                     # grafik tam genişlikte
         daily, tf_sel, tf_df = render_chart_panel(ACTIVE)
@@ -4547,7 +4548,7 @@ def render_value():
 
 def render_value_head(b, sym):
     d, g = b["d"], b["grade"]
-    d = dict(d, ext=md.get_ext(sym, d))       # v5.11: Markets başlığıyla aynı ☀️ / 🌙 satırı
+    d = md.live_detail(sym, d)       # v5.27: Markets başlığıyla aynı tek canlı kurs
     cur = d.get("currency") or "USD"
     dec = pdec(sym, d["last"])
     with st.container(border=True):
@@ -4560,8 +4561,6 @@ def render_value_head(b, sym):
               f'<span class="mono" style="font-size:28px;font-weight:600">{tr(d["last"], dec)}</span>'
               f'<span class="mono" style="color:{col(d["change_abs"])};font-weight:600;font-size:13px">'
               f'{pct(d["change_pct"])}</span><span class="muted">{esc(cur)}</span></div>'
-              + (f'<div class="extrow" style="margin-top:2px;margin-bottom:2px">{ext_html(d, label=True)}</div>'
-                 if d.get("ext") else "")
               + f'<div class="muted small" style="margin-top:4px">'
               f'{esc(" · ".join(x for x in [d.get("sector"), d.get("industry")] if x))}</div>')
             if g:
@@ -5670,16 +5669,7 @@ def render_longterm():
         H(f'<div class="sec-head"><h3>Cheap Companies (PEG / Forward PE)</h3><span class="muted">Yahoo '
           f'“undervalued large caps” screen · sorted by forward PE, cheapest first</span>'
           f'<span style="margin-left:auto">{src_chip(vs.attrs.get("src"))}</span></div>')
-        if len(vs) and "Ticker" in vs.columns:      # v5.0: seans dışı sütunu (varsa)
-            eq_ = md.get_ext_quotes(list(vs["Ticker"]))
-
-            def _vx(t_):
-                return ext_text(eq_.get(t_), t_)          # v5.11: ☀️ 126.10 (+0.46%)
-            extcol = vs["Ticker"].map(_vx)
-            if extcol.str.len().sum() > 0:
-                vs = vs.copy()
-                j = int(vs.columns.get_loc("Company")) + 1 if "Company" in vs.columns else 1
-                vs.insert(min(j + 1, len(vs.columns)), "Pre / post market", extcol)
+        # v5.27: "Pre / post market" sütunu kaldırıldı (23 saatlik işlem — ayrı seans dışı fiyat yok)
         table(vs, column_config={"PEG": st.column_config.NumberColumn("PEG", format="%.2f"),
                                  "Forward PE": st.column_config.NumberColumn("Forward PE", format="%.1f"),
                                  "Profit Margin %": st.column_config.NumberColumn("Profit margin %", format="%.1f%%"),
@@ -6692,7 +6682,7 @@ def render_ai_opps(strat="ai"):
         res = run_ai_scan(ai_token(), json.dumps(cfg, sort_keys=True))
     sinfo = en.strat_info(strat, sparams)
     rows, reg, steps = res["rows"], res["regime"], res["steps"]
-    extq_all = md.get_ext_quotes([r["ticker"] for r in rows]) if rows else {}   # v5.0: seans dışı kurlar (taze)
+    extq_all = md.get_ext_quotes([r["ticker"] for r in rows]) if rows else {}   # v5.27: tek canlı kurs (_live_pc)
     for r in rows:
         r["extq"] = extq_all.get(r["ticker"])
     new_n = push_notes(rows)
@@ -6811,9 +6801,9 @@ def render_ai_opps(strat="ai"):
                      f'<span class="cellstk"><span>{pre_}<span class="aist" style="color:{sfg};background:{sbg}">'
                      f'{slab}</span></span><span class="sub" title="{esc((b or {}).get("name", "no pattern"))}">'
                      f'{esc((b or {}).get("name", "no pattern"))}{cico}</span></span>'
-                     f'<span class="r"><div style="font-weight:600">{tr(r["price"])}</div>'
-                     f'<div style="font-size:11px;font-weight:600;color:{col(r["chg"])}">{pct(r["chg"])}</div>'
-                     f'{_ext_cell(r)}</span>'
+                     f'<span class="r"><div style="font-weight:600">{tr(_live_pc(r)[0])}</div>'
+                     f'<div style="font-size:11px;font-weight:600;color:{col(_live_pc(r)[1])}">{pct(_live_pc(r)[1])}'
+                     f'</div></span>'
                      f'<span class="r" style="color:{SOFT}">{big(r["volume"], "")}</span>'
                      + (_side_cell(b) if is_st else
                         f'<span><span class="aist" style="color:{cfg_};background:{cbg}">'
@@ -6858,14 +6848,12 @@ _AUTO_JS = """<script>
 </script>"""
 
 
-def _ext_sub(q):
-    e_ = ext_html(q, size=10.5)
-    return f'<div style="margin-top:2px">{e_}</div>' if e_ else ""
-
-
-def _ext_cell(r):
-    e_ = ext_html(r.get("extq"), size=10.5)
-    return f'<div style="margin-top:1px">{e_}</div>' if e_ else ""
+def _live_pc(r):
+    """v5.27: tarama satırının TEK canlı kursu (seans dışında son işlem, önceki kapanışa göre) → (fiyat, yüzde)."""
+    lq = r.get("extq") or {}
+    if lq.get("live") and lq.get("last"):
+        return lq["last"], lq.get("change_pct", r.get("chg"))
+    return r.get("price"), r.get("chg")
 
 
 def _side_chip(b):
@@ -6894,12 +6882,13 @@ def render_ai_detail(r):
           f'href="{link(sec="Markets", sym=r["ticker"])}"><b style="font-size:17px">{esc(r["ticker"])}</b></a>'
           f'<div class="muted small">{esc(r["name"])}{" · " + esc(r["sector"]) if r["sector"] else ""}</div></div>'
           f'<span class="aist" style="color:{sfg};background:{sbg}">{slab}</span></div>')
-        # v5.0: fiyat + günün yüzdesi (aynı günlük veriden) + varsa seans dışı satırı
-        e_ = ext_html(r.get("extq"), label=True)
+        # v5.27: tek canlı kurs — seans dışında son işlem fiyatı (önceki kapanışa göre yüzde), ayrı satır yok
+        lq = r.get("extq") or {}
+        px_, ch_ = _live_pc(r)
         H(f'<div class="extrow" style="margin-top:9px"><span class="mono" style="font-size:19px;font-weight:700">'
-          f'{tr(r["price"], pdec(r["ticker"], r["price"]))}</span>'
-          f'<span class="mono" style="font-size:12.5px;font-weight:600;color:{col(r["chg"])}">{pct(r["chg"])} today'
-          f'</span>{e_}</div>')
+          f'{tr(px_, pdec(r["ticker"], px_))}</span>'
+          f'<span class="mono" style="font-size:12.5px;font-weight:600;color:{col(ch_)}">{pct(ch_)} '
+          f'{"live" if lq.get("live") else "today"}</span></div>')
         # v4.4: ayrıntı satırları yok — yalnızca formasyon adı ve 15 dk durumu (rozet olarak)
         cfg_, cbg = C15_STYLE.get(c.get("state"), (MUT, NEU_BG))
         is_st_ = r.get("strat") in en.STRAT_PARAMS
@@ -7347,13 +7336,12 @@ def _bots_body():
             render_bot_form(acct)
             brow = [r for r in val["rows"] if r["owner"] != "manual"]
             if brow:
-                extb = md.get_ext_quotes(sorted({r["sym"] for r in brow}))
                 rows = "".join(
                     f'<tr><td><span style="display:flex;align-items:center;gap:9px">{avatar(r["sym"], 26)}<b>'
                     f'{esc(r["sym"])}</b></span></td><td style="text-align:left;font-family:inherit">{esc(r["bot"])}'
                     f'</td><td>{r["qty"]:g}{"<span class=sidechip>SHORT</span>" if r.get("side") == "short" else ""}'
                     f'</td><td style="color:{SOFT}">{tr(r["entry"])}</td>'
-                    f'<td>{tr(r["last"])}{_ext_sub(extb.get(r["sym"]))}</td>'
+                    f'<td>{tr(r["last"])}</td>'
                     f'<td style="color:{DOWN}">{tr(r["stop"]) if r.get("stop") else "—"}</td><td style="color:{UP}">'
                     f'{("✓ " if r.get("tp1_done") else "") + tr(r["tp1"]) if r.get("tp1") else ("trail" if r.get("trail_n") or r.get("trail_kj") or r.get("trail_cloud") else "—")}</td>'
                     f'<td style="color:{col(r["pnl"])};font-weight:700">{"+" if r["pnl"] >= 0 else ""}'
@@ -8239,7 +8227,6 @@ def _render_demo_body():
                         chp = qs.get("change_pct") or 0
                         hq = held.get(s_)
                         out.append(dict(av_parts(s_), id=s_, title=s_, sub=(md.company_name(s_) or "")[:40],
-                                        ext=ext_row(qs),
                                         cells=[{"v": (tr(qs.get("last")) if qs.get("last") else "—")
                                                 + ("" if live else " ·"), "c": None if live else MUT},
                                                {"v": pct(chp), "c": col(chp)},
@@ -8308,15 +8295,13 @@ def _render_demo_body():
                 H(f'<div class="muted small">{esc(osym)} cannot be traded in the demo — only stocks, ETFs and crypto '
                   f'quoted in USD or EUR.</div>')
             elif qs.get("src") == "real" and fxm:
-                oq_ = ext_html(md.get_ext_quotes([osym]).get(osym), label=True)
-                amt = float(qty or 0) * float(qs["last"]) * fxm
+                amt =float(qty or 0) * float(qs["last"]) * fxm
                 have = sum(r["qty"] for r in val["rows"] if r["sym"] == osym and r["owner"] == "manual")
                 free_ = float(val.get("free", val["cash"]))
                 H(f'<div class="oquote"><span style="display:flex;align-items:center;gap:9px">{avatar(osym, 26)}<b>'
                   f'{esc(osym)}</b><span class="muted">{esc(md.company_name(osym) or "")[:40]}</span></span>'
                   f'<span>Price <b class="mono">{tr(qs["last"])}</b></span>'
-                  + (f'<span>{oq_}</span>' if oq_ else "")
-                  + f'<span>Order value <b class="mono">{money(amt, cur)}</b></span>'
+                  f'<span>Order value <b class="mono">{money(amt, cur)}</b></span>'
                   f'<span>Cash after <b class="mono">'
                   f'{money(free_ - amt if side == "Buy" else free_ + amt, cur)}</b></span>'
                   f'<span>You hold <b class="mono">{have:g}</b></span></div>')
@@ -8374,12 +8359,9 @@ def _render_demo_body():
             H(f'<div class="hd" style="display:flex;align-items:center;gap:10px"><span class="panel-title">Open '
               f'positions</span><span class="pos-n">{len(val["rows"])}</span></div>')
             if val["rows"]:
-                extp = md.get_ext_quotes(sorted({r["sym"] for r in val["rows"]}))
                 rows = ""
                 for r in val["rows"]:
                     pc = UP if r["pnl"] >= 0 else DOWN
-                    pe_ = ext_html(extp.get(r["sym"]), size=10.5)
-                    pe_div = f'<div style="margin-top:2px">{pe_}</div>' if pe_ else ""  # Py3.11: kein verschachteltes f-string
                     rows += (
                         f'<tr><td class="l"><span class="pos-sym">{avatar(r["sym"], 30)}<span><b>{esc(r["sym"])}</b>'
                         f'<i>{esc(md.company_name(r["sym"]) or "")[:20]}</i></span></span></td>'
@@ -8387,7 +8369,7 @@ def _render_demo_body():
                         f'{"Manual" if r["owner"] == "manual" else "🤖 " + esc(r["bot"])}</span></td>'
                         f'<td>{r["qty"]:g}{"<span class=sidechip>SHORT</span>" if r.get("side") == "short" else ""}</td>'
                         f'<td class="dim">{tr(r["entry"])}</td>'
-                        f'<td>{tr(r["last"])}{pe_div}</td>'
+                        f'<td>{tr(r["last"])}</td>'
                         f'<td class="sltp"><span style="color:{DOWN}">'
                         f'{(tr(r["stop"]) + ((" ↘" if r.get("side") == "short" else " ↗") if (r.get("trail") or r.get("trail_kj") or r.get("trail_cloud")) else "")) if (r.get("orders") and r.get("stop")) else "—"}'
                         f'</span><span style="color:{UP}">{_next_tp(r) if r.get("orders") else "—"}</span></td>'
@@ -9609,7 +9591,7 @@ def render_journal(hist):
     if ss.journal is None:
         ss.journal = _seed_journal(hist)
     jr = ss.journal
-    q = md.get_ext_quotes([j["t"] for j in jr]) if jr else {}     # v5.11: + ☀️ / 🌙 satırı
+    q = md.get_ext_quotes([j["t"] for j in jr]) if jr else {}     # v5.27: tek canlı kurs (seans dışı birleşik)
     today = pd.Timestamp.today().normalize()
     tot_r, rows = 0.0, ""
     for i, j in enumerate(jr):
@@ -9634,7 +9616,7 @@ def render_journal(hist):
         rows += (f'<tr><td><span style="display:flex;align-items:center;gap:10px">{avatar(j["t"], 30)}<b>{esc(j["t"])}'
                  f'</b>{ex}</span></td><td style="text-align:left"><span class="badge" style="color:{sc_};'
                  f'background:{sb_}">{"SHORT" if sh else "LONG"}</span></td><td style="color:{SOFT}">{tr(j["entry"])}</td>'
-                 f'<td style="font-weight:600">{tr(last)}{_ext_sub(q.get(j["t"]))}</td>'
+                 f'<td style="font-weight:600">{tr(last)}</td>'
                  f'<td style="color:{SOFT}">{tr(trail)}</td>'
                  f'<td style="color:{MUT}">{days}d</td><td style="font-weight:600;color:{col(p_)}"><div>{pct(p_)}</div>'
                  f'<div style="font-size:11px">{chg(R, 1)}R</div></td><td style="text-align:left"><span class="prog">'

@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.26"
+DATA_VERSION = "5.27"
 
 try:
     import yfinance as yf
@@ -645,6 +645,49 @@ def ext_window(now=None):
     return "pre" if hm < _et_min_de(day, hrs[0]) else None
 
 
+def live_window(now=None):
+    """v5.27 — 23 saatlik işlem: şu an HANGİ fiyat canlı kurstur? (New York saatiyle, ayrı satır yok)
+    None   ABD normal seansı açık → günlük kotasyon zaten canlı
+    'pre'  ABD işlem günü 04:00 ET → açılış: bugünün seans öncesi fiyatı (yoksa önceki akşamın son fiyatı)
+    'post' kapanıştan sonra, gece ve işlem olmayan günler: son seansın kapanış sonrası son fiyatı."""
+    try:
+        t = _ts_in(now, ET)
+    except Exception:
+        return None
+    h = us_hours(t.tz_localize(None).normalize())
+    hm = t.hour * 60 + t.minute
+    if h and h[0] <= hm < h[1]:
+        return None
+    return "pre" if (h and 4 * 60 <= hm < h[0]) else "post"
+
+
+def live_merge(q, e):
+    """v5.27 — normal kotasyon + seans dışı son işlem → TEK canlı kotasyon (ext alanı kalkar).
+    Yüzde önceki resmî kapanışa göre: ☀️ önceki seansın kapanışı, 🌙 o seansın önceki kapanışı (gün + akşam)."""
+    q = dict(q or {}, ext=None)
+    if not e or not e.get("px"):
+        return q
+    px = float(e["px"])
+    base = None
+    if e.get("phase") == "post":
+        if q.get("day") and q.get("day") == e.get("day") and q.get("prev"):
+            base = q["prev"]
+        elif q.get("prev_close"):
+            base = q["prev_close"]
+    if not base:
+        base = e.get("ref") or q.get("last")
+    q["reg_last"] = q.get("last")
+    q["last"] = px
+    if base:
+        base = float(base)
+        q["change_pct"] = (px / base - 1) * 100
+        if "change_abs" in q or "prev_close" in q:
+            q["change_abs"] = px - base
+    q["live"] = e.get("phase")
+    q["live_at"] = e.get("at_de")
+    return q
+
+
 def us_regular_open(now=None):
     """ABD normal seansı şu an açık mı (takvim + yarım günler)?"""
     t = _ts_in(now, ET)
@@ -786,15 +829,15 @@ def _ext_pick(df, win, q, now=None):
 
 
 def get_ext_quotes(tickers, now=None):
-    """v5.0 → v5.11 — normal kotasyon + q['ext'] = seans dışı satır.
-    HANGİ satırın (☀️ / 🌙 / hiçbiri) görüneceğine sabit Alman saatleri karar verir (ext_window); fiyat Yahoo'nun
-    seans dışı 1 dakikalık barlarından gelir (yetmezse 5 günlük 5 dakikalık yedek). Yalnızca ABD hisse ve ETF'leri.
-    ext = {'phase','px','chg_abs','chg_pct','ref','at' (ET),'at_de','day','carry'} — referans ilgili normal kapanış,
-    yani ☀️ / 🌙 yüzdesi günün normal yüzdesine karışmaz."""
+    """v5.0 → v5.27 — CANLI kotasyonlar (23 saatlik işlem): seans dışında 'last' / 'change_pct' doğrudan son
+    seans dışı işlemin fiyatıdır (live_merge) — ayrı ☀️ / 🌙 satırı yok, q['ext'] her zaman None.
+    Hangi fiyatın canlı olduğuna live_window (New York saati) karar verir; fiyat Yahoo'nun seans dışı 1 dakikalık
+    barlarından gelir (yetmezse 5 günlük 5 dakikalık yedek). Yalnızca ABD hisse ve ETF'leri; diğerleri günlük kotasyon.
+    q['live'] = 'pre' | 'post' | yok, q['reg_last'] = resmî kapanış (yalnızca bilgi)."""
     base = get_quotes(tickers)
     for q in base.values():
-        q.setdefault("ext", None)
-    win = ext_window(now)
+        q["ext"] = None
+    win = live_window(now)
     if win is None:
         return base
     syms = tuple(sorted(t for t, q in base.items() if q.get("src") == "real" and ext_eligible(t)))
@@ -815,20 +858,38 @@ def get_ext_quotes(tickers, now=None):
                 miss.append(t)
         todo = miss
     for t, e in found.items():
-        base[t] = dict(base[t], ext=e)
+        base[t] = live_merge(base[t], e)
     return base
 
 
+def _ext_raw(tickers, win, now=None):
+    """v5.27 — seans dışı son işlem (birleştirilmeden): {ticker: ext} — get_ext için."""
+    base = get_quotes(tickers)
+    out = {}
+    for t, q in base.items():
+        if q.get("src") != "real" or not ext_eligible(t):
+            continue
+        for fn in (_batch_ext, _batch_ext5):
+            try:
+                e = _ext_pick(fn((t,)).get(t), win, q, now)
+            except Exception:
+                e = None
+            if e:
+                out[t] = e
+                break
+    return out
+
+
 def get_ext(sym, detail=None, now=None):
-    """v5.11 — Detay başlığı için TEK sembolün taze ☀️ / 🌙 satırı (sabit Alman saatleri).
+    """v5.11 → v5.27 — TEK sembolün seans dışı son işlemi (live_window'a göre) — yalnızca live_detail birleştirmek
+    için kullanır, ayrı satır olarak gösterilmez.
     Sıra: Yahoo dakika barları (izleme listesi / tablolarla aynı kaynak) → get_company_detail'deki Yahoo kotasyon
-    alanları (preMarketPrice / postMarketPrice — yalnızca saate uyuyorsa). get_info rate-limit'te boş kalsa da
-    başlık artık dakika barlarından beslenir."""
+    alanları (preMarketPrice / postMarketPrice — yalnızca saate uyuyorsa)."""
     d = detail or {}
-    win = ext_window(now)
+    win = live_window(now)
     if win is None or not ext_eligible(sym, d.get("quote_type")) or d.get("src") not in (None, "real"):
         return None
-    e = (get_ext_quotes([sym], now).get(sym) or {}).get("ext")
+    e = _ext_raw([sym], win, now).get(sym)
     if e:
         return e
     e2 = d.get("ext") or {}
@@ -838,6 +899,15 @@ def get_ext(sym, detail=None, now=None):
         if win == "pre" and e2.get("phase") == "post":     # henüz ☀️ işlemi yok: son 🌙 fiyatı, nahtlos
             return dict(e2, phase="pre", carry=True)
     return None
+
+
+def live_detail(sym, d, now=None):
+    """v5.27 — detay başlığı için TEK canlı fiyat: seans dışı son işlem 'last' / 'change_*' içine birleştirilir."""
+    try:
+        e = get_ext(sym, d, now)
+    except Exception:
+        e = None
+    return live_merge(d, e)
 
 
 def get_quotes(tickers):
@@ -2025,14 +2095,39 @@ def mv_default_session(phase=None, now=None):
     return "pre" if win == "pre" else "post" if win == "post" else "day"
 
 
+def mv_live(r, win="auto", now=None):
+    """v5.27 — Top-Movers satırının TEK canlı kursu: (px, yüzde) önceki resmî kapanışa göre | (None, None).
+    ABD dışı satırlar ve normal seans: günlük değişim · ☀️ seans öncesi (yoksa önceki akşamın son fiyatı) ·
+    🌙 gün + kapanış sonrası birleşik. Seans dışında henüz işlem görmeyen ABD satırı mover sayılmaz."""
+    w = live_window(now) if win == "auto" else win
+    day, last = r.get("day_pct"), r.get("last")
+    us = r.get("region") == "US" and r.get("src", "real") == "real"
+    if us and w == "pre":
+        for k in ("pre", "post"):
+            v = r.get(k + "_pct")
+            if v is not None:
+                return (r.get(k + "_px") or (last * (1 + v / 100) if last else None)), float(v)
+        return None, None
+    if us and w == "post" and r.get("post_pct") is not None and day is not None:
+        p = r["post_pct"]
+        return (r.get("post_px") or (last * (1 + p / 100) if last else None)), ((1 + day / 100) * (1 + p / 100) - 1) * 100
+    return (last, float(day)) if day is not None else (None, None)
+
+
 def rank_movers(rows, side="up", session="day", region="all", cap="all", min_rvol=0.0, n=15):
     """Havuzu süzer ve sıralar: seçilen seans yüzdesinin MUTLAK büyüklüğüne göre (kazananlarda en büyük artış,
-    kaybedenlerde en büyük düşüş), eşitlikte göreli hacme göre. min_rvol yalnızca normal seans hacmine uygulanır."""
+    kaybedenlerde en büyük düşüş), eşitlikte göreli hacme göre. min_rvol yalnızca normal seans hacmine uygulanır.
+    v5.27: session='live' → mv_live (tek canlı kurs; satıra 'live_px' eklenir)."""
     key = MV_SESSIONS.get(session, "day_pct")
+    win = live_window() if session == "live" else None
     lo_c, hi_c = MV_CAPS.get(cap, (None, None))
     out = []
     for r in rows or []:
-        v = r.get(key)
+        if session == "live":
+            lpx, v = mv_live(r, win)
+            r = dict(r, live_px=lpx)
+        else:
+            v = r.get(key)
         if v is None or (side == "up" and v <= 0) or (side != "up" and v >= 0):
             continue
         if region != "all" and r.get("region") != region:
@@ -2042,15 +2137,17 @@ def rank_movers(rows, side="up", session="day", region="all", cap="all", min_rvo
             continue
         if lo_c is not None and cp < lo_c or hi_c is not None and cp >= hi_c:
             continue
-        if min_rvol and session == "day" and (r.get("rvol") or 0.0) < float(min_rvol):
+        day_based = session == "day" or (session == "live" and (win is None or r.get("region") != "US"))
+        if min_rvol and day_based and (r.get("rvol") or 0.0) < float(min_rvol):
             continue
         out.append(dict(r, value=float(v)))
     out.sort(key=lambda r: (-abs(r["value"]), -(r.get("rvol") or 0.0)))
     return out[:int(n)]
 
 
-def get_movers(side="up", session="auto", region="all", cap="all", min_rvol=0.0, n=15):
-    """Top Movers paneli: {'rows', 'src', 'session', 'phase', 'n_pool', 'at', 'n_ext'}."""
+def get_movers(side="up", session="live", region="all", cap="all", min_rvol=0.0, n=15):
+    """Top Movers paneli: {'rows', 'src', 'session', 'phase', 'n_pool', 'at', 'n_ext'}.
+    v5.27: varsayılan 'live' — tek canlı kurs, seans seçimi yok ('auto' = eski sabit saatli görünüm)."""
     pool = get_mover_pool()
     ses = mv_default_session(pool["phase"]) if session == "auto" else session
     rows = rank_movers(pool["rows"], side, ses, region, cap, min_rvol, n)
