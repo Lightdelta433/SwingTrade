@@ -1,4 +1,22 @@
-# Pulse — Market Dashboard (Streamlit) · v5.26 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.27 · Backtest Lab v1.3
+
+## Neu in v5.27 (Deutsch) — Nur noch ein Live-Kurs, Watchlist mit Suchfeld und Löschen
+
+**Dateien:** `app.py`, `mock_data.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.27),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Keine Pre-Market- / After-Hours-Zeilen mehr (23-Stunden-Handel):** Die ☀️ / 🌙-Zeilen sind überall weg — Watchlist,
+  Top Movers, Index-Kacheln, Chart-Kopf, Valuation-Kopf, Swing-Liste, Demo-Konto, Journal und die Spalte
+  „Pre / post market“ bei „Cheap Companies“. Angezeigt wird nur noch **ein** Kurs: außerhalb der US-Sitzung ist das
+  der letzte außerbörsliche Handelspreis, die Veränderung gilt gegenüber dem letzten offiziellen Schluss (abends
+  Tag + Nachbörse zusammen, morgens ab 04:00 New York gegenüber dem Vortagesschluss). Im Chart-Kopf steht „Live · 23:10“.
+* **Top Movers:** Der Umschalter „Session / Pre-market / After-hours“ ist entfernt; die Liste sortiert immer nach der
+  Live-Veränderung, der Volumen-Filter gilt jederzeit.
+* **Watchlist interaktiv:** Direkt unter der Überschrift sitzt ein kompaktes Suchfeld „+ Add ticker…“ — tippen
+  (Tastatur öffnet sich normal), Vorschlag antippen oder Enter → der Ticker steht sofort in der Liste. Unbekannte
+  Eingaben (z. B. „rheinmetall“ oder „RHM.DE“) werden über die Yahoo-Suche aufgelöst.
+* **Löschen mit einem Tipp:** Rechts neben den Pfeilen ↑ ↓ jeder Zeile sitzt ein dezentes ×; ein Tipp entfernt den
+  Ticker (Bestätigung als kurze Meldung oben).
 
 ## Neu in v5.26 (Deutsch) — Indikatoren einklappbar, Watchlist in voller Länge
 

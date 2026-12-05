@@ -75,6 +75,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `ind_tog`, `_toggle_ind`, state `ss["ind_open"]`, default collapsed). Collapsed: only the header with the overall
   signal; the watchlist below (`render_watchlist_compact`) gets `max_h` for all rows (62 px per row). Expanded: tiles +
   indicator rows, watchlist back to 300 px.
+- One live price (owner's decision, v5.27 — "23-hour trading"): no pre-market / after-hours rows or session splits
+  anywhere. `md.get_ext_quotes` returns merged live quotes (`md.live_merge`: outside the US session `last` = latest
+  extended-hours trade, `change_pct` vs the previous official close; `q["live"]` = 'pre' | 'post', `ext` always None;
+  window = `md.live_window`, New York time). Detail headers use `md.live_detail`; Top Movers use session `'live'`
+  (`md.mv_live`, no Session switch). `ext_html` / `ext_text` / `ext_row` in app.py are empty stubs — never bring
+  ☀️ / 🌙 rows back.
+- Watchlist (v5.27): compact search `st.selectbox` key `wl_add` under the heading (`accept_new_options=True`, local
+  `md.NAMES` list, other text resolved by `_wl_resolve` via `md.search_symbols`; normal keyboard — not in
+  `chart.NOKBD_KEYS`; `_wl_pick` callback adds and clears it). Rows are `removable=True` (× right of ↑ ↓,
+  `on_remove` → `_wl_set`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
