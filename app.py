@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.22"
+APP_VERSION = "5.23"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -3503,6 +3503,11 @@ def _econ_section():
         H('<div class="muted small" style="margin-top:10px">The Macro &amp; Economic Data module needs '
           '<code>econ.py</code> next to app.py on GitHub.</div>')
         return
+    if hasattr(ec, "set_fred_key"):     # v5.23: optional kostenloser FRED-API-Schlüssel aus den Streamlit-Secrets
+        try:
+            ec.set_fred_key(st.secrets.get("FRED_API_KEY", ""))
+        except Exception:               # keine secrets.toml → anahtarsız (fredgraph.csv)
+            pass
     with st.spinner("Loading macro & economic data (FRED · OECD · IMF · ECB · World Bank)…"):
         try:
             ec.get_econ(wait=4, macro=_econ_mp())   # ilk açılışta yenilemeyi başlatır (en çok 4 sn bekler)
