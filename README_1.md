@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.21 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.22 · Backtest Lab v1.3
+
+## Neu in v5.22 (Deutsch) — Makro-Daten füllen sich selbst, Ersatzquellen
+
+**Dateien:** `econ.py`, `app.py`, `chart.py`, alle übrigen Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.22), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Füllt sich von selbst:** Solange Daten nachgeladen werden, aktualisiert sich das Modul alle 6 Sekunden selbst — kein
+  Neuladen der Seite nötig. Vorher blieb der Stand vom ersten Seitenaufbau stehen.
+* **Fehlgeschlagene Quellen werden alle 10 Minuten neu versucht** (vorher erst nach 6 Stunden, sobald irgendeine Quelle
+  da war). Bei FRED werden dann nur die fehlenden Reihen geholt.
+* **IMF ist von Streamlit Cloud aus gesperrt** (auch die Weltkarte bekommt keine IMF-Daten) → Ersatz durch die
+  Weltbank: Weltwachstum und Weltinflation (Welt · hohes Einkommen · niedriges/mittleres Einkommen), Leistungsbilanz und
+  Haushaltssaldo je Land, BIP-Prognosen aus den „Global Economic Prospects“. Quelle und Untertitel wechseln automatisch.
+* **Ursache sichtbar:** In der Statuszeile steht bei einer fehlenden Quelle der Grund („loading…“, „HTTP 403“,
+  „no connection / timeout“ …).
+* OECD-Abfrage für die BIP-Heatmap robuster (Dimensions-Reihenfolge der Weltkarte, Wartezeit bei Drosselung).
 
 ## Neu in v5.21 (Deutsch) — Macro & Economic Data unter der Weltkarte
 

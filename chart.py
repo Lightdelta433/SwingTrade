@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.21"
+CHART_VERSION = "5.22"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.21"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.22"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1974,7 +1974,7 @@ def vix_html(data):
 # v5.21 — Macro & Economic Data (Markets, Global Macro haritasının hemen altı): 10 konu düğmesi (Pill) → alt grafik
 # düğmeleri → zaman aralığı (1Y · 5Y · 10Y · All). Açılır liste yok; seçim tarayıcıda, sayfa yenilenmez (localStorage).
 # Veri: econ.get_econ() (FRED · OECD · IMF · ECB · Dünya Bankası + Global Macro anlık görüntüsü).
-_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.21">
+_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.22">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -2000,6 +2000,7 @@ button{font-family:inherit;color:inherit;touch-action:manipulation}
 .hd .hs{color:var(--mut);font-size:12px}
 .hd .st{margin-left:auto;color:var(--mut);font-size:11px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .st i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.st em{font-style:normal;color:#F7525F;margin-left:3px}.st em.ld{color:#F5B544}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
 .pill{border:0;border-radius:999px;background:var(--p0);color:var(--p0t);font-size:12.5px;font-weight:700;
  padding:7px 13px;line-height:1.1;cursor:pointer;white-space:nowrap;transition:background .12s ease,color .12s ease}
@@ -2115,6 +2116,10 @@ function flag(a2, sz){ const e = esc(emoji(a2)); const s = sz ? ' style="width:'
   return '<img class="fl" alt=""' + s + ' decoding="async" src="' + FLAG + esc(String(a2).toLowerCase()) + '.svg" data-e="' + e +
     '" onerror="this.outerHTML=\'<span class=&quot;fle&quot;>\'+this.dataset.e+\'</span>\'">'; }
 function chartsOf(tp){ return CH.filter(c => c.tp === tp); }
+function isFb(c){ const u = P.used || {}, xu = P.XU || {};
+  if(c.kind === "xb") return !!(xu[c.id] && xu[c.id] !== String(c.x || "").split("|")[0]);
+  return (c.ser || []).some(s => u[s.r] && u[s.r] !== s.r.split("|")[0]); }
+function nm(s){ const u = P.used || {}; return (s.n2 && u[s.r] && u[s.r] !== s.r.split("|")[0]) ? s.n2 : s.n; }
 function curChart(){ const l = chartsOf(st.tp); let id = st.sub[st.tp];
   if(!l.some(c => c.id === id)) id = l.length ? l[0].id : null; return id ? BY[id] : null; }
 function tfOf(c){ const t = st.tf[c.id]; return TFS.indexOf(t) >= 0 ? t : (c.tf || "5Y"); }
@@ -2186,8 +2191,14 @@ function nearest(d, t){
 /* ---------- üst kısım ---------- */
 function renderStatus(){
   const s = (P.status || []).filter(z => z.k !== "Global Macro");
-  let h = s.map(z => '<span title="' + esc(z.ok ? "Updated" : (z.n ? "Last update kept — source not reachable right now" :
-    "Not reachable yet")) + '"><i style="background:' + (z.ok ? "#22AB94" : z.n ? "#F5B544" : "#F7525F") + '"></i>' + esc(z.k) + '</span>').join("");
+  const wbOk = s.some(z => z.k === "World Bank" && z.n);
+  let h = s.map(z => { const ld = !z.ok && (z.err === "loading" || (!z.err && P.loading));
+    const rep = !z.ok && !ld && z.k === "IMF" && wbOk;          // IMF gesperrt → Weltbank-Ersatz aktiv
+    const col = z.ok ? "#22AB94" : (ld || z.n || rep ? "#F5B544" : "#F7525F");
+    const why = z.ok ? "" : (ld ? '<em class="ld">loading…</em>' : rep ? '<em class="ld">→ World Bank</em>' :
+      (z.err ? "<em>" + esc(z.err) + "</em>" : ""));
+    return '<span title="' + esc(z.ok ? "Updated" : (z.n ? "Last data kept — " : "") + (z.err || "not reachable yet") +
+      " · retried automatically every 10 min") + '"><i style="background:' + col + '"></i>' + esc(z.k) + why + "</span>"; }).join("");
   if(P.t){ const d = new Date(P.t * 1000); h += '<span>· ' + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " +
     String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0") + " UTC</span>"; }
   $("st").innerHTML = h;
@@ -2227,27 +2238,26 @@ function draw(){
   clear();
   const c = curChart();
   if(!c){ msg("No charts."); return; }
-  $("ct").textContent = c.title; $("cs").textContent = c.sub;
+  const fb = isFb(c);
+  $("ct").textContent = c.title; $("cs").textContent = fb && c.sub2 ? c.sub2 : c.sub;
   const tf = tfOf(c);
   $("tf").innerHTML = TFS.map(t => '<button data-tf="' + t + '"' + (c.kind === "xb" ? " disabled" : "") +
     (c.kind !== "xb" && t === tf ? ' class="on"' : "") + (c.kind === "xb" ? ' title="Latest release per country — no time axis"' : "") +
     ">" + t + "</button>").join("");
-  const u = P.used || {};
-  const alt = (c.ser || []).some(s => u[s.r] && u[s.r] !== s.r.split("|")[0]);
-  $("ftr").textContent = "Source: " + c.src + (alt ? " (fallback series in use)" : "");
+  $("ftr").textContent = "Source: " + (fb && c.src2 ? c.src2 : c.src) + (fb && !c.src2 ? " (fallback series in use)" : "");
   if(c.kind === "ts") drawTS(c, tf); else if(c.kind === "xb") drawXB(c); else drawHM(c, tf);
 }
 
 function kpiTS(c, items){
   $("kp").innerHTML = items.map(it => {
     const s = it.s, d = it.d, sw = '<b class="' + (s.t === "bar" ? "" : "ln") + '" style="background:' + s.c + '"></b>';
-    if(!d) return '<div class="k"><div class="kn">' + sw + esc(s.n) + '</div><div class="kv" style="color:var(--dim)">n/a</div></div>';
+    if(!d) return '<div class="k"><div class="kn">' + sw + esc(nm(s)) + '</div><div class="kv" style="color:var(--dim)">n/a</div></div>';
     const i = lastActual(d), p = i > 0 ? d.y[i - 1] : null, v = i >= 0 ? d.y[i] : null;
     const vv = c.idx ? (it.base ? v / it.base * 100 : null) : v;
     let ch = "";
     if(v != null && p != null && !c.idx){ const dlt = v - p;
       ch = Math.abs(dlt) > 1e-9 ? '<span class="' + (dlt > 0 ? "up" : "dn") + '">' + (dlt > 0 ? "▲" : "▼") + "</span>" : ""; }
-    return '<div class="k"><div class="kn">' + sw + esc(s.n) + '</div><div class="kv">' +
+    return '<div class="k"><div class="kn">' + sw + esc(nm(s)) + '</div><div class="kv">' +
       fmtV(vv, c.idx ? "" : s.u, signOf(s.r)) + ch + "<small>" + (i >= 0 ? fmtDate(d.x[i], d.f) : "") + "</small></div></div>";
   }).join("");
 }
@@ -2365,7 +2375,7 @@ function drawTS(c, tf){
       const A = axes[it.s.a === "r" ? "r" : "l"];
       if(v != null){ any = true; dots[j].setAttribute("cx", X_(it.d.x[i])); dots[j].setAttribute("cy", Y(A, v));
         dots[j].setAttribute("visibility", it.s.t === "bar" ? "hidden" : "visible"); } else dots[j].setAttribute("visibility", "hidden");
-      rows += '<div class="r"><b style="background:' + it.s.c + '"></b><span class="n">' + esc(it.s.n) + '</span><span class="v">' +
+      rows += '<div class="r"><b style="background:' + it.s.c + '"></b><span class="n">' + esc(nm(it.s)) + '</span><span class="v">' +
         fmtV(v, c.idx ? "" : it.s.u, signOf(it.s.r)) + (it.d.pj >= 0 && i >= it.d.pj ? ' <span class="p">proj.</span>' : "") + "</span></div>"; });
     if(!any){ hide(); return; }
     const px = X_(tt); cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");

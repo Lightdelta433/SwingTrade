@@ -61,8 +61,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   request returns all countries + WEOWORLD / ADVEC / OEMDC), ECB 3M Euribor, World Bank (lending rate; gold value =
   FI.RES.TOTL.CD − FI.RES.XGLD.CD) and the macro.py payload for G20 bars. Never invented: missing → "n/a". Snapshot
   `.pulse_data/econ_snapshot.json`, TTL 6 h, background refresh. Series refs: `f:ID[:yoy|mom|diff|inv][/div]`,
-  `i:CODE:GROUP`, `e:KEY`, alternatives with `|`. Watchlist News next to it stretches to the left column's height and
-  scrolls (`.st-key-mk_news` / `mk_news_list`).
+  `i:CODE:GROUP`, `w:CODE:GROUP` (World Bank aggregates WLD / HIC / LMY), `e:KEY`, alternatives with `|`; country
+  bars `x` likewise (`imf:…|wb:ca|gep`), with `src2` / `sub2` / `n2` labels when the fallback is used. v5.22: the IMF
+  DataMapper is blocked from Streamlit Cloud (the macro map gets no IMF data either) → World Bank fallbacks; failed
+  sources retry every 10 min (`RETRY_PART`, FRED fetches only missing series); while `ec.is_loading()` the section is
+  a fragment with `run_every=6` (`econ_poll`) that calls `st.rerun()` once loading ends; the status line shows the
+  reason per source (`_ERR`). Watchlist News next to it stretches to the left column's height and scrolls
+  (`.st-key-mk_news` / `mk_news_list`).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
