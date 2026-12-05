@@ -1,0 +1,59 @@
+# Pulse v5.28 — SEC-EDGAR-Spiegel: Quartalszahlen (companyfacts) und Umsatzaufteilung (10-K/10-Q XBRL) für alle
+# Symbole der App, berechnet mit Pulse' eigenen Funktionen — Ersatz, wenn Streamlit Cloud SEC nicht erreicht.
+# Ergebnis: Branch "sec-data" (sec/<TICKER>.json, sec/cik.json) — nur hier geschrieben (ein Commit, Force-Push),
+# main bleibt unberührt. Inkrementell: unveränderte Firmen (gleiche letzte Einreichung) werden übernommen.
+name: sec-data
+
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sec-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Previous mirror
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: sec-data
+          path: prev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q requests pandas numpy
+      - name: Fetch from SEC EDGAR
+        env:
+          # SEC verlangt einen deklarierten User-Agent "Name kontakt@domain" — optional als Actions-Secret
+          # SEC_USER_AGENT hinterlegen (eigene Kontaktadresse des Owners); sonst der Standard aus mock_data.
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          mkdir -p out prev
+          python src/tools/fetch_sec_data.py out prev
+      - name: Publish to branch "sec-data"
+        if: hashFiles('out/sec/cik.json') != ''
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b sec-data
+          git add sec
+          git commit -q -m "SEC mirror $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" sec-data

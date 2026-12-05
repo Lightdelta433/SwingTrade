@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.27"
+APP_VERSION = "5.28"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -165,7 +165,9 @@ def _boot_config():
                  ("X_BEARER_TOKEN", _sec("X_BEARER_TOKEN") or _sec("TWITTER_BEARER_TOKEN")),
                  ("REDDIT_CLIENT_ID", _sec("REDDIT_CLIENT_ID")), ("REDDIT_CLIENT_SECRET", _sec("REDDIT_CLIENT_SECRET")),
                  # v4.2: haber tarayıcısı ve X için web araması (isteğe bağlı, ücretsiz katmanlar yeterli)
-                 ("ALPHAVANTAGE_API_KEY", _sec("ALPHAVANTAGE_API_KEY")), ("BRAVE_SEARCH_KEY", _sec("BRAVE_SEARCH_KEY"))):
+                 ("ALPHAVANTAGE_API_KEY", _sec("ALPHAVANTAGE_API_KEY")), ("BRAVE_SEARCH_KEY", _sec("BRAVE_SEARCH_KEY")),
+                 # v5.28: SEC EDGAR beyan edilmiş User-Agent ("Ad iletişim@alan") — sahibin kendi secret'ı, loglanmaz
+                 ("SEC_USER_AGENT", _sec("SEC_USER_AGENT"))):
         if v and not os.environ.get(k):
             os.environ[k] = str(v)
 
@@ -4482,11 +4484,13 @@ def render_quarters(b, path, qp, sym, dec, sel_fy, sel_q):
               f'{txt}</div>')
 
 
-def _cell(v, med, dec=1, lower_better=True, suffix="", mark=""):
+def _cell(v, med, dec=1, lower_better=True, suffix="", mark="", why=""):
     """Medyana göre renklenen hücre (yazı + hafif zemin; ±%8 içi nötr). v5.10: negatif / sıfır medyanda mutlak fark;
-    mark: '*' = Pulse hesapladı (Yahoo alanı eksik), '≈' = eğilimden tahmin (analist tahmini yok)."""
+    mark: '*' = Pulse hesapladı (Yahoo alanı eksik), '≈' = eğilimden tahmin (analist tahmini yok), '†' = yedek
+    kaynak (v5.28). why: değer anlamsızsa nedeni ('loss', 'neg. growth' …) çizgi yerine küçük yazıyla."""
     if not en._ok(v):
-        return f'<td style="color:{MUT}">—</td>'
+        return (f'<td style="color:{MUT};font-size:10.5px;white-space:nowrap" title="not meaningful / not reported">'
+                f'{esc(why or "n/a")}</td>')
     c, bg = TXT, "transparent"
     if en._ok(med):
         rel = (v / med - 1) if (med > 0 and v > 0) else (v - med) / max(abs(med), 1.0)
@@ -4500,12 +4504,19 @@ def _cell(v, med, dec=1, lower_better=True, suffix="", mark=""):
     return f'<td style="color:{c};background:{bg}">{tr(v, dec)}{suffix}{mk}</td>'
 
 
+def _nm(v, k):
+    """v5.28: boş çarpanın nedeni (md._val_alt)."""
+    return ((v or {}).get("nm") or {}).get(k, "")
+
+
 def _vmark(v, k):
     """Çarpan satırındaki alan için işaret: tahmin '≈', hesaplanan '*', Yahoo boş ''."""
     if k in (v.get("est") or []):
         return "≈"
     if k in (v.get("calc") or []):
         return "*"
+    if k in (v.get("alt") or []):
+        return "†"
     return ""
 
 
@@ -4871,7 +4882,8 @@ def render_analyst_panel(sym, b):
                   + (f'<span class="mk mean" style="left:{xpos(mean):.1f}%" title="mean {tr(mean, dec)}"></span>'
                      if en._ok(mean) else "") +
                   f'<span class="mk now" style="left:{xpos(price):.1f}%" title="price {tr(price, dec)}"></span></div>'
-                  f'<div class="stat-row"><span class="lbl">Low · Mean · High</span><span class="mono">'
+                  f'<div class="stat-row"><span class="lbl" style="white-space:nowrap">Low · Mean · High</span>'
+                  f'<span class="mono" style="white-space:nowrap">'
                   f'{tr(tg["low"], dec)} · {tr(mean, dec) if en._ok(mean) else "—"} · {tr(tg["high"], dec)}</span></div>'
                   + (f'<div class="stat-row"><span class="lbl">Upside to mean</span><span class="mono" '
                      f'style="color:{col(up)}">{pct(up)}</span></div>' if up is not None else ""))
@@ -4887,9 +4899,11 @@ def render_analyst_panel(sym, b):
                             f'<td>{big(e["rev"]) if en._ok(e.get("rev")) else "—"}</td>'
                             f'<td>{_qv(e.get("rev_growth"), "chg")}</td>'
                             f'<td class="muted">{int(e["n"]) if en._ok(e.get("n")) else "—"}</td></tr>')
+                # v5.28: tablo kendi sütununda kayar (dar iPad ekranında sağdaki "Latest rating changes" üstüne taşmaz)
                 H(f'<div style="font-size:12px;font-weight:700;color:{SOFT};margin:2px 0 4px 0">Expectations</div>'
-                  f'<table class="ptab"><thead><tr><th>Period</th><th>EPS est.</th><th>EPS YoY</th><th>Revenue est.</th>'
-                  f'<th>Rev. YoY</th><th>#</th></tr></thead><tbody>{trs}</tbody></table>')
+                  f'<div style="overflow-x:auto;max-width:100%"><table class="ptab"><thead><tr><th>Period</th>'
+                  f'<th>EPS est.</th><th>EPS YoY</th><th>Revenue est.</th><th>Rev. YoY</th><th>#</th></tr></thead>'
+                  f'<tbody>{trs}</tbody></table></div>')
             trd, rev = ad.get("trend") or {}, ad.get("revisions") or {}
             lines = []
             for idx, nm in (("0q", "current quarter"), ("0y", "current year"), ("+1y", "next year")):
@@ -5261,6 +5275,12 @@ def render_value_fundamentals(b):
     _fund_rest(b, fq, fy_labels, k_y, f, r)
 
 
+def _sc_chg(r):
+    """v5.28: hisse adedi değişimi — son mali yıl, yoksa yıllık bileşik (ilk geçerli yıldan)."""
+    return next((x for x in ((r or {}).get("share_chg_1y"), (r or {}).get("share_chg_yrs")) if en._ok(x)),
+                float("nan"))
+
+
 def _fund_rest(b, fq, fy_labels, k_y, f, r):
     """Fundamentals'ın 4 yıllık grafiklerden sonraki bölümü (drill-down açıkken de aynen kalır)."""
     render_fund_quarters(b, fq, fy_labels, k_y)
@@ -5291,7 +5311,8 @@ def _fund_rest(b, fq, fy_labels, k_y, f, r):
                 ("Interest coverage", tr(r.get("interest_cover"), 1), "EBIT / interest expense"),
                 ("Return on assets", f'{tr(r.get("roa"), 1)}%', "above 10% shows strong asset efficiency"),
                 ("Cash flow / net income", tr(r.get("accrual"), 2), "below 1 means weak earnings quality"),
-                ("Share count change", f'{tr(r.get("share_chg"), 1)}%', "negative = buybacks"),
+                ("Share count change", f'{tr(_sc_chg(r), 1)}%' if en._ok(_sc_chg(r)) else "n/a",
+                 "last fiscal year · negative = buybacks"),
                 ("Buybacks (last year)", big(abs(r.get("buyback")) if en._ok(r.get("buyback")) else float("nan"), ""),
                  "capital returned via share repurchases"),
                 ("Dividends (last year)", big(abs(r.get("dividends")) if en._ok(r.get("dividends")) else float("nan"), ""),
@@ -5337,13 +5358,19 @@ def render_revenue_mix(sym):
         if rb.get("src") == "real":
             fy = pd.Timestamp(rev["ends"][0]).strftime("%b %d, %Y") if rev.get("ends") else rb.get("report") or ""
             src = (f'SEC {esc(rb.get("form"))} · fiscal year ending {esc(fy)} · filed {esc(rb.get("filed"))} · '
-                   f'<a class="lnk" href="{esc(safe_url(rb.get("url")))}" target="_blank">filing ↗</a>')
+                   + (f'daily mirror {esc(str(rb["mirror"])[:10])} · ' if rb.get("mirror") else "")
+                   + f'<a class="lnk" href="{esc(safe_url(rb.get("url")))}" target="_blank">filing ↗</a>')
         H(f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'
           f'<span class="panel-title">Where the Revenue Comes From</span>'
           f'<span class="muted small">{src}</span></div>')
         if rb.get("src") != "real":
-            H(f'<div class="muted" style="margin:8px 0 4px 0">{esc(rb.get("why") or "No segment data.")} '
-              f'Revenue by business line and operating metrics are read from SEC filings (XBRL).</div>')
+            why_ = rb.get("why") or "No segment data."
+            hint_ = ""
+            if "could not be reached" in why_:      # v5.28: neden + çözüm (Yahoo'da segment verisi yok)
+                hint_ = (" Segment data exists only in SEC filings (Yahoo has none); Pulse retries every 10 minutes "
+                         "and uses its daily SEC mirror as soon as it holds this company.")
+            H(f'<div class="muted" style="margin:8px 0 4px 0">{esc(why_)} '
+              f'Revenue by business line and operating metrics are read from SEC filings (XBRL).{esc(hint_)}</div>')
             return
         c1, c2 = st.columns([1.45, 1], gap="large")
         with c1:
@@ -12446,18 +12473,22 @@ def render_value_peers(b, sym):
                          f'{avatar(t, 26, nm)}<span><b>{esc(t)}</b><div class="muted small">'
                          f'{esc(nm) + " · " if nm and nm != t else ""}{big(v.get("market_cap"), "USD")}</div>'
                          f'</span></span></td>'
-                         + _cell(v.get("pe"), pm.get("pe"), mark=_vmark(v, "pe"))
-                         + _cell(v.get("fwd_pe"), pm.get("fwd_pe"), mark=_vmark(v, "fwd_pe"))
-                         + _cell(v.get("peg"), pm.get("peg"), 2, mark=_vmark(v, "peg"))
-                         + _cell(v.get("ev_ebitda"), pm.get("ev_ebitda"), mark=_vmark(v, "ev_ebitda"))
-                         + _cell(v.get("growth"), pm.get("growth"), 0, False, "%", mark=_vmark(v, "growth"))
+                         + _cell(v.get("pe"), pm.get("pe"), mark=_vmark(v, "pe"), why=_nm(v, "pe"))
+                         + _cell(v.get("fwd_pe"), pm.get("fwd_pe"), mark=_vmark(v, "fwd_pe"), why=_nm(v, "fwd_pe"))
+                         + _cell(v.get("peg"), pm.get("peg"), 2, mark=_vmark(v, "peg"), why=_nm(v, "peg"))
+                         + _cell(v.get("ev_ebitda"), pm.get("ev_ebitda"), mark=_vmark(v, "ev_ebitda"),
+                                 why=_nm(v, "ev_ebitda"))
+                         + _cell(v.get("growth"), pm.get("growth"), 0, False, "%", mark=_vmark(v, "growth"),
+                                 why=_nm(v, "growth"))
                          + _cell(v.get("net_margin"), pm.get("net_margin"), 0, False, "%",
-                                 mark=_vmark(v, "net_margin"))
+                                 mark=_vmark(v, "net_margin"), why=_nm(v, "net_margin"))
                          + "</tr>")
                 for k_ in ("pe", "fwd_pe", "peg", "ev_ebitda", "growth", "net_margin"):
                     mk_ = _vmark(v, k_)
                     if mk_:
                         marks_.add(mk_)
+                    if not en._ok(v.get(k_)) and _nm(v, k_) not in ("", "n/a"):
+                        marks_.add("nm")
             med = ("<tr class='med'><td>Peer median</td>"
                    + "".join(f'<td>{tr(pm.get(k), 2 if k == "peg" else (0 if k in ("growth", "net_margin") else 1))}'
                              f'{"%" if k in ("growth", "net_margin") else ""}</td>'
@@ -12472,6 +12503,10 @@ def render_value_peers(b, sym):
                 leg_.append("* computed by Pulse from SEC filings and the live price (Yahoo field missing)")
             if "≈" in marks_:
                 leg_.append("≈ estimated from the earnings trend (no analyst forecast came back)")
+            if "†" in marks_:
+                leg_.append("† fallback: Yahoo's 5-year PEG, or analysts' next-year EPS growth")
+            if "nm" in marks_:
+                leg_.append("loss / neg. growth = the ratio is not meaningful for negative earnings or growth")
             H(f'<div class="muted small" style="margin-top:6px">{" · ".join(leg_)}</div>')
             me = vals.get(sym, {})
             note = "Not enough peer multiples for a comparison."

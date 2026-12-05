@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.27"
+ENGINE_VERSION = "5.28"
 NAN = float("nan")
 
 
@@ -2785,11 +2785,39 @@ def fin_ratios(f, detail=None):
         "accrual": (_d(f["fcf"][i], ni) if ni == ni and ni > 0 else NAN),
         "rev_cagr": cagr(f["revenue"]), "eps_cagr": cagr(f["eps"]), "fcf_cagr": cagr(f["fcf"]),
         "rev_yoy": yoy(f["revenue"]), "eps_yoy": yoy(f["eps"]),
-        "share_chg": ((f["shares"][i] / f["shares"][0] - 1) * 100)
-                     if (f["shares"][0] == f["shares"][0] and f["shares"][0] > 0
-                         and f["shares"][i] == f["shares"][i]) else NAN,
+        "share_chg": _share_chg(f["shares"]), "share_chg_1y": _share_chg(f["shares"], last_only=True),
+        "share_chg_yrs": _share_chg(f["shares"], per_year=True),
         "buyback": f["buyback"][i], "dividends": f["dividends_paid"][i],
     }
+
+
+def _share_chg(sh, last_only=False, per_year=False):
+    """v5.28 — hisse adedi değişimi (%), İLK GEÇERLİ değerden (Yahoo'nun en eski yılı çoğu zaman boş → eskiden '–%').
+    last_only: son yıl ↔ bir önceki geçerli yıl · per_year: yıllık bileşik."""
+    v = [(k, x) for k, x in enumerate(sh or []) if x == x and x and x > 0]
+    if len(v) < 2:
+        return NAN
+    (k0, a), (k1, b) = (v[-2], v[-1]) if last_only else (v[0], v[-1])
+    if per_year:
+        return ((b / a) ** (1.0 / max(1, k1 - k0)) - 1) * 100
+    return (b / a - 1) * 100
+
+
+def _money(v):
+    """Kısa para metni: $60.5B · $812M · $45K."""
+    if v != v or v is None:
+        return "n/a"
+    a, sg = abs(v), "-" if v < 0 else ""
+    for d, u in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if a >= d:
+            return "%s$%s%s" % (sg, fmt_num(a / d, 1), u)
+    return "%s$%s" % (sg, fmt_num(a, 0))
+
+
+def _arrow(a, b, dec=2, mul=1.0, suf=""):
+    """'önceki → şimdi' metni (eksik taraf 'n/a')."""
+    f_ = lambda x: (fmt_num(x * mul, dec) + suf) if x == x else "n/a"   # noqa: E731
+    return "%s → %s" % (f_(a), f_(b))
 
 
 # ---------------------------------------------------------------- kalite skorları
@@ -2802,22 +2830,30 @@ def piotroski(f):
     lev_now, lev_prev = _d(f["debt"][i], f["assets"][i]), _d(f["debt"][j], f["assets"][j])
     cur_now, cur_prev = _d(f["cur_assets"][i], f["cur_liab"][i]), _d(f["cur_assets"][j], f["cur_liab"][j])
     turn_now, turn_prev = _d(f["revenue"][i], f["assets"][i]), _d(f["revenue"][j], f["assets"][j])
+    ocf, ni = f["ocf"][i], f["net_income"][i]
+    gm_now, gm_prev = f["gross_m"][i], f["gross_m"][j]
+    # v5.28: her satırın sağında somut değer (önceki yıl → son yıl)
     checks = [
-        ("Net income positive", roa_now == roa_now and roa_now > 0, "Return on assets %s" % fmt_num(roa_now * 100, 1)),
-        ("Operating cash flow positive", f["ocf"][i] == f["ocf"][i] and f["ocf"][i] > 0, ""),
-        ("Return on assets rising", roa_now == roa_now and roa_prev == roa_prev and roa_now > roa_prev, ""),
-        ("Cash flow above earnings", (f["ocf"][i] == f["ocf"][i] and f["net_income"][i] == f["net_income"][i]
-                                      and f["ocf"][i] > f["net_income"][i]), "earnings quality"),
-        ("Debt/assets falling", lev_now == lev_now and lev_prev == lev_prev and lev_now <= lev_prev, ""),
+        ("Net income positive", roa_now == roa_now and roa_now > 0,
+         "Net income %s · ROA %s%%" % (_money(ni), fmt_num(roa_now * 100, 1)) if ni == ni else "no data"),
+        ("Operating cash flow positive", ocf == ocf and ocf > 0, "Operating cash flow %s" % _money(ocf)),
+        ("Return on assets rising", roa_now == roa_now and roa_prev == roa_prev and roa_now > roa_prev,
+         "ROA " + _arrow(roa_prev, roa_now, 1, 100.0, "%")),
+        ("Cash flow above earnings", (ocf == ocf and ni == ni and ocf > ni),
+         ("Cash flow / net income %s×" % fmt_num(ocf / ni, 2)) if (ocf == ocf and ni == ni and ni > 0)
+         else "OCF %s vs NI %s" % (_money(ocf), _money(ni))),
+        ("Debt/assets falling", lev_now == lev_now and lev_prev == lev_prev and lev_now <= lev_prev,
+         "Debt/assets " + _arrow(lev_prev, lev_now, 2)),
         ("Current ratio rising", cur_now == cur_now and cur_prev == cur_prev and cur_now > cur_prev,
-         "Current ratio %s" % fmt_num(cur_now, 2)),
+         "Current ratio " + _arrow(cur_prev, cur_now, 2)),
         ("Share count not rising", (f["shares"][i] == f["shares"][i] and f["shares"][j] == f["shares"][j]
                                   and f["shares"][i] <= f["shares"][j] * 1.002),
          ("%s%% annual" % fmt_num(_d(f["shares"][i], f["shares"][j]) * 100 - 100, 1))
          if (f["shares"][i] == f["shares"][i] and f["shares"][j] == f["shares"][j]) else "no data"),
-        ("Gross margin rising", (f["gross_m"][i] == f["gross_m"][i] and f["gross_m"][j] == f["gross_m"][j]
-                               and f["gross_m"][i] > f["gross_m"][j]), ""),
-        ("Asset turnover rising", turn_now == turn_now and turn_prev == turn_prev and turn_now > turn_prev, ""),
+        ("Gross margin rising", (gm_now == gm_now and gm_prev == gm_prev and gm_now > gm_prev),
+         "Gross margin " + _arrow(gm_prev, gm_now, 1, 1.0, "%")),
+        ("Asset turnover rising", turn_now == turn_now and turn_prev == turn_prev and turn_now > turn_prev,
+         "Asset turnover " + _arrow(turn_prev, turn_now, 2)),
     ]
     score = sum(1 for _, ok, _ in checks if ok)
     label = "Strong" if score >= 7 else "Moderate" if score >= 4 else "Weak"
@@ -5050,6 +5086,7 @@ def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None):
     analist beklentisiyle (EPS, ciro) 'expected' olarak işaretlenir.
     Döner: {fy: {"start", "end", "status", "quarters": [...], "src"}}"""
     sec_bs = (sec or {}).get("bs") or {}
+    sec_via = (sec or {}).get("via") or "SEC 10-Q / 10-K"      # v5.28: ayna / Alpha Vantage kaynağı adıyla
     sec = (sec or {}).get("series") or {}
     yq = (yq or {}).get("series") or {}
     bs_sec = {m: {_ts(e): v for e, v in (sec_bs.get(m) or {}).items()} for m in Q_BS}
@@ -5153,7 +5190,7 @@ def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None):
             q["derived"] = sorted(q["derived"])
         status = "in progress" if fe > pd.Timestamp.now().normalize() else "reported"
         out[int(fe.year)] = {"start": fs, "end": fe, "status": status, "quarters": qs,
-                             "src": "SEC 10-Q / 10-K" if used_sec else ("Yahoo Finance" if used_yf else None)}
+                             "src": sec_via if used_sec else ("Yahoo Finance" if used_yf else None)}
     # içinde bulunulan yılda raporlanmamış çeyrekler: analist beklentisi
     est = qest or {}
     if out:

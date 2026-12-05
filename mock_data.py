@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.27"
+DATA_VERSION = "5.28"
 
 try:
     import yfinance as yf
@@ -3079,6 +3079,7 @@ def _val_from_info(t, info, out):
         out["fwd_pe"] = p / fe
     out["ev_ebitda"] = _f("enterpriseToEbitda")
     out["ev_sales"] = _f("enterpriseToRevenue")
+    out["peg_y"] = _f("trailingPegRatio", "pegRatio")      # v5.28: Yahoo'nun 5 yıllık büyümeye göre PEG'i (yedek)
     if te == te and fe == fe and te > 0:
         out["growth"] = (fe / te - 1) * 100
     rg = _f("revenueGrowth")
@@ -3202,7 +3203,52 @@ def get_valuation(t):
         _val_fill(t, out)
     except Exception:
         pass
+    try:
+        _val_alt(t, out)
+    except Exception:
+        pass
     return out
+
+
+def _val_alt(t, out):
+    """v5.28 — kalan boşluklar (Multiples Comparison'da çizgi kalmasın):
+    PEG ← Yahoo'nun 5 yıllık PEG'i (trailingPegRatio / pegRatio) · ileri EPS büyümesi ← analistlerin gelecek yıl
+    EPS büyümesi (earnings_estimate '+1y') — ikisi de out['alt'] ('†'). Matematiksel olarak anlamsız alanlar için
+    neden out['nm'][alan] ('loss', 'neg. growth', 'neg. EBITDA'); değer uydurulmaz."""
+    alt, nm = out.setdefault("alt", []), out.setdefault("nm", {})
+    eps = out.get("eps_ttm")
+    if not _okv(out.get("growth")) and _HAS_YF:
+        try:
+            ee = yf.Ticker(t).earnings_estimate
+            if ee is not None and hasattr(ee, "index") and "+1y" in ee.index:
+                g = _num(ee.loc["+1y"].get("growth"))
+                if g is not None and -0.95 < g < 5.0:
+                    out["growth"] = float(g) * 100
+                    alt.append("growth")
+        except Exception:
+            pass
+    if not _okv(out.get("peg")):
+        py = out.get("peg_y")
+        if _okv(py) and 0 < float(py) < 50:
+            out["peg"] = float(py)
+            alt.append("peg")
+        elif _okv(out.get("fwd_pe")) and _okv(out.get("growth")) and out["growth"] > 0:
+            out["peg"] = out["fwd_pe"] / out["growth"]
+            alt.append("peg")
+    if not _okv(out.get("pe")) and _okv(eps) and eps <= 0:
+        nm["pe"] = "loss"
+    if not _okv(out.get("fwd_pe")) and _okv(out.get("eps_fwd")) and out["eps_fwd"] <= 0:
+        nm["fwd_pe"] = "loss"
+    if not _okv(out.get("growth")) and _okv(eps) and eps <= 0:
+        nm["growth"] = "from loss"
+    if not _okv(out.get("peg")):
+        g = out.get("growth")
+        nm["peg"] = "neg. growth" if (_okv(g) and g <= 0) else "loss" if (_okv(eps) and eps <= 0) else "n/a"
+    if not _okv(out.get("ev_ebitda")) and _okv(out.get("ebitda")) and out["ebitda"] <= 0:
+        nm["ev_ebitda"] = "neg. EBITDA"
+    for k in ("pe", "fwd_pe", "ev_ebitda", "growth", "net_margin"):
+        if not _okv(out.get(k)) and k not in nm:
+            nm[k] = "n/a"
 
 
 def get_valuations(tickers):
@@ -3222,8 +3268,15 @@ def get_valuations(tickers):
 # ======================================================================
 import xml.etree.ElementTree as _ET  # noqa: E402
 
-_SEC_UA = (os.environ.get("SEC_USER_AGENT") or
-           "Pulse Market Dashboard (open-source Streamlit app; personal research use)")
+# v5.28: SEC yalnızca "Ad iletişim@alan" biçiminde beyan edilmiş User-Agent kabul eder; eski metin (e-posta yok) 403
+# alıyordu → "SEC EDGAR could not be reached". Sahibin e-postası KULLANILMAZ: GitHub'ın no-reply takma adı + depo.
+# Kendi iletişim adresi isteyen sahip Streamlit secret / ortam değişkeni SEC_USER_AGENT ile değiştirebilir.
+_SEC_UA = "PulseApp Lightdelta433@users.noreply.github.com"
+# v5.28: GitHub Action aynası (tools/fetch_sec_data.py → dal 'sec-data'): Streamlit Cloud SEC'e ulaşamazsa yedek
+SEC_MIRROR = os.environ.get("PULSE_SEC_MIRROR") or \
+    "https://raw.githubusercontent.com/Lightdelta433/SwingTrade/sec-data/sec/"
+_SEC_ST = globals().get("_SEC_ST") or {"err": None, "at": 0.0, "ok": 0.0, "last": 0.0}
+_SEC_LOCK = globals().get("_SEC_LOCK") or _threading.Lock()
 _SEC_ANNUAL = ("10-K", "20-F", "40-F")
 _SEC_ANY = ("10-K", "20-F", "40-F", "10-Q")
 _SEC_STD_NS = ("fasb.org/us-gaap", "fasb.org/srt", "xbrl.ifrs.org", "xbrl.sec.gov/dei", "fasb.org/us-types")
@@ -3248,10 +3301,78 @@ _KPI_MONEY_WORDS = re.compile(r"RecurringRevenue|AnnualizedRevenue|Bookings|Back
                               r"GrossBookings|TotalPaymentVolume|AssetsUnderManagement", re.I)
 
 
-def _sec_get(url, timeout=25):
-    r = requests.get(url, headers={"User-Agent": _SEC_UA, "Accept-Encoding": "gzip, deflate"}, timeout=timeout)
-    r.raise_for_status()
+def sec_ua():
+    return (os.environ.get("SEC_USER_AGENT") or "").strip() or _SEC_UA
+
+
+def sec_status():
+    """v5.28 — son SEC hatası (kısa metin, örn. 'HTTP 403') ya da None; ekranda nedeni göstermek için."""
+    return _SEC_ST.get("err") if time.time() - float(_SEC_ST.get("at") or 0) < 1800 else None
+
+
+def _sec_down():
+    """Son 10 dakikada SEC hata verdiyse doğrudan denemeyi atla (sayfa zaman aşımı beklemesin) → ayna."""
+    return bool(_SEC_ST.get("err")) and time.time() - float(_SEC_ST.get("at") or 0) < 600 \
+        and float(_SEC_ST.get("ok") or 0) < float(_SEC_ST.get("at") or 0)
+
+
+def _sec_get(url, timeout=25, force=False):
+    """SEC isteği: beyan edilmiş User-Agent, saniyede en çok ~8 istek (SEC sınırı 10), hata nedeni kaydedilir."""
+    if _sec_down() and not force:
+        raise RuntimeError("SEC paused after error: " + str(_SEC_ST.get("err")))
+    with _SEC_LOCK:
+        gap = 0.13 - (time.time() - float(_SEC_ST.get("last") or 0))
+        if gap > 0:
+            time.sleep(gap)
+        _SEC_ST["last"] = time.time()
+    try:
+        r = requests.get(url, headers={"User-Agent": sec_ua(), "Accept-Encoding": "gzip, deflate",
+                                       "Accept": "application/json, application/xml, text/xml, */*"}, timeout=timeout)
+        r.raise_for_status()
+    except Exception as ex:
+        code = getattr(getattr(ex, "response", None), "status_code", None)
+        if code == 404:              # dosya yok — bağlantı sağlam
+            raise
+        _SEC_ST.update(err=("HTTP %s" % code) if code else type(ex).__name__.replace("Error", " error").strip(),
+                       at=time.time())
+        raise
+    _SEC_ST["ok"] = time.time()
     return r
+
+
+def sec_pack(q):
+    """get_sec_quarterly çıktısı → JSON (dönem anahtarları (start, end) → 'start|end')."""
+    q = dict(q or {})
+    q["series"] = {m: {"%s|%s" % k: v for k, v in ser.items()} for m, ser in (q.get("series") or {}).items()}
+    return q
+
+
+def sec_unpack(d):
+    d = dict(d or {})
+    d["series"] = {m: {tuple(k.split("|", 1)): float(v) for k, v in ser.items() if "|" in k}
+                   for m, ser in (d.get("series") or {}).items()}
+    return d
+
+
+@_ttl_cache(3600, fail_ttl=600)
+def _sec_mirror(name):
+    """v5.28 — GitHub Action aynasından bir dosya (sec/<TICKER>.json ya da sec/cik.json); yoksa {}."""
+    if not _HAS_REQ:
+        return {}
+    try:
+        r = requests.get(SEC_MIRROR + name, timeout=12, headers={"User-Agent": "pulse-dashboard"})
+        js = r.json() if r.status_code == 200 else {}
+        return js if isinstance(js, dict) else {}
+    except Exception:
+        return {}
+
+
+def sec_mirror(t):
+    """Aynadaki şirket kaydı: {'t', 'ticker', 'cik', 'acc', 'q', 'rb'} ya da {}."""
+    t = str(t or "").upper()
+    if not re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", t):
+        return {}
+    return _sec_mirror(t + ".json")
 
 
 @_ttl_cache(86400, fail_ttl=900)
@@ -3261,6 +3382,11 @@ def _sec_cik_map():
     try:
         js = _sec_get("https://www.sec.gov/files/company_tickers.json").json()
         return {str(v.get("ticker", "")).upper(): int(v.get("cik_str")) for v in js.values() if v.get("cik_str")}
+    except Exception:
+        pass
+    try:                                       # v5.28: SEC kapalı → aynadaki tam liste
+        m = (_sec_mirror("cik.json") or {}).get("map") or {}
+        return {str(k).upper(): int(v) for k, v in m.items()}
     except Exception:
         return {}
 
@@ -3566,22 +3692,46 @@ def _sec_filing_data(cik, acc, doc):
     return parsed
 
 
-@_ttl_cache(86400, fail_ttl=1800)
+@_ttl_cache(86400, fail_ttl=900)
 def get_revenue_breakdown(t):
-    """Gelir kırılımı + operasyonel göstergeler. src: real | none (SEC'e rapor vermeyen / erişilemeyen)."""
+    """Gelir kırılımı + operasyonel göstergeler. src: real | none (SEC'e rapor vermeyen / erişilemeyen).
+    v5.28: önce doğrudan SEC (beyan edilmiş User-Agent); olmazsa GitHub Action aynası (aynı kodla hesaplanmış,
+    günlük) — out['mirror'] = aynanın zamanı."""
+    out = _rev_breakdown_direct(t)
+    if out.get("src") == "real" or out.get("final"):
+        out.pop("final", None)
+        return out
+    m = sec_mirror(t)
+    rb = m.get("rb") or {}
+    if rb.get("src") == "real":
+        rb = dict(rb, mirror=m.get("t"))
+        return rb
+    err = sec_status()
+    if err and not out.get("why_fixed"):
+        out["why"] = "SEC EDGAR could not be reached right now (%s)." % err
+    return out
+
+
+def _rev_breakdown_direct(t):
     out = {"src": "none", "ticker": t}
     if not _HAS_REQ or not re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", str(t or "").upper()):
-        out["why"] = "Only companies that file with the SEC (US listings) are covered."
+        out.update(why="Only companies that file with the SEC (US listings) are covered.", final=True)
         return out
     cik = sec_cik(t)
     if not cik:
-        out["why"] = ("No SEC filer found for this symbol — non-US listings, ETFs and funds aren't covered."
-                      if _sec_cik_map() else "SEC EDGAR could not be reached right now.")
+        if _sec_cik_map():
+            out.update(why="No SEC filer found for this symbol — non-US listings, ETFs and funds aren't covered.",
+                       final=True)
+        else:
+            out["why"] = "SEC EDGAR could not be reached right now."
         return out
     fl = _sec_filings(cik)
+    if not fl:
+        out["why"] = "SEC EDGAR could not be reached right now."
+        return out
     ann = next((x for x in fl if x["form"] in _SEC_ANNUAL), None)
     if not ann:
-        out["why"] = "No annual report (10-K / 20-F) with XBRL data was found."
+        out.update(why="No annual report (10-K / 20-F) with XBRL data was found.", why_fixed=True)
         return out
     try:
         pa = _sec_filing_data(cik, ann["acc"], ann["doc"])
@@ -3926,12 +4076,33 @@ def get_sec_quarterly(t):
     if not _HAS_REQ or not re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", str(t or "").upper()):
         return out
     cik = sec_cik(t)
-    if not cik:
+    js = None
+    if cik:
+        try:
+            js = _sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % int(cik), timeout=40).json()
+        except Exception:
+            js = None
+    if js is None:                            # v5.28: SEC'e ulaşılamadı → GitHub Action aynası → Alpha Vantage
+        m = sec_mirror(t)
+        if (m.get("q") or {}).get("src") == "real":
+            q = sec_unpack(m["q"])
+            q["mirror"] = m.get("t")
+            q["via"] = "SEC 10-Q / 10-K (daily mirror)"
+            return q
+        try:
+            av = get_av_quarterly(t)
+        except Exception:
+            av = {}
+        if av.get("src") == "real":
+            return av
         return out
-    try:
-        js = _sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % int(cik), timeout=40).json()
-    except Exception:
-        return out
+    out.update(_sec_facts_pack(js, cik))
+    return out
+
+
+def _sec_facts_pack(js, cik):
+    """companyfacts JSON → {'src','series','bs','instant','latest','cik'} (get_sec_quarterly ve ayna için ortak)."""
+    out = {"src": "none", "series": {}}
     gaap = (js.get("facts") or {}).get("us-gaap") or {}
     for metric, names in _SEC_Q_CONCEPTS.items():
         best, best_end = None, ""
@@ -3984,6 +4155,58 @@ def get_sec_quarterly(t):
     if out["series"].get("revenue") or out["series"].get("net_income"):
         out["src"] = "real"
         out["cik"] = cik
+    return out
+
+
+_AV_MAP = {"INCOME_STATEMENT": {"revenue": "totalRevenue", "gross": "grossProfit", "op_income": "operatingIncome",
+                                 "net_income": "netIncome"},
+           "CASH_FLOW": {"ocf": "operatingCashflow", "capex": "capitalExpenditures"},
+           "EARNINGS": {"eps": "reportedEPS"}}
+_AV_BS = {"assets": ("totalAssets",), "equity": ("totalShareholderEquity",),
+          "cash": ("cashAndShortTermInvestments", "cashAndCashEquivalentsAtCarryingValue"),
+          "debt": ("shortLongTermDebtTotal",)}
+
+
+@_ttl_cache(604800, fail_ttl=3600)
+def get_av_quarterly(t):
+    """v5.28 — Alpha Vantage yedeği (yalnızca sahibin ücretsiz ALPHAVANTAGE_API_KEY'i varsa; 25 istek/gün, sembol başına
+    4 istek, 7 gün önbellek): ~20 yıllık ÇEYREK gelir tablosu, nakit akışı, EPS ve bilanço — get_sec_quarterly ile
+    aynı biçim ({metric: {(start, end): değer}}, bs {end: değer}). SEC'e ulaşılamadığında çeyrek tablosu dolsun."""
+    out = {"src": "none", "series": {}, "bs": {}}
+    key = alphavantage_key()
+    if not key or not _HAS_REQ or not re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", str(t or "").upper()):
+        return out
+
+    def _get(fn):
+        r = requests.get("https://www.alphavantage.co/query", params={"function": fn, "symbol": t, "apikey": key},
+                         timeout=20)
+        js = r.json() if r.status_code == 200 else {}
+        return (js.get("quarterlyEarnings") if fn == "EARNINGS" else js.get("quarterlyReports")) or []
+
+    def _f(x):
+        v = _num(x) if x not in (None, "None", "") else None
+        return None if v is None else float(v)
+    for fn, mp in _AV_MAP.items():
+        rows = _get(fn)
+        if not rows and fn == "INCOME_STATEMENT":
+            return out                         # kota doldu / sembol yok
+        for row in rows:
+            e = str(row.get("fiscalDateEnding") or "")[:10]
+            if not e:
+                continue
+            st_ = str((pd.Timestamp(e) - pd.DateOffset(months=3) + pd.Timedelta(days=1)).date())
+            for m, fld in mp.items():
+                v = _f(row.get(fld))
+                if v is not None:
+                    out["series"].setdefault(m, {})[(st_, e)] = abs(v) if m == "capex" else v
+    for row in _get("BALANCE_SHEET"):
+        e = str(row.get("fiscalDateEnding") or "")[:10]
+        for m, flds in _AV_BS.items():
+            v = next((_f(row.get(x)) for x in flds if _f(row.get(x)) is not None), None)
+            if e and v is not None:
+                out["bs"].setdefault(m, {})[e] = v
+    if out["series"].get("revenue") or out["series"].get("net_income"):
+        out.update(src="real", via="Alpha Vantage")
     return out
 
 
@@ -5601,6 +5824,8 @@ def get_latest_basis(t):
         lt = sec.get("latest") or {}
         out["latest"] = lt
         tag = f'SEC {lt.get("form") or "filing"}' + (f', filed {lt["filed"]}' if lt.get("filed") else "")
+        if sec.get("via") == "Alpha Vantage":          # v5.28: yedek kaynak adıyla
+            tag = "Alpha Vantage quarterly statements"
         for k, m in (("rev_ttm", "revenue"), ("op_ttm", "op_income"), ("ni_ttm", "net_income"), ("ocf_ttm", "ocf"),
                      ("capex_ttm", "capex"), ("da_ttm", "da")):
             x = _sec_ttm(ser.get(m))

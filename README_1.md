@@ -1,4 +1,29 @@
-# Pulse — Market Dashboard (Streamlit) · v5.27 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.28 · Backtest Lab v1.3
+
+## Neu in v5.28 (Deutsch) — Valuation: Datenlücken schließen
+
+**Dateien:** `app.py`, `mock_data.py`, `engine.py`, `tools/fetch_sec_data.py` (neu), `.github/workflows/sec-data.yml`
+(neu), übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.28), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **SEC EDGAR („Where the Revenue Comes From“, Quartals-Historie):** Der alte User-Agent hatte keine Kontaktadresse —
+  SEC antwortet darauf mit HTTP 403. Neu: deklarierter User-Agent im SEC-Format („PulseApp kontakt@…“, Standard ist die
+  GitHub-No-Reply-Adresse des Repos, nie die E-Mail des Owners), höchstens ~8 Anfragen/Sekunde, Pause von 10 Minuten
+  nach einem Fehler (keine Wartezeiten auf der Seite) und der Grund steht in der Meldung (z. B. „HTTP 403“).
+  Eigene Kontaktadresse optional als Secret `SEC_USER_AGENT` (Streamlit-Secrets und GitHub-Actions-Secrets).
+* **SEC-Spiegel per GitHub Action** (`sec-data.yml`, täglich): rechnet mit Pulse' eigenen Funktionen Quartalszahlen und
+  Umsatzaufteilung für alle Symbole der App vor und legt sie auf den Branch `sec-data`. Erreicht Streamlit Cloud SEC
+  nicht, liest die App von dort. Ohne von SEC akzeptierten User-Agent bleibt der Spiegel leer (Warnung im Log, keine
+  Fehler-Mails).
+* **Alpha Vantage als weiterer Ersatz** für die Quartals-Historie (nur mit dem kostenlosen `ALPHAVANTAGE_API_KEY`):
+  ~20 Jahre Umsatz, Gewinn, Cashflow, EPS und Bilanz pro Quartal; Quelle wird im Chart genannt.
+* **Share count change:** wird jetzt aus dem letzten Geschäftsjahr berechnet (z. B. −0.2 %), statt „–%“ (Yahoo lässt
+  das älteste Jahr oft leer).
+* **Versus Peers:** fehlende PEG-Werte aus Yahoos 5-Jahres-PEG, fehlendes EPS-Wachstum aus den Analystenschätzungen
+  (markiert mit †). Wo eine Kennzahl mathematisch keinen Sinn ergibt (Verlust, negatives Wachstum, negatives EBITDA),
+  steht statt „—“ der Grund („loss“, „neg. growth“, „neg. EBITDA“).
+* **Piotroski F-Score:** jede Zeile zeigt rechts den Wert, z. B. „ROA 17.0% → 16.5%“, „Debt/assets 0.16 → 0.15“,
+  „Gross margin 80.8% → 82.0%“, „Asset turnover 0.59 → 0.55“, „Operating cash flow $115.8B“.
+* **Analyst Ratings:** die Erwartungstabelle läuft auf dem iPad nicht mehr unter „Latest rating changes“.
 
 ## Neu in v5.27 (Deutsch) — Nur noch ein Live-Kurs, Watchlist mit Suchfeld und Löschen
 
