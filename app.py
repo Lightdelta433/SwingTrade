@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.25"
+APP_VERSION = "5.26"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1864,6 +1864,16 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  flex-direction:column}
 .st-key-mk_news_list{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
 .st-key-mk_news_list [data-testid="stMarkdownContainer"]{margin-bottom:0 !important}
+/* v5.26 — Indicators-Kopfzeile als Klapp-Schalter (Markets, rechte Spalte) */
+.st-key-ind_tog{margin-top:10px}
+.st-key-ind_tog button{width:100%;justify-content:flex-start;gap:6px;min-height:0;padding:8px 10px;border-radius:10px;
+ background:transparent;border:1px solid #22262D;box-shadow:none;color:inherit;cursor:pointer;user-select:none;
+ -webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.st-key-ind_tog button:hover{background:rgba(255,255,255,.035);border-color:#3A404A}
+.st-key-ind_tog button:focus,.st-key-ind_tog button:focus-visible,.st-key-ind_tog button:active{outline:none;
+ box-shadow:none}
+.st-key-ind_tog button p{font-size:12px;margin:0;text-align:left;white-space:normal;line-height:1.35}
+.st-key-ind_tog button [data-testid="stIconMaterial"]{font-size:18px;opacity:.8}
 </style>
 """)
 
@@ -2957,6 +2967,11 @@ def _grade_cached(sym, tf, token, _df):
     return en.grade(_df, tf_name=TF_ADJ.get(ch.norm_tf(tf), "daily"))
 
 
+def _toggle_ind():
+    """v5.26: Indicators-Block auf-/zuklappen (Markets, rechte Spalte)."""
+    ss["ind_open"] = not bool(ss.get("ind_open", False))
+
+
 def render_tech(df, tf="1A", sym=""):
     """Teknik Özet: A–Z notu, grup kırılımı, kural tabanlı yorum ve klasik gösterge listesi."""
     H(f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
@@ -3014,12 +3029,16 @@ def render_tech(df, tf="1A", sym=""):
         return
     n_chart = sum(1 for r in t["rows"] if r["src"] == "chart")
     n_auto = len(t["rows"]) - n_chart
-    lc = UP if "Buy" in t["label"] else DOWN if "Sell" in t["label"] else NEU
     sub = (f'{n_chart} on your chart' + (f' + {n_auto} auto-picked for {en.TF_KIND_NAME[t["kind"]]}' if n_auto else ""))
-    H(f'<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:12px 0 2px 0">'
-      f'<span style="font-size:12px;font-weight:700;color:{SOFT}">Indicators <span class="muted" '
-      f'style="font-weight:500">· {esc(sub)}</span></span>'
-      f'<span class="badge" style="color:{lc};background:{lc}22">{esc(t["label"])}</span></div>')
+    # v5.26: Indikatoren-Block ein-/ausklappbar (Standard: eingeklappt). Reiner Klick-Knopf (st.button: kein
+    #   Eingabefeld, keine Bildschirmtastatur); eingeklappt zeigt die Watchlist darunter alle Werte ohne Scrollen.
+    is_open = bool(ss.get("ind_open", False))
+    tone = "green" if "Buy" in t["label"] else "red" if "Sell" in t["label"] else "gray"
+    _lbl = t["label"].replace("[", "(").replace("]", ")")
+    st.button(f'**Indicators** · {sub} · :{tone}[**{_lbl}**]', key="ind_tog", on_click=_toggle_ind,
+              icon=":material/expand_more:" if is_open else ":material/chevron_right:")
+    if not is_open:
+        return
     tiles = "".join(f'<div class="tile" style="align-items:center"><span class="k">{k}</span>'
                     f'<span class="v" style="font-size:17px;color:{c}">{v}</span></div>'
                     for k, v, c in [("Sell", t["sell"], DOWN), ("Neutral", t["neutral"], NEU), ("Buy", t["buy"], UP)])
@@ -3206,7 +3225,9 @@ def render_watchlist_compact():
         st.query_params["sym"] = t
         st.rerun()
 
-    watch_list_ui(wl, "wl_main", rows_fn=rows_fn, cols=[""], colw=["86px"], clickable=True, max_h=300, av=24,
+    # v5.26: Indikatoren eingeklappt → Liste in voller Länge (alle Werte ohne Scrollen), sonst wie bisher 300 px
+    max_h = 300 if ss.get("ind_open", False) else max(300, 62 * len(wl) + 24)
+    watch_list_ui(wl, "wl_main", rows_fn=rows_fn, cols=[""], colw=["86px"], clickable=True, max_h=max_h, av=24,
                   on_order=_wl_set, on_open=on_open,
                   empty="The list is empty. Find a symbol with the search above and press “Add to watchlist”.")
 
