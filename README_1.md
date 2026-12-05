@@ -1,4 +1,24 @@
-# Pulse — Market Dashboard (Streamlit) · v5.23 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.24 · Backtest Lab v1.3
+
+## Neu in v5.24 (Deutsch) — Makro-Modul: Fokus auf Banken, Konsum, Arbeitsmarkt
+
+**Dateien:** `econ.py` (neu aufgebaut), `app.py`, `chart.py`, übrige Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.24), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Nur noch 3 Themen-Pills:** Banking & Finance · Consumer · Labor Market — darunter die Unter-Pills der Charts
+  (aktiv weiß, inaktiv dunkelgrau, keine Dropdowns):
+  * Banking & Finance: Leitzins vs. durchschnittlicher Kreditzins (Länder mit Flaggen) · Goldreserven der Zentralbanken ·
+    kurzfristige Zinsen USA (orange) / Euroraum (blau) / China (violett) · 10-jährige Staatsanleihen.
+  * Consumer: US-Einkommen & Konsumausgaben (MoM-Balken + Sparquote) · US-Einzelhandel (Volumen + YoY) ·
+    Verbrauchervertrauen.
+  * Labor Market: globale Arbeitslosigkeit (Flaggen) · US-Jobs & Arbeitslosigkeit (Payrolls-Balken, Arbeitslosenquote,
+    Stundenlohn MoM) · US-Stundenlohn YoY · Arbeitslosenquote USA / Euroraum / DE / UK / Japan im Zeitverlauf.
+* **Nur Quellen, die Streamlit Cloud tatsächlich bedienen:** OECD, BLS (US-Arbeitsmarkt), BEA (US-Einkommen und
+  -Konsum), Weltbank, EZB. FRED (antwortet dem Server nicht) und IMF (gesperrt) sind raus. Fällt BLS aus, springt
+  DBnomics bzw. die OECD ein.
+* **BEA braucht einen kostenlosen Schlüssel:** `BEA_API_KEY` in den Streamlit-Secrets eintragen
+  (Anmeldung: apps.bea.gov/API/signup) — dann füllt sich „US income & spending“ von selbst.
+* Aktualisierung alle 3 Stunden automatisch, fehlgeschlagene Quellen alle 10 Minuten (BLS stündlich) neu.
 
 ## Neu in v5.23 (Deutsch) — Makro-Daten: schneller und mit Ersatz für FRED
 
