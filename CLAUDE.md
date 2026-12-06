@@ -35,6 +35,9 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Term (keys in `chart.NOKBD_KEYS`; inner input readonly, inputmode="none", pointer-events: none; a tap on the field
   opens the list). Every other select / search / input field keeps normal typing (Company, asset search …). Newer
   Streamlit renders `st.selectbox` as a React-Aria combobox, so target widgets by their `st-key-<key>` class.
+  Since v5.29 also click-only: Valuation model (`vt_*`), Quarterly Results (`qm_*`, `qr_*`, `qs_*`), Demo account
+  select (`demo_acc`) and account settings (`mng_ccy_*`, `mng_start_*`); a `NOKBD_KEYS` entry ending in `*` matches a
+  key prefix.
 - Forex & News (v5.18): left column 3–4 big top-story cards (`md.get_forex_news()["top"]`, chosen by `_top_pick`:
   market-moving words + recency ≤ 36 h + image, one per category where possible; never invented), right column the
   remaining headlines (up to 30) in a card that stretches to the left column's height and scrolls inside
@@ -93,6 +96,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `ALPHAVANTAGE_API_KEY`); `get_revenue_breakdown`: SEC → mirror (segments exist only in SEC XBRL). Peers: empty
   multiples get a fallback (`_val_alt`, mark †) or a reason (`v["nm"]`: loss / neg. growth / neg. EBITDA) instead of
   "—". Piotroski rows always carry a value note (`engine.piotroski`).
+- Logos / list selection / analyst panel (v5.29): `avatar()` shows a logo only when `md.logo_state` says it exists or
+  is not checked yet (server-side probe, 7-day cache; Top Movers pre-checks with `md.logo_check`); a known-missing logo
+  becomes a gradient ticker badge (`.av.avb`) — never a broken image (Safari draws "?"). Selected rows in `pulse_list`
+  get the Google-style blue border (`--selbd`). Analyst Ratings & Expectations = `_an_cards` (glass cards, container
+  queries on `.an-wrap`); keep every data field when changing it.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

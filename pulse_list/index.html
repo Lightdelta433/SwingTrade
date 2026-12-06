@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-list" content="5.3">
+<meta name="pulse-list" content="5.29">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pulse sortable list</title>
 <style>
@@ -12,8 +12,9 @@
    v5.2: hedef = İMLECİN ALTINDAKİ satır (tutulan noktadan bağımsız); diğer satırlar yerinde kalır,
    mavi ekleme çizgisi (+ yeni sıra numarası) bırakılacak yeri tam gösterir; bırakınca tam splice taşıma. */
 :root{--bg:transparent;--row:#0F1115;--rowh:#151922;--line:#1C1F25;--txt:#ECEEF1;--mut:#8D96A5;--dim:#5B6270;
- --acc:#5B8CFF;--up:#3DDC97;--down:#F87171;--sel:#151922}
-:root.light{--row:#FFFFFF;--rowh:#F3F5F9;--line:#E6E9EF;--txt:#14171C;--mut:#5B6475;--dim:#9AA2B1;--sel:#EEF2FB}
+ --acc:#5B8CFF;--up:#3DDC97;--down:#F87171;--sel:#151922;--selbd:#8AB4F8;--selbg:rgba(138,180,248,.10)}
+:root.light{--row:#FFFFFF;--rowh:#F3F5F9;--line:#E6E9EF;--txt:#14171C;--mut:#5B6475;--dim:#9AA2B1;--sel:#EEF2FB;
+ --selbd:#1A73E8;--selbg:#E8F0FE}
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
@@ -32,7 +33,9 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
  pointer-events:none}
 .row:hover::before,.row:hover+.row::before,.row.sel::before,.row.sel+.row::before{opacity:0}
 .row:hover{background:var(--rowh)}
-.row.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--acc)}
+/* v5.29: ausgewählte Zeile im Google-Stil — feiner blauer Rahmen rundum + leicht blauer Grund */
+.row.sel{background:var(--selbg);box-shadow:inset 0 0 0 1.5px var(--selbd)}
+.row.sel .nm .t,.row.sel .nm b{color:var(--selbd)}
 /* v5.2 sürükleme: kaynak satır yerinde soluk kalır (nereden geldiği belli), "hayalet" kopya imleci izler,
    ekleme çizgisi hedef aralığı gösterir — diğer satırlar KAYMAZ, böylece imlecin altındaki satır = hedef */
 .row.src{opacity:.36;outline:1px dashed color-mix(in srgb,var(--acc) 50%,transparent);outline-offset:-2px}
@@ -374,7 +377,11 @@ list.addEventListener("click", function(e){
   if(e.target.closest(".dn")) return move(i, i + 1);
   if(e.target.closest(".rm")) return send({t: "remove", id: li.dataset.id});
   if(Date.now() - S.justDragged < 400) return;               // sürükleme sonrası tıklama değil
-  if(S.opts.clickable && e.target.closest(".nm,.av,.c,.extq")) send({t: "open", id: li.dataset.id});
+  if(S.opts.clickable && e.target.closest(".nm,.av,.c,.extq")){
+    // v5.29: blauer Rahmen sofort beim Tippen (nicht erst nach dem Neuladen der Seite)
+    [...list.children].forEach(x => x.classList.toggle("sel", x === li));
+    send({t: "open", id: li.dataset.id});
+  }
 });
 list.addEventListener("keydown", function(e){
   const h = e.target.closest(".h"); if(!h) return;

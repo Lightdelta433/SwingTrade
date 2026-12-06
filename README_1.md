@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.28 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.29 · Backtest Lab v1.3
+
+## Neu in v5.29 (Deutsch) — Logos, Watchlist-Rahmen, Tastatursperren, Analyst Ratings neu
+
+**Dateien:** `app.py`, `mock_data.py`, `chart.py`, `pulse_list/index.html` (Meta 5.29), übrige Module nur
+Versionsnummer, `pulse_chart/index.html` (Meta 5.29), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Top Movers ohne „?“:** Safari zeigt ein nicht ladbares Logo als Fragezeichen-Kasten. Pulse prüft jetzt auf dem
+  Server, ob es zum Symbol ein Logo gibt (einmal, 7 Tage gemerkt). Gibt es keins, erscheint ein runder Badge mit den
+  ersten Buchstaben des Tickers im Farbverlauf.
+* **Watchlist:** die gewählte Aktie hat einen feinen blauen Rahmen im Google-Stil (sofort beim Antippen).
+* **Keine Bildschirmtastatur mehr** bei: Valuation → „Valuation model“, Quarterly Results (Kennzahlen, rechte Achse,
+  Jahre) und Demo → Kontowahl sowie Konto verwalten (Währung, Startguthaben). Umbenennen bleibt ein Textfeld.
+* **Analyst Ratings & Expectations neu gestaltet** — gleiche Daten, neu angeordnet in Glas-Karten: Konsens-Tacho mit
+  Verteilung (Balken mit Farbverlauf, Anteil, Änderung zu vor 3 Monaten), Kursziele (Spanne mit „Now“ und „Mean“,
+  Kacheln Low / Median / Mean / High mit Abstand zum Kurs), letzte Rating-Änderungen mit Upgrade-/Downgrade-Badges,
+  Erwartungen (EPS- und Umsatzschätzungen) und Schätzungsrevisionen (90 Tage, Hoch-/Runter-Balken). Auf dem iPad
+  ordnen sich die Karten automatisch in zwei Spalten.
 
 ## Neu in v5.28 (Deutsch) — Valuation: Datenlücken schließen
 

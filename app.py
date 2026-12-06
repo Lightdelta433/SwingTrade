@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.28"
+APP_VERSION = "5.29"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -846,20 +846,32 @@ def col(x):
         return SOFT
 
 
-def avatar(t, size=34, name=None):
-    tt = str(t or "?")
+def _av_ini(tt, name=None, n=2):
     src = tt if not (name and tt[:1].isdigit()) else str(name)
-    ini = re.sub(r"[^A-Z0-9]", "", src.upper().replace("=X", "").replace("-USD", "").replace("^", ""))[:2] or "?"
+    return re.sub(r"[^A-Z0-9]", "", src.upper().replace("=X", "").replace("-USD", "").replace("^", ""))[:n] or "•"
+
+
+def avatar(t, size=34, name=None):
+    """v5.29: logo yalnızca var olduğu biliniyorsa / henüz denenmediyse <img>; bilinen eksikte (Safari'de kırık resim
+    '?' kutusu olurdu) şık baş harf rozeti — sembolün ilk 2–3 harfi, renk geçişli yuvarlak rozet."""
+    tt = str(t or "?")
     hue = sum(ord(c) for c in tt) % 360
-    fs = max(9, int(size * 0.33))
     logo = md.logo_url(tt)
-    if logo:
+    stt = md.logo_state(tt) if logo else ""
+    if logo and stt is None:
+        md.logo_check([tt], wait=0)          # arka planda dener; sonraki çizimde karar belli
+    if logo and stt != "":
+        ini = _av_ini(tt, name)
+        fs = max(9, int(size * 0.33))
         # Logo yüklenemezse img::after baş harfleri gösterir (kırık resim simgesi görünmez)
         return (f'<span class="av" style="width:{size}px;height:{size}px;font-size:{fs}px;background:#F1F2F4;'
                 f'color:hsl({hue},55%,32%);--avfg:hsl({hue},55%,32%)">{ini}<img src="{logo}" alt="{ini}" '
                 f'loading="lazy"></span>')
-    return (f'<span class="av" style="width:{size}px;height:{size}px;font-size:{fs}px;'
-            f'background:hsl({hue},32%,20%);color:hsl({hue},70%,80%)">{ini}</span>')
+    ini = _av_ini(tt, name, 3 if size >= 30 else 2)
+    fs = max(8, int(size * (0.33 if len(ini) <= 2 else 0.27)))
+    return (f'<span class="av avb" style="width:{size}px;height:{size}px;font-size:{fs}px;'
+            f'background:linear-gradient(140deg,hsl({hue},48%,30%),hsl({(hue + 38) % 360},52%,15%));'
+            f'color:hsl({hue},85%,88%);box-shadow:inset 0 0 0 1px hsla({hue},70%,70%,.28)">{ini}</span>')
 
 
 def svg_spark(series, color, w=84, h=30):
@@ -964,6 +976,96 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
  background:inherit;color:transparent;border-radius:50%}
 .av img::after{content:attr(alt);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
  background:#F1F2F4;color:var(--avfg,#334);font-weight:800;border-radius:50%}
+.av.avb{letter-spacing:-.02em;font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:700}
+/* v5.29 — Analyst Ratings & Expectations: Karten im dunklen Glas-Look */
+.an-wrap{container-type:inline-size}
+.an-grid{display:grid;gap:12px;margin-top:10px}
+.an-grid.an-g1{grid-template-columns:repeat(3,minmax(0,1fr))}
+.an-grid.an-g2{grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr)}
+@container (max-width:980px){
+ .an-grid.an-g1{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .an-grid.an-g1>.an-chg{grid-column:1/-1}
+ .an-chg .an-list{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}
+ .an-chg .an-list>.an-ci:nth-child(2){border-top:0;padding-top:0}
+ .an-grid.an-g2{grid-template-columns:1fr}}
+@container (max-width:620px){
+ .an-grid.an-g1{grid-template-columns:1fr}
+ .an-chg .an-list{display:block}
+ .an-chg .an-list>.an-ci:nth-child(2){border-top:1px solid rgba(255,255,255,.06);padding-top:8px}}
+.an-card{position:relative;min-width:0;padding:14px 16px 13px 16px;border-radius:14px;
+ background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid rgba(255,255,255,.075);
+ box-shadow:0 10px 30px -18px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.04);backdrop-filter:blur(10px);
+ -webkit-backdrop-filter:blur(10px)}
+.an-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.an-h>span:first-child{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#A3ABB8}
+.an-m{font-size:11.5px;color:#8D96A5}
+.an-x{color:#6B7380}
+.an-gw{display:flex;flex-direction:column;align-items:center;text-align:center;margin:-4px 0 10px 0}
+.an-gauge{width:100%;max-width:230px;height:auto;display:block}
+.an-gl{font-size:9.5px;fill:#6B7380;font-family:inherit}
+.an-big{font-size:21px;font-weight:800;letter-spacing:-.01em;margin-top:2px;line-height:1.15}
+.an-dist{display:flex;flex-direction:column;gap:7px}
+.an-dr{display:grid;grid-template-columns:86px minmax(40px,1fr) 30px 36px 30px;align-items:center;gap:8px;font-size:12px}
+.an-dl{display:flex;align-items:center;gap:7px;color:#C4CAD4;white-space:nowrap}
+.an-dl i{width:8px;height:8px;border-radius:50%;flex:none}
+.an-db{height:8px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}
+.an-db b{display:block;height:100%;border-radius:6px;min-width:2px}
+.an-dn{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:700;text-align:right;color:#ECEEF1}
+.an-dp,.an-d3{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;text-align:right;color:#8D96A5}
+.an-foot{font-size:10.5px;color:#6B7380;margin-top:9px}
+.an-chip{display:inline-block;padding:2px 7px;border-radius:999px;font-family:"JetBrains Mono",ui-monospace,monospace;
+ font-size:11px;font-weight:700;white-space:nowrap}
+.an-chip.lg{font-size:12px;padding:3px 9px}
+.an-pt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.an-pt>b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:26px;font-weight:800;letter-spacing:-.02em}
+.an-rng{position:relative;height:8px;border-radius:6px;background:rgba(255,255,255,.06);margin:38px 4px 14px 4px}
+.an-rf{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#DC2626,#D97706 45%,#10B981)}
+.an-pm{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;
+ border:2px solid #0A0B0D;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.an-pm.now{background:#ECEEF1}
+.an-pm.avg{background:#5B8CFF}
+.an-pm em{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10.5px;
+ font-weight:700;white-space:nowrap;padding:2px 6px;border-radius:6px;background:rgba(10,11,13,.85);
+ border:1px solid rgba(255,255,255,.08);color:#ECEEF1}
+.an-pm.avg em{bottom:auto;top:15px;color:#9DB8FF}
+.an-pm.l em{left:-4px;transform:none}
+.an-pm.r em{left:auto;right:-4px;transform:none}
+.an-t i{display:block;font-style:normal;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px;
+ font-weight:700;margin-top:2px}
+.an-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:8px;margin-top:26px}
+.an-t{padding:8px 9px;border-radius:10px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.06)}
+.an-t span{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8D96A5}
+.an-t b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.an-ci{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;
+ border-top:1px solid rgba(255,255,255,.06)}
+.an-list>.an-ci:first-child{border-top:0;padding-top:0}
+.an-cl{min-width:0;display:flex;flex-direction:column;gap:2px}
+.an-cl b{font-size:13px;color:#ECEEF1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.an-cl span{font-size:11px;color:#8D96A5}
+.an-cr{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;flex:none;max-width:55%}
+.an-badge{font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:6px}
+.an-g{font-size:11.5px;color:#C4CAD4}
+.an-tw{overflow-x:auto;max-width:100%}
+.an-tab{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
+.an-tab th{font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#8D96A5;text-align:right;
+ padding:0 10px 8px 10px;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}
+.an-tab th:first-child,.an-tab td:first-child{text-align:left;padding-left:2px}
+.an-tab td{padding:10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top;white-space:nowrap}
+.an-tab tr:last-child td{border-bottom:0}
+.an-tab tbody tr:hover td{background:rgba(255,255,255,.025)}
+.an-tab td b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.an-pn{font-weight:700;color:#ECEEF1}
+.an-n{color:#8D96A5;font-family:"JetBrains Mono",ui-monospace,monospace}
+.an-sub{display:block;font-size:10.5px;color:#6B7380;margin-top:3px;font-family:"JetBrains Mono",ui-monospace,monospace}
+.an-rv{padding:9px 0;border-top:1px solid rgba(255,255,255,.06)}
+.an-h+.an-rv{border-top:0;padding-top:0}
+.an-rh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px}
+.an-rm{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:4px;flex-wrap:wrap}
+.an-rm .mono{font-size:13px;font-weight:700}
+.an-ud{display:flex;gap:3px;height:6px;margin-top:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.05)}
+.an-ud .u{background:linear-gradient(90deg,#10B981,#4ADE80)}
+.an-ud .d{background:linear-gradient(90deg,#F87171,#DC2626)}
+.an-um{font-size:11px;color:#8D96A5;margin-top:5px}
 .stat-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 2px;
  border-top:1px solid #1C1F25;font-size:13px}
 .stat-row .lbl{color:#C4CAD4;flex:1}
@@ -3100,6 +3202,10 @@ def av_parts(t, name=None):
     ini = re.sub(r"[^A-Z0-9]", "", src.upper().replace("=X", "").replace("-USD", "").replace("^", ""))[:2] or "?"
     hue = sum(ord(c) for c in tt) % 360
     logo = md.logo_url(tt)
+    if logo and md.logo_state(tt) == "":       # v5.29: bilinen eksik logo → rozet
+        logo = ""
+    elif logo and md.logo_state(tt) is None:
+        md.logo_check([tt], wait=0)
     if logo:
         return {"ini": ini, "logo": logo, "avbg": "#F1F2F4", "avfg": f"hsl({hue},55%,32%)"}
     return {"ini": ini, "logo": "", "avbg": f"hsl({hue},32%,20%)", "avfg": f"hsl({hue},70%,80%)"}
@@ -3406,6 +3512,7 @@ def render_movers():
     items = res["rows"]
     if not items:
         H('<div class="muted" style="padding:12px 2px">No stock matches these settings right now.</div>')
+    md.logo_check([q["ticker"] for q in items], wait=2.0)   # v5.29: logo var mı — yoksa rozet, nie "?"
     rows = ""
     for q in items:
         v = q["value"]
@@ -4838,7 +4945,6 @@ def render_analyst_panel(sym, b):
     except Exception:
         ad = {"src": "none"}
     price = b["d"]["last"]
-    dec = 2
     with st.container(border=True):
         H('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap">'
           '<span class="panel-title">Analyst Ratings & Expectations</span><span class="muted small">consensus of '
@@ -4846,98 +4952,186 @@ def render_analyst_panel(sym, b):
         if ad.get("src") != "real":
             H('<div class="muted">No analyst coverage data for this symbol.</div>')
             return
-        c1, c2, c3 = st.columns([1, 1.45, 1], gap="large")
-        with c1:
-            dist = ad.get("dist") or {}
-            tot = sum(dist.values())
-            if tot:
-                parts = [("Strong Buy", "strongBuy", "#16A34A"), ("Buy", "buy", "#34D399"), ("Hold", "hold", "#F5B544"),
-                         ("Sell", "sell", "#F87171"), ("Strong Sell", "strongSell", "#B91C1C")]
-                bar = "".join(f'<i style="width:{dist[k] / tot * 100:.1f}%;background:{c}" title="{n}: {dist[k]}"></i>'
-                              for n, k, c in parts if dist.get(k))
-                leg = "".join(f'<div class="stat-row"><span class="lbl"><span style="color:{c}">■</span> {n}</span>'
-                              f'<span class="mono">{dist.get(k, 0)}</span>'
-                              + (f'<span class="muted small" style="width:56px;text-align:right">'
-                                 f'{dist.get(k, 0) - (ad.get("dist_3m") or {}).get(k, 0):+d} 3m</span>'
-                                 if ad.get("dist_3m") else "") + '</div>' for n, k, c in parts)
-                buyp = (dist.get("strongBuy", 0) + dist.get("buy", 0)) / tot * 100
-                H(f'<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">'
-                  f'<b style="font-size:16px">{esc(ad.get("rec_key") or "—")}</b><span class="muted small">'
-                  f'{tot} analysts · {tr(buyp, 0)}% buy'
-                  + (f' · score {tr(ad["rec_mean"], 2)} (1 = strong buy, 5 = sell)' if en._ok(ad.get("rec_mean")) else "")
-                  + f'</span></div><div class="ratebar">{bar}</div>{leg}')
-            tg = ad.get("targets") or {}
-            if en._ok(tg.get("low")) and en._ok(tg.get("high")) and tg["high"] > tg["low"]:
-                lo, hi = min(tg["low"], price), max(tg["high"], price)
-                span = hi - lo
+        # v5.29: Redesign — gleiche Daten, neu angeordnet: Karten im Glas-Look (Konsens-Tacho + Verteilung,
+        # Kursziele, letzte Rating-Änderungen · darunter Erwartungen und Schätzungsrevisionen)
+        H(_an_cards(ad, price))
 
-                def xpos(v):
-                    return (v - lo) / span * 100
-                mean = tg.get("mean") or tg.get("median")
-                up = (mean / price - 1) * 100 if en._ok(mean) else None
-                H(f'<div style="font-size:12px;font-weight:700;color:{SOFT};margin:12px 0 4px 0">Price targets '
-                  f'<span class="muted" style="font-weight:500">· 12 months</span></div>'
-                  f'<div class="ptrange"><span class="rng" style="left:{xpos(tg["low"]):.1f}%;width:'
-                  f'{xpos(tg["high"]) - xpos(tg["low"]):.1f}%"></span>'
-                  + (f'<span class="mk mean" style="left:{xpos(mean):.1f}%" title="mean {tr(mean, dec)}"></span>'
-                     if en._ok(mean) else "") +
-                  f'<span class="mk now" style="left:{xpos(price):.1f}%" title="price {tr(price, dec)}"></span></div>'
-                  f'<div class="stat-row"><span class="lbl" style="white-space:nowrap">Low · Mean · High</span>'
-                  f'<span class="mono" style="white-space:nowrap">'
-                  f'{tr(tg["low"], dec)} · {tr(mean, dec) if en._ok(mean) else "—"} · {tr(tg["high"], dec)}</span></div>'
-                  + (f'<div class="stat-row"><span class="lbl">Upside to mean</span><span class="mono" '
-                     f'style="color:{col(up)}">{pct(up)}</span></div>' if up is not None else ""))
-        with c2:
-            est = ad.get("est") or []
-            if est:
-                trs = ""
-                for e in est:
-                    rng_ = (f'<div class="muted" style="font-size:10.5px">{tr(e["eps_low"], 2)} – {tr(e["eps_high"], 2)}'
-                            f'</div>' if en._ok(e.get("eps_low")) and en._ok(e.get("eps_high")) else "")
-                    trs += (f'<tr><td>{esc(e["name"])}</td><td><b>{tr(e.get("eps"), 2) if en._ok(e.get("eps")) else "—"}'
-                            f'</b>{rng_}</td><td>{_qv(e.get("growth"), "chg")}</td>'
-                            f'<td>{big(e["rev"]) if en._ok(e.get("rev")) else "—"}</td>'
-                            f'<td>{_qv(e.get("rev_growth"), "chg")}</td>'
-                            f'<td class="muted">{int(e["n"]) if en._ok(e.get("n")) else "—"}</td></tr>')
-                # v5.28: tablo kendi sütununda kayar (dar iPad ekranında sağdaki "Latest rating changes" üstüne taşmaz)
-                H(f'<div style="font-size:12px;font-weight:700;color:{SOFT};margin:2px 0 4px 0">Expectations</div>'
-                  f'<div style="overflow-x:auto;max-width:100%"><table class="ptab"><thead><tr><th>Period</th>'
-                  f'<th>EPS est.</th><th>EPS YoY</th><th>Revenue est.</th><th>Rev. YoY</th><th>#</th></tr></thead>'
-                  f'<tbody>{trs}</tbody></table></div>')
-            trd, rev = ad.get("trend") or {}, ad.get("revisions") or {}
-            lines = []
-            for idx, nm in (("0q", "current quarter"), ("0y", "current year"), ("+1y", "next year")):
-                t_ = trd.get(idx) or {}
-                if en._ok(t_.get("current")) and en._ok(t_.get("90daysAgo")) and t_["90daysAgo"]:
-                    ch = (t_["current"] / t_["90daysAgo"] - 1) * 100
-                    rv = rev.get(idx) or {}
-                    lines.append(f'<div class="stat-row"><span class="lbl">EPS estimate, {nm}</span>'
-                                 f'<span class="mono">{tr(t_["90daysAgo"], 2)} → {tr(t_["current"], 2)}</span>'
-                                 f'<span class="mono" style="width:70px;text-align:right;color:{col(ch)}">{pct(ch, 1)}</span>'
-                                 f'<span class="muted small" style="width:120px;text-align:right">'
-                                 f'{rv.get("upLast30days", 0)}↑ {rv.get("downLast30days", 0)}↓ in 30 days</span></div>')
-            if lines:
-                H(f'<div style="font-size:12px;font-weight:700;color:{SOFT};margin:12px 0 2px 0">Estimate revisions '
-                  f'<span class="muted" style="font-weight:500">· last 90 days</span></div>' + "".join(lines))
-        with c3:
-            ch_ = ad.get("changes") or []
-            H(f'<div style="font-size:12px;font-weight:700;color:{SOFT};margin:2px 0 4px 0">Latest rating changes</div>')
-            if ch_:
-                out = ""
-                for c in ch_[:7]:
-                    act = c["action"].lower()
-                    colr = UP if act in ("up", "init") and "sell" not in c["to"].lower() else DOWN if act == "down" else SOFT
-                    pt_ = (f' · PT {tr(c["pt_prev"], 0) + " → " if en._ok(c.get("pt_prev")) and c["pt_prev"] else ""}'
-                           f'{tr(c["pt"], 0)}' if en._ok(c.get("pt")) and c["pt"] else "")
-                    out += (f'<div class="stat-row" style="align-items:flex-start"><span class="lbl">'
-                            f'<b>{esc(c["firm"])}</b><div class="muted" style="font-size:11px;font-weight:500;line-height:1.3">'
-                            f'{esc(c["date"])}{pt_}</div></span>'
-                            f'<span class="small" style="color:{colr};text-align:right">'
-                            f'{esc((c["from"] + " → ") if c["from"] and c["from"] != c["to"] else "")}{esc(c["to"])}'
-                            f'</span></div>')
-                H(out)
-            else:
-                H('<div class="muted small">No recent rating changes.</div>')
+
+# v5.29 — Analyst Ratings & Expectations im Karten-Design (TradingView-Look, dunkles Glas)
+_AN_PARTS = (("Strong Buy", "strongBuy", "#16A34A", "#4ADE80"), ("Buy", "buy", "#10B981", "#6EE7B7"),
+             ("Hold", "hold", "#D97706", "#FBBF24"), ("Sell", "sell", "#DC2626", "#FCA5A5"),
+             ("Strong Sell", "strongSell", "#991B1B", "#F87171"))
+_AN_ACT = {"up": ("Upgrade", UP, UP_BG), "down": ("Downgrade", DOWN, DOWN_BG), "init": ("Initiated", ACCENT, ACC_BG),
+           "main": ("Maintained", SOFT, NEU_BG), "reit": ("Reiterated", SOFT, NEU_BG)}
+
+
+def _an_rating(v):
+    """Konsens-Skala 1 (strong buy) … 5 (strong sell) → (Text, Farbe)."""
+    for lim, nm, c in ((1.5, "Strong Buy", "#4ADE80"), (2.5, "Buy", UP), (3.5, "Hold", WARN), (4.5, "Sell", DOWN)):
+        if v <= lim:
+            return nm, c
+    return "Strong Sell", "#F87171"
+
+
+def _an_gauge(v):
+    """Halbkreis-Tacho (links Strong Sell … rechts Strong Buy) mit Nadel bei v (1–5)."""
+    import math
+    cx, cy, r = 110, 104, 84
+
+    def pt(a, rr):
+        return cx + rr * math.cos(math.radians(a)), cy - rr * math.sin(math.radians(a))
+    segs = ""
+    cols = ("#991B1B", "#DC2626", "#D97706", "#10B981", "#16A34A")
+    for i, c in enumerate(cols):
+        a1, a2 = 180 - i * 36 - 1.5, 180 - (i + 1) * 36 + 1.5
+        (x1, y1), (x2, y2) = pt(a1, r), pt(a2, r)
+        segs += (f'<path d="M{x1:.1f},{y1:.1f} A{r},{r} 0 0 1 {x2:.1f},{y2:.1f}" stroke="{c}" stroke-width="13" '
+                 f'fill="none" stroke-linecap="round" opacity=".92"/>')
+    ang = 180 - (5 - max(1.0, min(5.0, v))) / 4 * 180
+    nx, ny = pt(ang, r - 22)
+    return (f'<svg class="an-gauge" viewBox="0 0 220 122" aria-hidden="true">{segs}'
+            f'<line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#ECEEF1" stroke-width="3.2" '
+            f'stroke-linecap="round"/><circle cx="{cx}" cy="{cy}" r="6.5" fill="#ECEEF1"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="2.6" fill="#0A0B0D"/>'
+            f'<text x="16" y="120" class="an-gl">Strong sell</text><text x="204" y="120" class="an-gl" '
+            f'text-anchor="end">Strong buy</text></svg>')
+
+
+def _an_chip(v, dec=1, suf="%"):
+    if not en._ok(v):
+        return '<span class="an-chip" style="color:#8D96A5">n/a</span>'
+    c, bg = (UP, UP_BG) if v > 0 else (DOWN, DOWN_BG) if v < 0 else (SOFT, NEU_BG)
+    return f'<span class="an-chip" style="color:{c};background:{bg}">{v:+.{dec}f}{suf}</span>'
+
+
+def _an_cards(ad, price):
+    """Gleiche Daten wie bisher (Verteilung + 3-Monats-Änderung, Konsens, Kursziele, Erwartungen, Revisionen,
+    Rating-Änderungen), neu angeordnet in Karten. Nichts wird geschätzt; fehlende Teile lassen ihre Karte weg."""
+    dec = 2
+    cards_top, cards_bot = [], []
+    # ---- Karte 1: Konsens (Tacho + Verteilung)
+    dist = ad.get("dist") or {}
+    tot = sum(dist.values()) if dist else 0
+    if tot:
+        d3 = ad.get("dist_3m") or {}
+        rm = ad.get("rec_mean")
+        v = rm if en._ok(rm) else sum(dist.get(k, 0) * w for (_n, k, _a, _b), w in zip(_AN_PARTS, (1, 2, 3, 4, 5))) / tot
+        lab, lc = _an_rating(v)
+        buyp = (dist.get("strongBuy", 0) + dist.get("buy", 0)) / tot * 100
+        mx = max(dist.values()) or 1
+        rows = ""
+        for n, k, c1, c2 in _AN_PARTS:
+            cnt = dist.get(k, 0)
+            chg = (f'<span class="an-d3" style="color:{col(cnt - d3.get(k, 0))}">{cnt - d3.get(k, 0):+d}</span>'
+                   if d3 else "")
+            rows += (f'<div class="an-dr"><span class="an-dl"><i style="background:{c2}"></i>{n}</span>'
+                     f'<span class="an-db"><b style="width:{cnt / mx * 100:.1f}%;min-width:{2 if cnt else 0}px;'
+                     f'background:linear-gradient(90deg,{c1},{c2})"></b></span><span class="an-dn">{cnt}</span>'
+                     f'<span class="an-dp">{cnt / tot * 100:.0f}%</span>{chg}</div>')
+        cards_top.append(
+            f'<div class="an-card"><div class="an-h"><span>Consensus</span><span class="an-m">{tot} analysts</span></div>'
+            f'<div class="an-gw">{_an_gauge(v)}<div class="an-big" style="color:{lc}">{esc(ad.get("rec_key") or lab)}'
+            f'</div><div class="an-m">{tr(buyp, 0)}% buy'
+            + (f' · score {tr(rm, 2)} <span class="an-x">(1 = strong buy, 5 = sell)</span>' if en._ok(rm) else "")
+            + f'</div></div><div class="an-dist">{rows}</div>'
+            + ('<div class="an-foot">last column: change vs 3 months ago</div>' if d3 else "") + '</div>')
+    # ---- Karte 2: Kursziele
+    tg = ad.get("targets") or {}
+    if en._ok(tg.get("low")) and en._ok(tg.get("high")) and tg["high"] > tg["low"]:
+        lo, hi = min(tg["low"], price), max(tg["high"], price)
+        span_ = (hi - lo) or 1
+
+        def xp(x):
+            return (x - lo) / span_ * 100
+        mean = tg.get("mean") or tg.get("median")
+        med = tg.get("median")
+        up = (mean / price - 1) * 100 if en._ok(mean) and price else None
+        def edge(x):                       # Beschriftung am Rand nicht aus der Karte schieben
+            return " l" if xp(x) < 14 else " r" if xp(x) > 86 else ""
+        mk = (f'<span class="an-pm now{edge(price)}" style="left:{xp(price):.1f}%"><em>Now {tr(price, dec)}</em></span>'
+              + (f'<span class="an-pm avg{edge(mean)}" style="left:{xp(mean):.1f}%"><em>Mean {tr(mean, dec)}</em></span>'
+                 if en._ok(mean) else ""))
+        tiles = "".join(f'<div class="an-t"><span>{n}</span><b>{tr(x, dec) if en._ok(x) else "n/a"}</b>'
+                        + (f'<i style="color:{col(x / price - 1)}">{pct((x / price - 1) * 100, 1)}</i>'
+                           if en._ok(x) and price else "") + '</div>'
+                        for n, x in (("Low", tg.get("low")), ("Median", med), ("Mean", mean), ("High", tg.get("high")))
+                        if n != "Median" or en._ok(med))
+        cards_top.append(
+            f'<div class="an-card"><div class="an-h"><span>Price targets</span><span class="an-m">12 months</span></div>'
+            f'<div class="an-pt"><b>{tr(mean, dec) if en._ok(mean) else "n/a"}</b>'
+            + (f'<span class="an-chip lg" style="color:{col(up)};background:{UP_BG if up >= 0 else DOWN_BG}">'
+               f'{pct(up)} {"upside" if up >= 0 else "downside"}</span>' if up is not None else "")
+            + f'</div><div class="an-m" style="margin-top:2px">mean analyst target vs price {tr(price, dec)}</div>'
+            f'<div class="an-rng"><span class="an-rf" style="left:{xp(tg["low"]):.1f}%;width:'
+            f'{xp(tg["high"]) - xp(tg["low"]):.1f}%"></span>{mk}</div><div class="an-tiles">{tiles}</div>'
+            f'<div class="an-foot">small numbers: distance from the current price</div></div>')
+    # ---- Karte 3: letzte Rating-Änderungen
+    ch_ = ad.get("changes") or []
+    if ch_:
+        items = ""
+        for c in ch_[:7]:
+            act = str(c.get("action") or "").lower()
+            an, ac, abg = _AN_ACT.get(act, (str(c.get("action") or "").title() or "Note", SOFT, NEU_BG))
+            if act == "init" and "sell" in str(c.get("to") or "").lower():
+                ac, abg = DOWN, DOWN_BG
+            ptc = (UP if en._ok(c.get("pt")) and en._ok(c.get("pt_prev")) and c["pt_prev"] and c["pt"] > c["pt_prev"]
+                   else DOWN if en._ok(c.get("pt")) and en._ok(c.get("pt_prev")) and c["pt_prev"] and c["pt"] < c["pt_prev"]
+                   else SOFT)
+            pt_ = (f'<span style="color:{ptc}">PT {tr(c["pt_prev"], 0) + " → " if en._ok(c.get("pt_prev")) and c["pt_prev"] else ""}'
+                   f'{tr(c["pt"], 0)}</span>' if en._ok(c.get("pt")) and c["pt"] else "")
+            grade = esc((c["from"] + " → ") if c.get("from") and c["from"] != c.get("to") else "") + esc(c.get("to") or "")
+            items += (f'<div class="an-ci"><div class="an-cl"><b>{esc(c.get("firm") or "")}</b>'
+                      f'<span>{esc(c.get("date") or "")}{" · " if pt_ else ""}{pt_}</span></div>'
+                      f'<div class="an-cr"><span class="an-badge" style="color:{ac};background:{abg}">{an}</span>'
+                      f'<span class="an-g">{grade}</span></div></div>')
+        cards_top.append(f'<div class="an-card an-chg"><div class="an-h"><span>Latest rating changes</span>'
+                         f'<span class="an-m">{len(ch_[:7])} most recent</span></div><div class="an-list">{items}</div>'
+                         f'</div>')
+    else:
+        cards_top.append('<div class="an-card an-chg"><div class="an-h"><span>Latest rating changes</span></div>'
+                         '<div class="an-m">No recent rating changes.</div></div>')
+    # ---- Karte 4: Erwartungen (EPS / Umsatz)
+    est = ad.get("est") or []
+    if est:
+        trs = ""
+        for e in est:
+            rng_ = (f'<span class="an-sub">{tr(e["eps_low"], 2)} – {tr(e["eps_high"], 2)}</span>'
+                    if en._ok(e.get("eps_low")) and en._ok(e.get("eps_high")) else "")
+            ya = (f'<span class="an-sub">year ago {tr(e["year_ago"], 2)}</span>' if en._ok(e.get("year_ago")) else "")
+            trs += (f'<tr><td class="an-pn">{esc(e["name"])}</td>'
+                    f'<td><b>{tr(e.get("eps"), 2) if en._ok(e.get("eps")) else "n/a"}</b>{rng_}</td>'
+                    f'<td>{_an_chip(e.get("growth"))}{ya}</td>'
+                    f'<td><b>{big(e["rev"]) if en._ok(e.get("rev")) else "n/a"}</b></td>'
+                    f'<td>{_an_chip(e.get("rev_growth"))}</td>'
+                    f'<td class="an-n">{int(e["n"]) if en._ok(e.get("n")) else "n/a"}</td></tr>')
+        cards_bot.append(
+            f'<div class="an-card an-wide"><div class="an-h"><span>Expectations</span><span class="an-m">analyst '
+            f'consensus · EPS and revenue</span></div><div class="an-tw"><table class="an-tab"><thead><tr>'
+            f'<th>Period</th><th>EPS est.</th><th>EPS YoY</th><th>Revenue est.</th><th>Rev. YoY</th><th>Analysts</th>'
+            f'</tr></thead><tbody>{trs}</tbody></table></div></div>')
+    # ---- Karte 5: Schätzungsrevisionen
+    trd, rev = ad.get("trend") or {}, ad.get("revisions") or {}
+    rv_rows = ""
+    for idx, nm in (("0q", "Current quarter"), ("0y", "Current year"), ("+1y", "Next year")):
+        t_ = trd.get(idx) or {}
+        if en._ok(t_.get("current")) and en._ok(t_.get("90daysAgo")) and t_["90daysAgo"]:
+            chg = (t_["current"] / t_["90daysAgo"] - 1) * 100
+            r_ = rev.get(idx) or {}
+            u30, d30 = r_.get("upLast30days", 0), r_.get("downLast30days", 0)
+            u7, d7 = r_.get("upLast7days", 0), r_.get("downLast7Days", 0)
+            rv_rows += (f'<div class="an-rv"><div class="an-rh"><b>{nm}</b>{_an_chip(chg)}</div>'
+                        f'<div class="an-rm"><span class="mono">{tr(t_["90daysAgo"], 2)} → {tr(t_["current"], 2)}</span>'
+                        f'<span class="an-m">EPS estimate, 90 days ago → now</span></div>'
+                        f'<div class="an-ud"><b class="u" style="flex:{u30 if u30 else 0.0001}"></b>'
+                        f'<b class="d" style="flex:{d30 if d30 else 0.0001}"></b></div>'
+                        f'<div class="an-um"><span style="color:{UP}">{u30}↑</span> <span style="color:{DOWN}">{d30}↓'
+                        f'</span> in 30 days' + (f' · {u7}↑ {d7}↓ in 7 days' if (u7 or d7) else "")
+                        + ('' if (u30 or d30) else ' · no revisions') + '</div></div>')
+    if rv_rows:
+        cards_bot.append(f'<div class="an-card"><div class="an-h"><span>Estimate revisions</span>'
+                         f'<span class="an-m">last 90 days</span></div>{rv_rows}</div>')
+    return (f'<div class="an-wrap"><div class="an-grid an-g1">{"".join(cards_top)}</div>'
+            + (f'<div class="an-grid an-g2">{"".join(cards_bot)}</div>' if cards_bot else "") + '</div>')
 
 
 # ---------------------------------------------------------------- v4.2 Fundamentals: çeyrek detayı (drill-down)

@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.28"
+DATA_VERSION = "5.29"
 
 try:
     import yfinance as yf
@@ -327,6 +327,64 @@ def logo_url(t):
     if not t or any(ch in t for ch in "=^") or t.endswith((".IS", "-USD")):
         return ""
     return f"https://financialmodelingprep.com/image-stock/{t.upper()}.png"
+
+
+# v5.29 — logo var mı? (Safari kırık resmi "?" kutusu olarak gösterir; img::after yedeği orada çalışmaz) → sunucu
+# tarafında bir kez denenir, 7 gün saklanır: url = logo var · "" = yok (baş harf rozeti) · kayıt yok = bilinmiyor
+_LOGO_ST = globals().get("_LOGO_ST") or {}
+_LOGO_LOCK = globals().get("_LOGO_LOCK") or __import__("threading").Lock()
+_LOGO_TTL = 7 * 86400
+
+
+def logo_state(t):
+    """Önbellekteki sonuç: logo URL'si (var), "" (yok) ya da None (henüz denenmedi)."""
+    r = _LOGO_ST.get(str(t or "").upper())
+    if not r or time.time() - r[1] > (_LOGO_TTL if r[0] else 86400):
+        return None
+    return r[0]
+
+
+def _logo_probe(t):
+    url = logo_url(t)
+    ok = ""
+    if url and _HAS_REQ:
+        try:
+            r = requests.get(url, timeout=4, stream=True, headers={"User-Agent": "Mozilla/5.0 (pulse-dashboard)"})
+            ct = str(r.headers.get("content-type") or "").lower()
+            n = int(r.headers.get("content-length") or 0)
+            body = r.raw.read(400, decode_content=True) if r.status_code == 200 else b""
+            r.close()
+            if r.status_code == 200 and ct.startswith("image") and (n == 0 or n > 200) and len(body) > 100:
+                ok = url
+        except Exception:
+            return None                        # ağ hatası → bilinmiyor kalsın, sonra yeniden denenir
+    with _LOGO_LOCK:
+        _LOGO_ST[str(t).upper()] = (ok, time.time())
+    return ok
+
+
+def logo_check(tickers, wait=2.5):
+    """Bilinmeyen logoları paralel dener (en çok `wait` sn bekler; geç kalanlar arka planda biter)."""
+    todo = [t for t in dict.fromkeys(str(x or "").upper() for x in tickers or []) if t and logo_url(t)
+            and logo_state(t) is None]
+    if not todo:
+        return
+    ex = _logo_pool()
+    futs = [ex.submit(_logo_probe, t) for t in todo[:40]]
+    if wait:
+        try:
+            from concurrent.futures import wait as _fw
+            _fw(futs, timeout=wait)
+        except Exception:
+            pass
+
+
+def _logo_pool():
+    g = globals()
+    if g.get("_LOGO_POOL") is None:
+        from concurrent.futures import ThreadPoolExecutor
+        g["_LOGO_POOL"] = ThreadPoolExecutor(max_workers=8, thread_name_prefix="pulse-logo")
+    return g["_LOGO_POOL"]
 
 
 def _seed(t):
