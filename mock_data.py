@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.32"
+DATA_VERSION = "5.33"
 
 try:
     import yfinance as yf
@@ -64,7 +64,7 @@ def _degraded(val):
     if isinstance(val, pd.DataFrame):
         return val.empty or val.attrs.get("src") in ("mock", "none")
     if isinstance(val, pd.Series):                # v5.32: örn. get_dividends — kaynak cevap vermediyse kısa önbellek
-        return val.attrs.get("src") in ("mock", "none")
+        return val.attrs.get("src") in ("mock", "none") or bool(val.attrs.get("stale"))   # v5.33: diskten = eski
     if isinstance(val, dict):
         return (not val) or val.get("src") in ("mock", "none")
     if isinstance(val, (list, tuple)):
@@ -2920,31 +2920,139 @@ PEER_GROUPS = [
 @_ttl_cache(21600, fail_ttl=600)
 def get_dividends(t):
     """Hisse başı temettü geçmişi (tarih → tutar). Yoksa boş seri.
-    v5.32: önce max-geçmiş isteğindeki temettüler (ek Yahoo isteği yok), sonra Ticker.dividends (2 deneme). Hiçbir
-    kaynak cevap vermezse boş seri attrs["src"]="none" → 10 dk sonra yeniden denenir (önceden boş sonuç 6 saat
-    önbellekte kalıyordu ve Valuation'daki temettü grafiği o süre boyunca hiç görünmüyordu)."""
+    v5.32: önce max-geçmiş isteğindeki temettüler (ek Yahoo isteği yok), sonra Ticker.dividends (2 deneme).
+    v5.33: sonra yfinance'tan bağımsız Yahoo Chart API (aylık, `_yh_chart_month`), en son diskteki son başarılı geçmiş
+    (`_div_disk`, attrs["stale"] → 10 dk sonra yeniden denenir). "Temettü yok" yalnızca üç kaynak da boş cevap verince;
+    hiçbiri cevap vermezse boş seri attrs["src"]="none" (10 dk önbellek)."""
     h = get_history_max(t)
     dv = h.attrs.get("divs") if (h is not None and h.attrs.get("src") == "real") else None
     if dv:
         s = pd.Series(list(dv.values()), index=pd.to_datetime(list(dv.keys())), dtype=float).sort_index()
         s.attrs["src"] = "real"
+        _div_disk(t, s)
         return s
-    answered = dv is not None                    # geçmiş geldi ama temettü yok → büyük ihtimalle gerçekten yok
+    yf_empty = False
     if _HAS_YF:
         for i in range(2):
             try:
                 s = yf.Ticker(t).dividends
                 if s is not None and len(s):
                     s = s.astype(float)
+                    try:
+                        s.index = pd.DatetimeIndex(s.index).tz_localize(None)
+                    except (TypeError, AttributeError):
+                        pass
                     s.attrs["src"] = "real"
+                    _div_disk(t, s)
                     return s
+                yf_empty = s is not None
                 break
             except Exception:
                 if i == 0:
                     time.sleep(0.8)
+    ch = _yh_chart_month(t)
+    if ch and len(ch["divs"]):
+        s = ch["divs"].copy()
+        s.attrs["src"] = "real"
+        _div_disk(t, s)
+        return s
+    disk = _div_disk(t)
+    if disk is not None:
+        return disk
     out = pd.Series(dtype=float)
-    out.attrs["src"] = "real" if answered else "none"
+    out.attrs["src"] = "real" if (dv is not None and yf_empty and ch) else "none"
     return out
+
+
+_DIV_DIR = os.path.join(os.environ.get("PULSE_DATA_DIR")
+                        or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".pulse_data"), "divs")
+
+
+def _div_disk(t, s=None, kind=""):
+    """v5.33: son başarılı temettü geçmişi diskte (sembol başına; kind="px": aylık kapanışlar). s verilirse yazar,
+    verilmezse okur (yoksa None)."""
+    import json
+    fn = os.path.join(_DIV_DIR, re.sub(r"[^A-Za-z0-9._-]", "_", str(t)) + (f"_{kind}" if kind else "") + ".json")
+    if s is None:
+        try:
+            with open(fn, encoding="utf-8") as fh:
+                js = json.load(fh)
+            d_ = js.get("d") or {}
+            out = pd.Series(list(d_.values()), index=pd.to_datetime(list(d_.keys())), dtype=float).sort_index()
+            if not len(out):
+                return None
+            out.attrs["src"] = "real"
+            out.attrs["stale"] = str(js.get("t") or "")
+            return out
+        except (OSError, ValueError, TypeError):
+            return None
+    try:
+        os.makedirs(_DIV_DIR, exist_ok=True)
+        tmp = fn + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"t": time.strftime("%Y-%m-%d"),
+                       "d": {pd.Timestamp(i).strftime("%Y-%m-%d"): round(float(v), 6) for i, v in s.items()}}, fh)
+        os.replace(tmp, fn)
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+@_ttl_cache(21600, fail_ttl=300)
+def _yh_chart_month(t):
+    """v5.33: Yahoo Chart API doğrudan (yfinance olmadan): tüm geçmiş aylık kapanış + temettü olayları, tek küçük
+    istek. Temettü grafiği için ikinci, bağımsız yol. Dönüş {"divs": Series, "px": DataFrame, "src": "real"} | {}."""
+    if not _HAS_REQ:
+        return {}
+    for host in ("query2", "query1"):
+        try:
+            r = requests.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{t}", headers=_HEADERS, timeout=6,
+                             params={"range": "max", "interval": "1mo", "events": "div,splits"})
+            res = ((((r.json() or {}).get("chart") or {}).get("result")) or [None])[0]
+            if not res or not res.get("timestamp"):
+                continue
+            ts = res["timestamp"]
+            cl = (((res.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+            n = min(len(ts), len(cl))
+            close = pd.Series(cl[:n], index=pd.to_datetime(ts[:n], unit="s"), dtype=float).dropna()
+            ev = (res.get("events") or {}).get("dividends") or {}
+            dv = {pd.to_datetime(int(e["date"]), unit="s"): float(e["amount"]) for e in ev.values()
+                  if isinstance(e, dict) and e.get("date") and e.get("amount")}
+            divs = pd.Series(list(dv.values()), index=pd.DatetimeIndex(list(dv.keys())), dtype=float).sort_index()
+            px = pd.DataFrame({"Close": close})
+            px.attrs["src"] = "real"
+            return {"divs": divs, "px": px, "src": "real"}
+        except Exception:
+            continue
+    return {}
+
+
+def get_yield_px(t):
+    """v5.33: Kurse für den Verlauf der Dividendenrendite — Max-Historie (täglich), sonst die Monatsbalken der
+    Chart-API, sonst None (nie Beispielkurse)."""
+    def _keep(px):                                # aylık kopya diske (Yahoo tamamen susarsa son geçerli kurslar)
+        try:
+            c = px["Close"].astype(float)
+            c.index = pd.DatetimeIndex(c.index).tz_localize(None) if getattr(c.index, "tz", None) else c.index
+            _div_disk(t, c.resample("MS").last().dropna(), kind="px")
+        except Exception:
+            pass
+        return px
+
+    h = get_history_max(t)
+    if h is not None and h.attrs.get("src") == "real" and len(h) > 300:
+        return _keep(h)
+    ch = _yh_chart_month(t)
+    if ch and len(ch["px"]) > 36:
+        return _keep(ch["px"])
+    if h is not None and h.attrs.get("src") == "real" and len(h) > 36:
+        return h
+    old = _div_disk(t, kind="px")
+    if old is not None and len(old) > 36:
+        px = pd.DataFrame({"Close": old})
+        px.attrs["src"], px.attrs["stale"] = "real", old.attrs.get("stale")
+        return px
+    return None
 
 
 @_ttl_cache(3600, fail_ttl=300)

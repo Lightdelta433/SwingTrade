@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.32"
+ENGINE_VERSION = "5.33"
 NAN = float("nan")
 
 
@@ -3954,7 +3954,7 @@ def dividend_stats(divs, px, today=None):
     raises = int(sum(1 for i in range(1, len(annual)) if annual.iloc[i] > annual.iloc[i - 1] * 1.001))
     out = {"d0": round(d0, 4), "cagr5": round(cagr5, 2) if _ok(cagr5) else NAN, "years": int(len(annual)),
            "raises": raises, "annual": {int(k): round(float(v), 4) for k, v in annual.tail(10).items()}}
-    if px is not None and len(px) > 300:
+    if px is not None and len(px) > 36:          # v5.33: auch Monatsbalken (Chart-API-Ausweichweg), vorher > 300 Tage
         c = px["Close"].astype(float)
         try:
             c.index = c.index.tz_localize(None)
@@ -3968,9 +3968,10 @@ def dividend_stats(divs, px, today=None):
             old = cum[cum.index <= t - pd.Timedelta(days=365)]
             dd = (got.iloc[-1] if len(got) else 0.0) - (old.iloc[-1] if len(old) else 0.0)
             ttm.append(dd / p * 100 if p > 0 else NAN)
-        ys = pd.Series(ttm, index=w.index)
-        ys = ys[ys.index >= ys.index[0] + pd.Timedelta(days=365)]
-        ys = ys[ys > 0]
+        ys = pd.Series(ttm, index=w.index, dtype=float)
+        if len(ys):
+            ys = ys[ys.index >= ys.index[0] + pd.Timedelta(days=365)]
+        ys = ys[ys > 1e-6]                          # v5.33: Rundungsreste (Summe 0 ≠ 0.0) zählen nicht als Rendite
         # v5.32: nach einer Dividendenpause > ~1 Jahr (z. B. Apple 1996–2012) zählt nur die aktuelle Phase — sonst
         # verbindet der Chart die Lücke mit einer erfundenen Linie und alte Renditen verzerren die Zonen
         if len(ys) > 1:
@@ -3979,7 +3980,8 @@ def dividend_stats(divs, px, today=None):
                 since = ys.index[gap.to_numpy().nonzero()[0][-1]]
                 ys = ys[ys.index >= since + pd.Timedelta(days=360)]     # erstes Jahr: 12-Monats-Summe noch unvollständig
                 out["y_since"] = ys.index[0] if len(ys) else since
-        if len(ys) > 52:
+        span = (ys.index[-1] - ys.index[0]).days if len(ys) > 1 else 0
+        if len(ys) > 52 or (len(ys) >= 24 and span >= 730):     # wöchentlich > 1 Jahr, monatlich ≥ 2 Jahre
             out["yield_series"] = ys
             out["y_now"] = round(float(ys.iloc[-1]), 2)
             out["y_med"] = round(float(ys.median()), 2)

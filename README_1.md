@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.32 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.33 · Backtest Lab v1.3
+
+## Neu in v5.33 (Deutsch) — Dividendenchart: zweiter Datenweg + Kopie auf der Festplatte
+
+**Dateien:** `mock_data.py`, `engine.py`, `app.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.33), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Warum der Chart seit v5.31 fehlte:** Das Update hat das Datenmodul neu geladen und damit dessen Zwischenspeicher
+  geleert. Die Dividenden wurden frisch bei Yahoo (über yfinance) abgefragt, die Abfrage schlug fehl, und das leere
+  Ergebnis blieb stehen. v5.32 kannte weiterhin nur diesen einen Weg.
+* **Neu: zweiter, unabhängiger Weg:** Pulse fragt die Yahoo-Chart-Schnittstelle direkt ab, ohne yfinance (eine kleine
+  Anfrage: ganze Historie als Monatskurse plus Dividenden). Der Chart lässt sich damit auch zeichnen, wenn yfinance
+  gerade nichts liefert.
+* **Neu: Kopie auf der Festplatte:** Die letzte erfolgreiche Dividendenhistorie und die Monatskurse werden je Aktie
+  gespeichert (`.pulse_data/divs/`). Fällt Yahoo ganz aus, zeichnet Pulse aus dieser Kopie und fragt alle 10 Minuten neu.
+* **Hinweis verständlicher:** Fehlt der Chart trotzdem, steht dort kurz „Yahoo hat gerade nicht geantwortet — erscheint
+  in wenigen Minuten“; in Klammern, welcher Teil fehlt (Dividenden oder Kurse).
+* Größe wie in v5.31 besprochen: 430 px hoch, volle Breite, Zonen-Beschriftungen überlappen nicht.
 
 ## Neu in v5.32 (Deutsch) — Fix: „Dividend Yield vs Its History“ fehlte
 
