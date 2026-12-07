@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.30"
+APP_VERSION = "5.31"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -982,7 +982,7 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .an-wrap{container-type:inline-size}
 .an-grid{display:grid;gap:12px;margin-top:10px}
 .an-grid.an-g1{grid-template-columns:repeat(3,minmax(0,1fr))}
-.an-grid.an-g2{grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr)}
+.an-grid.an-g2{grid-template-columns:minmax(0,1fr)}
 @container (max-width:980px){
  .an-grid.an-g1{grid-template-columns:repeat(2,minmax(0,1fr))}
  .an-grid.an-g1>.an-chg{grid-column:1/-1}
@@ -1891,6 +1891,10 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  border:1px solid #2A2F37;border-radius:999px;padding:3px 9px}
 .ltq-tags span.on{color:#0A0B0D;background:#F5B544;border-color:#F5B544}
 .ltq-note{font-size:11.5px;line-height:1.45;color:#8D96A5;margin-top:10px;border-top:1px solid #22262D;padding-top:8px}
+/* v5.31 — dieselbe Zitat-Karte als HTML-Box (Valuation → unter dem Piotroski F-Score) */
+.ltq-box{margin-top:14px;padding:12px 14px 12px 10px;border-radius:10px;border:1px solid rgba(245,181,68,.45);
+ background:radial-gradient(130% 160% at 0% 0%,rgba(245,181,68,.13),rgba(245,181,68,0) 58%),#111317;
+ box-shadow:inset 3px 0 0 #F5B544,0 10px 28px rgba(0,0,0,.25)}
 /* v5.18 — Forex & News: rechte News-Spalte so hoch wie die linke (Top-Meldungen), die Liste scrollt darin */
 .st-key-fx_news_row [data-testid="stColumn"],
 .st-key-fx_news_row [data-testid="stColumn"] div:has(.st-key-fx_news){display:flex;flex-direction:column;flex:1 1 auto}
@@ -5112,27 +5116,7 @@ def _an_cards(ad, price):
             f'consensus · EPS and revenue</span></div><div class="an-tw"><table class="an-tab"><thead><tr>'
             f'<th>Period</th><th>EPS est.</th><th>EPS YoY</th><th>Revenue est.</th><th>Rev. YoY</th><th>Analysts</th>'
             f'</tr></thead><tbody>{trs}</tbody></table></div></div>')
-    # ---- Karte 5: Schätzungsrevisionen
-    trd, rev = ad.get("trend") or {}, ad.get("revisions") or {}
-    rv_rows = ""
-    for idx, nm in (("0q", "Current quarter"), ("0y", "Current year"), ("+1y", "Next year")):
-        t_ = trd.get(idx) or {}
-        if en._ok(t_.get("current")) and en._ok(t_.get("90daysAgo")) and t_["90daysAgo"]:
-            chg = (t_["current"] / t_["90daysAgo"] - 1) * 100
-            r_ = rev.get(idx) or {}
-            u30, d30 = r_.get("upLast30days", 0), r_.get("downLast30days", 0)
-            u7, d7 = r_.get("upLast7days", 0), r_.get("downLast7Days", 0)
-            rv_rows += (f'<div class="an-rv"><div class="an-rh"><b>{nm}</b>{_an_chip(chg)}</div>'
-                        f'<div class="an-rm"><span class="mono">{tr(t_["90daysAgo"], 2)} → {tr(t_["current"], 2)}</span>'
-                        f'<span class="an-m">EPS estimate, 90 days ago → now</span></div>'
-                        f'<div class="an-ud"><b class="u" style="flex:{u30 if u30 else 0.0001}"></b>'
-                        f'<b class="d" style="flex:{d30 if d30 else 0.0001}"></b></div>'
-                        f'<div class="an-um"><span style="color:{UP}">{u30}↑</span> <span style="color:{DOWN}">{d30}↓'
-                        f'</span> in 30 days' + (f' · {u7}↑ {d7}↓ in 7 days' if (u7 or d7) else "")
-                        + ('' if (u30 or d30) else ' · no revisions') + '</div></div>')
-    if rv_rows:
-        cards_bot.append(f'<div class="an-card"><div class="an-h"><span>Estimate revisions</span>'
-                         f'<span class="an-m">last 90 days</span></div>{rv_rows}</div>')
+    # v5.31 (Owner): Karte „Estimate revisions“ entfernt — die Erwartungstabelle steht allein in voller Breite
     return (f'<div class="an-wrap"><div class="an-grid an-g1">{"".join(cards_top)}</div>'
             + (f'<div class="an-grid an-g2">{"".join(cards_bot)}</div>' if cards_bot else "") + '</div>')
 
@@ -12017,23 +12001,42 @@ def cycle_fig(wk, timing, height=300):
     return _layout(fig, height, legend=True, margin=dict(l=4, r=8, t=26, b=4))
 
 
-def yield_fig(divst, tnx_w, height=260):
+def yield_fig(divst, tnx_w, height=430):
+    """v5.31: höhere Zeichenfläche (430 px statt 260) und Zonen-Beschriftungen ohne Überlappung — jede Beschriftung
+    nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts."""
     ys = divst["yield_series"]
     fig = go.Figure(go.Scatter(x=ys.index, y=ys.values, mode="lines", name="Dividend yield (TTM)",
-                               line=dict(color=UP, width=1.8), hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
+                               line=dict(color=UP, width=2), hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
+    vals = [float(v) for v in ys.values if en._ok(v)]
     if tnx_w is not None and len(tnx_w):
         t_ = tnx_w[tnx_w.index >= ys.index[0]]
         if len(t_):
             fig.add_trace(go.Scatter(x=t_.index, y=t_.values, mode="lines", name="US 10Y yield",
-                                     line=dict(color=MUT, width=1.2, dash="dot"),
+                                     line=dict(color=MUT, width=1.3, dash="dot"),
                                      hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
-    for v, lab, c_ in ((divst["y_p75"], "cheap zone", UP), (divst["y_med"], "median", MUT),
-                       (divst["y_p25"], "expensive zone", DOWN)):
+            vals += [float(v) for v in t_.values if en._ok(v)]
+    zones = [(divst["y_p75"], "cheap zone", UP), (divst["y_med"], "median", MUT), (divst["y_p25"], "expensive zone", DOWN)]
+    zones = sorted([z for z in zones if en._ok(z[0])], key=lambda z: -z[0])
+    vals += [z[0] for z in zones]
+    lo, hi = (min(vals), max(vals)) if vals else (0.0, 1.0)
+    ppu = (height - 60) / max(1e-9, (hi - lo) * 1.1)          # Pixel pro Prozentpunkt (geschätzt)
+    placed = []                                                # (Seite, Mitte der Beschriftung in px)
+    for v, lab, c_ in zones:
+        px_ = (hi - v) * ppu
+        pos = "top left"
+        for cand in ("top left", "bottom left", "top right", "bottom right"):
+            mid = px_ - 9 if cand.startswith("top") else px_ + 9
+            side = cand.split()[1]
+            if all(sd != side or abs(mid - m) >= 17 for sd, m in placed):
+                pos = cand
+                break
+        placed.append((pos.split()[1], px_ - 9 if pos.startswith("top") else px_ + 9))
         fig.add_hline(y=v, line=dict(color=c_, width=1, dash="dash"), annotation_text=f"{lab} {tr(v)}%",
-                      annotation_position="top left", annotation_font=dict(color=c_, size=10))
+                      annotation_position=pos, annotation_font=dict(color=c_, size=11),
+                      annotation_bgcolor="rgba(10,11,13,.72)")
     fig.update_yaxes(ticksuffix="%")
-    fig.update_layout(legend=dict(orientation="h", y=1.14, x=0))
-    return _layout(fig, height, legend=True, margin=dict(l=4, r=8, t=26, b=4))
+    fig.update_layout(legend=dict(orientation="h", y=1.07, x=0))
+    return _layout(fig, height, legend=True, margin=dict(l=2, r=4, t=30, b=2))
 
 
 def debt_fig(f, height=260):
@@ -12825,7 +12828,13 @@ def render_value_cycle(b):
                 if bench is not None and len(bench) > 60:
                     ub = en.underwater(bench["Close"].tail(756))
                     ser.append(("S&P 500", ub.index, ub.values, "#8D96A5", True, False))
-                plot(line_fig(ser, height=230, suffix="%"), key="v_uw")
+                # v5.31: Achse bis +10 % (Kurve klebt am Hoch nicht mehr am Rand) + gestrichelte Nulllinie
+                lows = [float(np.nanmin(s_[2])) for s_ in ser if len(s_[2])]
+                lo = min(-30.0, (min(lows) if lows else -30.0) * 1.08)
+                fig_uw = line_fig(ser, height=230, suffix="%")
+                fig_uw.update_yaxes(range=[lo, 10], zeroline=False)
+                fig_uw.add_hline(y=0, line=dict(color="#6B7380", width=1, dash="dash"))
+                plot(fig_uw, key="v_uw")
     with c4:
         with st.container(border=True):
             H('<div class="panel-title">Seasonality</div>')
@@ -12871,7 +12880,12 @@ def render_value_quality(b):
                              f'<span class="t">{esc(c["t"])}</span>'
                              f'<span class="n">{esc(c["note"])}</span></div>')
                 H(rows + '<div class="muted small" style="margin-top:8px">Nine checks: profitability, '
-                         'leverage/liquidity and efficiency. 7+ is strong, 3 or less is weak.</div>')
+                         'leverage/liquidity and efficiency. 7+ is strong, 3 or less is weak.</div>'
+                  # v5.31: Buffett-Zitat im Stil der Long-Term-Karte (gelber Rahmen, Anführungszeichen, Pills)
+                  + f'<div class="ltq-box"><div class="ltq"><div class="ltq-mark">“</div>'
+                    f'<div class="ltq-kick">On value</div><div class="ltq-txt">“{esc(md.VAL_QUOTE_PRICE)}”</div>'
+                    f'<div class="ltq-foot"><span class="ltq-by">— Warren Buffett</span><span class="ltq-tags">'
+                    f'<span class="on">Price</span><span class="on">Value</span></span></div></div></div>')
             else:
                 H('<div class="muted">The F-score needs statements for at least two years.</div>')
     with c2:

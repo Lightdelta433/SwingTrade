@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.30 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.31 · Backtest Lab v1.3
+
+## Neu in v5.31 (Deutsch) — Valuation: Dividendenchart, Buffett-Zitat, Distance from Peak
+
+**Dateien:** `app.py`, `mock_data.py` (Zitattext), übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.31), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Dividend Yield vs Its History:** Chart deutlich höher (430 statt 260 px) und randlos breit im selben Container. Die
+  Zonen-Beschriftungen (cheap / median / expensive) suchen sich je einen freien Platz — über oder unter ihrer Linie,
+  links oder rechts — und überlappen auch bei eng beieinanderliegenden Zonen nicht mehr.
+* **Estimate Revisions (last 90 days)** komplett entfernt; die Erwartungstabelle daneben steht jetzt allein in voller
+  Breite.
+* **Buffett-Zitat unter dem Piotroski F-Score:** „Price is what you pay. Value is what you get.“ — Warren Buffett, im
+  Design der Long-Term-Zitatkarte (gelber 1-px-Rahmen, Anführungszeichen oben rechts, gelbe Pills PRICE | VALUE).
+* **Distance from Peak:** Y-Achse reicht jetzt bis +10 % (z. B. −30 % bis +10 %), die Kurve klebt am Hoch nicht mehr am
+  oberen Rand; gestrichelte Nulllinie.
 
 ## Neu in v5.30 (Deutsch) — Watchlist-Kanten, Klick → Chart, neue Makro-Charts
 

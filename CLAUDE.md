@@ -107,7 +107,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `pulse_list` rows (v5.30): subtle blue left edge, strong left edge when selected, full blue border only while pressed
   or dragged (`.row.press`, ghost). A click on a watchlist row (Markets and Demo) opens the full Markets chart
   (`sym` + `f=chart` → `anchor("chart")` scrolls there). Analyst Ratings & Expectations = `_an_cards` (glass cards, container
-  queries on `.an-wrap`); keep every data field when changing it.
+  queries on `.an-wrap`); keep every data field when changing it. v5.31: the owner removed the "Estimate revisions
+  (last 90 days)" card — do not bring it back; the expectations table stands alone (`.an-g2` one column).
+- Valuation layout (v5.31): "Dividend Yield vs Its History" (`yield_fig`) is 430 px high; zone labels take the first
+  free slot (top/bottom × left/right, ≥ 17 px apart) so they never overlap. Under the Piotroski F-Score sits a Buffett
+  quote card (`.ltq-box` = Long-Term quote design, text `md.VAL_QUOTE_PRICE`, pills Price | Value). "Distance from
+  Peak" (`v_uw`) has its y-axis up to +10 % with a dashed zero line.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

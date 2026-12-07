@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.30"
+DATA_VERSION = "5.31"
 
 try:
     import yfinance as yf
@@ -2302,6 +2302,8 @@ def _fg_label(v):
 _FG_QUOTE = "Be fearful when others are greedy, and greedy when others are fearful."
 # v5.17 — weitere Buffett-Zitate im Reiter Long Term (unter „History“ und unter Short Interest)
 LT_QUOTE_RULE1 = "Rule No. 1: Never lose money. Rule No. 2: Never forget Rule No. 1."
+# v5.31 — Valuation → Balance-Sheet Consistency, unter dem Piotroski F-Score (Buffett, Aktionärsbrief 2008)
+VAL_QUOTE_PRICE = "Price is what you pay. Value is what you get."
 LT_QUOTE_LEVERAGE = ("My partner Charlie says there is only three ways a smart person can go broke: liquor, "
                      "ladies and leverage.")
 
