@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.34">
+<meta name="pulse-ui" content="5.35">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -265,6 +265,7 @@ const S={
   sym:"", name:"", dec:2, src:"real", intraday:false, interval:"1G",
   bars:[], ha:[], ind:{}, zones:[], gaps:[], divs:[], cfg:{}, alerts:[], draws:[],
   type:"candles", view:{a:0,b:50}, yAuto:true, yLog:false, yMan:null,
+  yS:{}, ySnap:true, yDt:16, yT:0, yBusy:false, inert:null, panHist:[], gestMulti:false, multiMoved:false,
   panes:[], cross:null, tool:null, pend:null, sel:null, drag:null,
   undo:[], redo:[], rev:-1, height:620, big:false, sentN:0, ready:false,
   ivList:[["1d","Daily","1D"]], ivName:"Daily",
@@ -312,7 +313,7 @@ function applyArgs(a){
   S.ha=heikin(S.bars);
   buildPanes();
   S.height=fitHeight(a);
-  if(symChanged || !S.ready){ fitView(); }
+  if(symChanged || !S.ready){ fitView(); S.yS={}; }
   else { clampView(); }
   S.ready=true;
   renderTools(); syncTop();
@@ -498,7 +499,17 @@ function autoScale(){
         mn=Math.exp(a-lp); mx=Math.exp(b+lp); }
       else { mn-=pad; mx+=pad; }
     }
-    p.min=mn; p.max=mx;
+    // v5.35: weiche Y-Achse wie bei TradingView — das neue Ziel (mn/mx) wird über ~80 ms angesteuert, statt bei
+    // jedem Bild hart umzuspringen. Manuelle Skala, Symbol- / Intervallwechsel und Fit springen sofort (S.ySnap).
+    const man = p.id==="price" && S.yMan && !S.yAuto, prev = S.yS[p.id];
+    if(!prev || S.ySnap || man || !isFinite(prev.min) || !isFinite(prev.max)){ p.min=mn; p.max=mx; }
+    else {
+      const k = 1-Math.exp(-(S.yDt||16)/80), tol = Math.abs(mx-mn)*0.0015;
+      let a = prev.min+(mn-prev.min)*k, b = prev.max+(mx-prev.max)*k;
+      if(Math.abs(a-mn)<=tol && Math.abs(b-mx)<=tol){ a=mn; b=mx; } else S.yBusy=true;
+      p.min=a; p.max=b;
+    }
+    S.yS[p.id]={min:p.min, max:p.max};
   }
 }
 function overlaySeries(){
@@ -521,12 +532,12 @@ function fitView(){
   const n=S.bars.length;
   const want=Math.max(1, Math.min(n, S.visible>0 ? S.visible : (S.intraday?180:150)));
   S.view.b=n+Math.max(4,want*RMARGIN); S.view.a=S.view.b-Math.max(10,want*(1+RMARGIN));
-  S.yAuto=true; S.yMan=null;
+  S.yAuto=true; S.yMan=null; S.ySnap=true; stopInertia();
   S.fitR={want:want,n:0,all:false}; S.fitSig=null;
 }
 function fitAll(){
   const n=S.bars.length;
-  S.view.a=-2; S.view.b=n+Math.max(4,n*0.06); S.yAuto=true; S.yMan=null;
+  S.view.a=-2; S.view.b=n+Math.max(4,n*0.06); S.yAuto=true; S.yMan=null; stopInertia();
   S.fitR={want:n+2,n:0,all:true}; S.fitSig=null;
   draw();
 }
@@ -558,13 +569,13 @@ function panY(frac, base){
   const mn=base?base.min:P.min, mx=base?base.max:P.max;
   if(S.yLog){ const a=lg(mn), b=lg(mx), sh=frac*(b-a); S.yMan={min:Math.exp(a+sh), max:Math.exp(b+sh)}; }
   else { const sh=frac*(mx-mn); S.yMan={min:mn+sh, max:mx+sh}; }
-  S.yAuto=false; syncTop(); draw();
+  S.yAuto=false; syncTop(); reqDraw();
 }
 function zoomAt(px,f){
   const v=S.view, i=I(px), span=(v.b-v.a)*f;
   const r=(i-v.a)/(v.b-v.a);
   v.a=i-span*r; v.b=v.a+span;
-  clampView(); draw();
+  clampView(); reqDraw();
 }
 
 /* ---------------------------------------------------------------- çizim: ana */
@@ -581,7 +592,9 @@ function draw(){
   if(!S.bars.length){ ctx.clearRect(0,0,W,H);
     ctx.fillStyle=MUT; ctx.font="13px sans-serif"; ctx.textAlign="center";
     ctx.fillText("No data", W/2, H/2); return; }
-  layout(); autoScale();
+  const tNow=performance.now();
+  S.yDt = S.yT ? Math.min(50, Math.max(1, tNow-S.yT)) : 16; S.yT=tNow; S.yBusy=false;
+  layout(); autoScale(); S.ySnap=false;
   ctx.clearRect(0,0,W,H);
   ctx.fillStyle=BG; ctx.fillRect(0,0,W,H);
   drawGrid();
@@ -608,6 +621,31 @@ function draw(){
   drawScales(); drawTimeAxis(); drawCross();
   updateLegend();
   if(applyFitRight()) requestAnimationFrame(draw);
+  else if(S.yBusy) reqDraw();                 // v5.35: Y-Achse gleitet noch → nächstes Bild
+}
+/* v5.35: höchstens ein Neuzeichnen pro Bildschirmbild. Touch / Maus feuern auf dem iPad (120 Hz) mehrere Ereignisse
+   pro Bild — vorher zeichnete jedes einzelne das ganze Chart neu, das ruckelte. */
+let rafPend=false;
+function reqDraw(){
+  if(rafPend) return;
+  rafPend=true;
+  requestAnimationFrame(function(){ rafPend=false; draw(); });
+}
+/* v5.35: Schwung nach dem Loslassen (Momentum-Scrolling wie bei TradingView) */
+function stopInertia(){ if(S.inert){ cancelAnimationFrame(S.inert); S.inert=null; } }
+function startInertia(v){             // v = Balken pro Millisekunde
+  stopInertia();
+  let last=performance.now();
+  const step=function(now){
+    const dt=Math.min(40, Math.max(1, now-last)); last=now;
+    const want=S.view.a+v*dt;
+    S.view.a+=v*dt; S.view.b+=v*dt; clampView();
+    if(Math.abs(S.view.a-want)>1e-6) v=0;              // am Rand angekommen → stoppen
+    v*=Math.pow(0.93, dt/16);
+    draw();
+    S.inert = Math.abs(v)*16>0.015 ? requestAnimationFrame(step) : null;
+  };
+  S.inert=requestAnimationFrame(step);
 }
 function drawGrid(){
   ctx.lineWidth=1;
@@ -1812,13 +1850,15 @@ wrap.addEventListener("pointerdown",function(e){
   pointers.set(e.pointerId,pos(e));
   try{ wrap.setPointerCapture(e.pointerId); }catch(err){}
   const p=pos(e);
-  moved=false;
+  moved=false; stopInertia(); S.panHist=[];
   if(pointers.size===2){
-    const a=Array.from(pointers.values());
-    pinch={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y), span:S.view.b-S.view.a,
-      mx:(a[0].x+a[1].x)/2, i:I((a[0].x+a[1].x)/2)};
-    panStart=null; return;
+    // v5.35: Pinch merkt sich den Balken unter der Fingermitte; er bleibt beim Zoomen UND Verschieben unter den
+    // Fingern (vorher wurde der Anker bei jeder Bewegung neu aus der schon veränderten Ansicht berechnet → Springen)
+    const a=Array.from(pointers.values()), mx=(a[0].x+a[1].x)/2;
+    pinch={d:Math.max(8,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)), span:S.view.b-S.view.a, mx:mx, i:I(mx)};
+    S.gestMulti=true; S.multiMoved=false; panStart=null; S.drag=null; return;
   }
+  if(pointers.size>2){ panStart=null; return; }
   if(p.x>S.plotW){ panStart={scale:true,y:p.y,min:S.panes[0].min,max:S.panes[0].max}; return; }
   // çizim modundaysa nokta ekle
   if(S.tool){ addPoint(p); return; }
@@ -1839,20 +1879,20 @@ wrap.addEventListener("pointermove",function(e){
   if(pointers.has(e.pointerId)) pointers.set(e.pointerId,p);
   if(pinch&&pointers.size===2){
     const a=Array.from(pointers.values());
-    const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
-    const f=clamp(pinch.d/Math.max(8,d),0.2,5);
-    const span=clamp(pinch.span*f,4,Math.max(20,S.bars.length*3));
-    const r=(pinch.i-S.view.a)/(S.view.b-S.view.a);
-    S.view.a=pinch.i-span*r; S.view.b=S.view.a+span;
-    clampView(); draw(); return;
+    const d=Math.max(8,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)), mx=(a[0].x+a[1].x)/2;
+    if(Math.abs(d-pinch.d)>6||Math.abs(mx-pinch.mx)>6){ S.multiMoved=true; moved=true; }
+    const span=clamp(pinch.span*clamp(pinch.d/d,0.2,5),4,Math.max(20,S.bars.length*3));
+    S.view.a=pinch.i-mx/Math.max(1,S.plotW)*span; S.view.b=S.view.a+span;
+    clampView(); S.cross=null; reqDraw(); return;
   }
+  if(pointers.size>2) return;
   if(p.x<=S.plotW&&p.y<H-TS){ S.cross={i:I(p.x)-.5,y:p.y,x:p.x}; } else S.cross=null;
   if(panStart&&panStart.scale){
     const dy=p.y-panStart.y, mid=(panStart.min+panStart.max)/2;
     const f=Math.pow(1.01,dy);
     const half=(panStart.max-panStart.min)/2*f;
     S.yAuto=false; S.yMan={min:mid-half,max:mid+half};
-    draw(); return;
+    reqDraw(); return;
   }
   if(S.drag){
     moved=true;
@@ -1865,7 +1905,7 @@ wrap.addEventListener("pointermove",function(e){
         const di=I(p.x)-I(S.drag.x), dpY=PR(P,p.y)-PR(P,S.drag.y);
         d.pts=S.drag.orig.map(function(q){ return {t:tOfI(iOfT(q.t)+di), p:q.p+dpY}; });
       }
-      draw();
+      reqDraw();
     }
     return;
   }
@@ -1875,6 +1915,10 @@ wrap.addEventListener("pointermove",function(e){
     const span=panStart.b-panStart.a, sh=dx/S.plotW*span;
     S.view.a=panStart.a-sh; S.view.b=panStart.b-sh;
     clampView();
+    // v5.35: letzte Positionen für den Schwung nach dem Loslassen
+    const tn=performance.now();
+    S.panHist.push({t:tn, a:S.view.a});
+    while(S.panHist.length>2&&tn-S.panHist[0].t>110) S.panHist.shift();
     // dikey kaydırma: fiyat panelinde belirgin dikey sürükleme (ya da ölçek zaten elle ise)
     if(panStart.price&&!panStart.vert&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)*0.5) panStart.vert=true;
     if(panStart.price&&panStart.vert){
@@ -1889,20 +1933,34 @@ wrap.addEventListener("pointermove",function(e){
     if(S.pend.type==="brush"&&S.brushing){
       S.pend.pts=prev; S.pend.pts.push({t:tOfI(I(p.x)-.5),p:PR(P,py)}); S.pendFixed=S.pend.pts.length; }
   }
-  draw();
+  reqDraw();
 });
 function endPointer(e){
+  const wasPan = panStart && !panStart.scale && !panStart.vert && moved;
   pointers.delete(e.pointerId);
+  if(pinch&&pointers.size===1){
+    // v5.35: ein Finger bleibt liegen → nahtlos weiter verschieben (kein Sprung beim Anheben des zweiten Fingers)
+    const q=Array.from(pointers.values())[0], P0=S.panes[0];
+    pinch=null; S.panHist=[];
+    panStart={x:q.x,y:q.y,a:S.view.a,b:S.view.b,price:false,min:P0.min,max:P0.max,vert:false};
+    return;
+  }
   if(pointers.size<2) pinch=null;
   if(S.drag){ S.drag=null; pushDraws(); }
   if(S.brushing){ S.brushing=false; commitPending(true); }
+  // v5.35: Schwung — nur nach einem echten horizontalen Verschieben, wenn der Finger zuletzt noch in Bewegung war
+  if(wasPan&&pointers.size===0&&S.panHist.length>=2){
+    const h=S.panHist, f=h[0], l=h[h.length-1], now=performance.now();
+    if(now-l.t<60&&l.t-f.t>8){ const v=(l.a-f.a)/(l.t-f.t); if(Math.abs(v)*16>0.04) startInertia(v); }
+  }
+  S.panHist=[];
   panStart=null;
 }
 wrap.addEventListener("pointerup",endPointer);
 wrap.addEventListener("pointercancel",endPointer);
 wrap.addEventListener("pointerleave",function(e){ S.cross=null; draw(); });
 wrap.addEventListener("wheel",function(e){
-  e.preventDefault();
+  e.preventDefault(); stopInertia();
   const p=pos(e);
   const P=S.panes[0], ph=Math.max(20,P.h);
   if(e.ctrlKey){ zoomAt(p.x, e.deltaY>0?1.06:0.94); return; }   // trackpad pinch / Ctrl + tekerlek
@@ -1919,15 +1977,16 @@ wrap.addEventListener("wheel",function(e){
     const span=S.view.b-S.view.a;
     if(Math.abs(e.deltaX)>0.1){ S.view.a+=e.deltaX/S.plotW*span; S.view.b+=e.deltaX/S.plotW*span; clampView(); }
     if(Math.abs(e.deltaY)>0.1&&Math.abs(e.deltaY)>Math.abs(e.deltaX)*0.5&&p.y<P.top+P.h){ panY(-e.deltaY/ph); return; }
-    draw(); return;
+    reqDraw(); return;
   }
   if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){
     const span=S.view.b-S.view.a;
-    S.view.a+=e.deltaX/S.plotW*span; S.view.b+=e.deltaX/S.plotW*span; clampView(); draw(); return;
+    S.view.a+=e.deltaX/S.plotW*span; S.view.b+=e.deltaX/S.plotW*span; clampView(); reqDraw(); return;
   }
   zoomAt(p.x, e.deltaY>0?1.12:0.89);
 },{passive:false});
 wrap.addEventListener("dblclick",function(e){
+  if(Date.now()-(S.tapZoomT||0)<700) return;   // v5.35: Doppeltipp per Touch schon behandelt (sonst doppelter Zoom)
   const p=pos(e);
   if(p.x>S.plotW){ S.yAuto=true; S.yMan=null; draw(); return; }
   if(S.pend&&TOOLS[S.pend.type].n===-1){ commitPending(true); return; }
@@ -1940,14 +1999,29 @@ wrap.addEventListener("contextmenu",function(e){
   const p=pos(e);
   if(p.x<=S.plotW) zoomAt(p.x,1.6);
 });
-// tablet: tek parmak çift dokunuş yakınlaştırır, iki parmak çift dokunuş uzaklaştırır
+/* tablet: tek parmak çift dokunuş yakınlaştırır, iki parmakla kısa dokunuş uzaklaştırır.
+   v5.35: Vorher zählte das Anheben der zwei Pinch-Finger (kurz nacheinander) als „Doppeltipp“ → das Chart sprang
+   nach jedem Pinch auf 0,55-fachen Zoom. Jetzt zählen nur kurze Ein-Finger-Taps ohne Bewegung, nah beieinander. */
+let tapT0=0, tapX=0, tapY=0, multiT0=0;
+wrap.addEventListener("touchstart",function(e){
+  if(e.touches.length===1){ tapT0=Date.now(); S.gestMulti=false; S.multiMoved=false; }
+  else if(e.touches.length===2){ S.gestMulti=true; multiT0=Date.now(); }
+},{passive:true});
 wrap.addEventListener("touchend",function(e){
-  const now=Date.now();
-  if(now-lastTap<320&&!moved){
-    const r=cv.getBoundingClientRect(), x=e.changedTouches[0].clientX-r.left;
-    if(x<=S.plotW) zoomAt(x, e.changedTouches.length>=2?1.8:0.55);
+  if(e.touches.length>0) return;                       // noch Finger auf dem Glas → Teil einer Geste
+  const now=Date.now(), t=e.changedTouches[0], r=cv.getBoundingClientRect();
+  const x=t.clientX-r.left, y=t.clientY-r.top;
+  if(S.gestMulti){
+    const quick=!S.multiMoved&&now-multiT0<280;
+    S.gestMulti=false; S.multiMoved=false; lastTap=0;
+    if(quick&&x<=S.plotW) zoomAt(x,1.8);               // Zwei-Finger-Tipp: herauszoomen
+    return;
   }
-  lastTap=now;
+  if(moved||now-tapT0>280){ lastTap=0; return; }
+  if(lastTap&&now-lastTap<320&&Math.hypot(x-tapX,y-tapY)<32){
+    lastTap=0; S.tapZoomT=now; if(x<=S.plotW) zoomAt(x,0.55); return;
+  }
+  lastTap=now; tapX=x; tapY=y;
 },{passive:true});
 window.addEventListener("keydown",function(e){
   if(e.target&&/input|select|textarea/i.test(e.target.tagName)) return;
@@ -2160,7 +2234,7 @@ document.addEventListener("fullscreenchange",function(){
   setTimeout(resize,80);
 });
 document.getElementById("cbAuto").onclick=function(){ S.yAuto=true;S.yMan=null;syncTop();draw(); };
-document.getElementById("cbLog").onclick=function(){ S.yLog=!S.yLog;syncTop();draw(); };
+document.getElementById("cbLog").onclick=function(){ S.yLog=!S.yLog;S.ySnap=true;syncTop();draw(); };
 document.getElementById("cbIn").onclick=function(){ zoomAt(S.plotW/2,0.72); };
 document.getElementById("cbOut").onclick=function(){ zoomAt(S.plotW/2,1.38); };
 document.getElementById("cbUp").onclick=function(){ panY(0.15); };

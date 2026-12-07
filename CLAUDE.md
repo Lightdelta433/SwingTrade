@@ -127,6 +127,17 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   v5.34 (owner): the dividend card (`_div_card`, plot key `v_div`) sits directly under the checks panel for EVERY model
   type when the company pays a dividend (`divst.d0 > 0` or dividends in the cash flow); for Defensive always. The
   type chart (Price Cycles / Profits vs Debt, key `v_type`) follows below it.
+- Smooth charts (owner, v5.35 — "like TradingView"): `pulse_chart` never sends anything to Python while panning or
+  zooming (no rerun). Input handlers call `reqDraw()` (one draw per animation frame), never `draw()` directly. Price
+  and pane Y ranges glide (`autoScale` eases toward the target, ~80 ms; `S.ySnap` jumps on symbol / interval change,
+  fit and log toggle; manual scale is immediate). Pinch keeps the bar under the finger midpoint (`pinch.i`), one
+  remaining finger continues as a pan, momentum after release (`startInertia`). Double tap = only short one-finger
+  taps (lifting two pinch fingers must never count); a short two-finger tap zooms out; `dblclick` within 700 ms after
+  a touch double tap is ignored. Plotly (`plot()` → `_smooth_pan`): time-axis charts `dragmode="pan"` with fixed Y,
+  other charts fixed axes (no box zoom); config `doubleClick: "reset"`, no scroll zoom.
+- Macro KPI line (v5.35): 5 px between the value and ▲ / ▼ (`.k .kv .up/.dn`). Valuation (v5.35): Buffett card under
+  the Growth / Multiple Map (`_quote_card`, `md.VAL_QUOTE_WONDERFUL`, pills Wonderful company | Fair price); the
+  Piotroski card uses the same helper. "Dividend Yield vs Its History" is 560 px high.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
