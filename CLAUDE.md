@@ -124,6 +124,9 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `attrs["stale"]` → 10-min retry). Prices for the yield history come from `md.get_yield_px` (max history → chart-API
   months → disk copy; never sample prices). `dividend_stats` accepts monthly prices (≥ 24 points over ≥ 2 years).
   Owner's rule: the Defensive "Dividend Yield vs Its History" chart must not disappear — keep these fallbacks.
+  v5.34 (owner): the dividend card (`_div_card`, plot key `v_div`) sits directly under the checks panel for EVERY model
+  type when the company pays a dividend (`divst.d0 > 0` or dividends in the cash flow); for Defensive always. The
+  type chart (Price Cycles / Profits vs Debt, key `v_type`) follows below it.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

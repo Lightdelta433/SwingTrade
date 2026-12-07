@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.33"
+APP_VERSION = "5.34"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -12178,6 +12178,21 @@ def _divst_live(b, sym):
     return ds2 or ds, why
 
 
+def _div_card(divst, div_why, b):
+    """v5.34: Karte „Dividend Yield vs Its History“ (alle Modelltypen) — ohne Daten mit dem Grund statt leer."""
+    ds = divst or {}
+    with st.container(border=True):
+        since_ = ds.get("y_since")
+        H('<div class="panel-title">Dividend Yield vs Its History</div><div class="muted small">Trailing '
+          '12-month yield · higher than usual = cheaper · dotted line: US 10Y yield'
+          + (f' · history since {since_:%Y}, when dividends resumed after a pause' if since_ is not None else "")
+          + '</div>')
+        if ds.get("yield_series") is not None:
+            plot(yield_fig(ds, b.get("tnx_w")), key="v_div")
+        else:
+            H(f'<div class="muted" style="margin-top:10px">{esc(div_why)}</div>')
+
+
 def render_value_model(b, sym):
     d, f, r, an = b["d"], b["f"], b["r"], b["an"]
     price = d["last"]
@@ -12205,7 +12220,7 @@ def render_value_model(b, sym):
               f'({tr(wc["we"] * 100, 0)}% equity, debt at {tr(wc["kd"], 1)}% before tax)</div>')
     # yöntemler: karışık adil değeri besler; v4.4: "Methods" tablosu ve "Market-implied path" satırı kaldırıldı
     extra, pbpos, ms, checks = {}, None, [], []
-    divst, div_why = _divst_live(b, sym) if vt == "defensive" else (b.get("divst"), "")
+    divst, div_why = _divst_live(b, sym)         # v5.34: für jeden Modelltyp (Chart steht überall unter den Checks)
     if vt == "cyclical":
         ms.append(en.normalized_earnings(f, an, en._shares(f, d), ke))
         m_pb, pbpos = en.pb_roe(f, ke, price, b["px"])
@@ -12247,6 +12262,11 @@ def render_value_model(b, sym):
         title = {"cyclical": "Cycle Checks", "defensive": "Growth, Margins &amp; Dividend Safety",
                  "growth": "Growth Quality", "capital": "Debt, Profit Growth &amp; Consistency"}[vt]
         H(f'<div class="panel-title">{title}</div>' + checks_html(checks))
+    # v5.34 (Owner): „Dividend Yield vs Its History“ direkt unter den Checks — bei JEDEM Modelltyp, sobald die Firma
+    # Dividende zahlt (vorher nur bei „Defensive“; Apple wechselte auf Auto → Capital Intensive und der Chart verschwand)
+    pays = (divst or {}).get("d0", 0) > 0 or (en._ok(r.get("dividends")) and abs(r["dividends"]) > 0)
+    if vt == "defensive" or pays:
+        _div_card(divst, div_why, b)
     # tipe özel grafik
     if vt == "cyclical":
         c5, c6 = st.columns([1, 1.35], gap="medium")
@@ -12262,18 +12282,6 @@ def render_value_model(b, sym):
                     plot(cycle_fig(b["wk"], b.get("timing")), key="v_type")
                 else:
                     H('<div class="muted">Not enough price history.</div>')
-    elif vt == "defensive":
-        ds = divst or {}
-        with st.container(border=True):                # v5.32: Karte immer da — ohne Daten mit dem Grund statt leer
-            since_ = ds.get("y_since")
-            H('<div class="panel-title">Dividend Yield vs Its History</div><div class="muted small">Trailing '
-              '12-month yield · higher than usual = cheaper · dotted line: US 10Y yield'
-              + (f' · history since {since_:%Y}, when dividends resumed after a pause' if since_ is not None else "")
-              + '</div>')
-            if ds.get("yield_series") is not None:
-                plot(yield_fig(ds, b.get("tnx_w")), key="v_type")
-            else:
-                H(f'<div class="muted" style="margin-top:10px">{esc(div_why)}</div>')
     elif vt == "capital":
         with st.container(border=True):
             H('<div class="panel-title">Profits vs Debt</div><div class="muted small">EBITDA and total debt by '
