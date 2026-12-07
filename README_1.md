@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.31 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.32 · Backtest Lab v1.3
+
+## Neu in v5.32 (Deutsch) — Fix: „Dividend Yield vs Its History“ fehlte
+
+**Dateien:** `app.py`, `mock_data.py`, `engine.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.32), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Ursache:** Antwortete Yahoo einmal nicht auf die Dividendenabfrage, blieb das leere Ergebnis **6 Stunden** im
+  Zwischenspeicher (eine leere Reihe galt nicht als Fehler) — der Chart verschwand in der Zeit kommentarlos.
+* **Fix:** Die Dividenden kommen jetzt aus derselben Max-Kurshistorie, die ohnehin geladen wird (keine zweite
+  Yahoo-Abfrage); erst danach `Ticker.dividends` mit zwei Versuchen. Fehlschläge werden nur 10 Minuten gespeichert,
+  und die Valuation-Seite fragt am 30-Minuten-Paket vorbei neu nach.
+* **Karte immer sichtbar:** Ohne Daten steht dort jetzt der Grund (Yahoo antwortet nicht / keine Dividenden / zu wenig
+  Kurshistorie) statt einer leeren Stelle. Die Rendite wird nie aus Beispielkursen berechnet.
+* **Dividendenpausen (z. B. Apple 1996–2012):** Der Verlauf beginnt mit der aktuellen Dividendenphase (ab dem ersten
+  vollen Jahr), statt die Lücke mit einer erfundenen Linie zu überbrücken; die Zonen cheap / median / expensive
+  beziehen sich auf diese Phase. Kurze Lücken bleiben im Chart offen.
 
 ## Neu in v5.31 (Deutsch) — Valuation: Dividendenchart, Buffett-Zitat, Distance from Peak
 

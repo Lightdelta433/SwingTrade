@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.31"
+APP_VERSION = "5.32"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -3862,7 +3862,9 @@ def value_bundle(sym, token, peer_ovr=()):
                       (f["interest"][-1] if f else None), rf)
     px_long = md.get_history_max(sym)
     timing = en.cycle_timing(px_long, f, an)
-    divst = en.dividend_stats(md.get_dividends(sym), px_long)
+    # v5.32: Verlauf der Dividendenrendite nur aus echten Kursen (Fallback-Beispielkurse würden ihn verfälschen)
+    divst = en.dividend_stats(md.get_dividends(sym),
+                              px_long if (px_long is not None and px_long.attrs.get("src") == "real") else None)
     wk = None
     if px_long is not None and len(px_long) > 60:
         c_ = px_long["Close"].astype(float)
@@ -12005,6 +12007,10 @@ def yield_fig(divst, tnx_w, height=430):
     """v5.31: höhere Zeichenfläche (430 px statt 260) und Zonen-Beschriftungen ohne Überlappung — jede Beschriftung
     nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts."""
     ys = divst["yield_series"]
+    # v5.32: kürzere Pausen (Wochen ohne Rendite) bleiben im Chart offen statt überbrückt
+    br = ys.index.to_series().diff() > pd.Timedelta(days=21)
+    if br.any():
+        ys = pd.concat([ys, pd.Series(np.nan, index=ys.index[br.to_numpy()] - pd.Timedelta(days=1))]).sort_index()
     fig = go.Figure(go.Scatter(x=ys.index, y=ys.values, mode="lines", name="Dividend yield (TTM)",
                                line=dict(color=UP, width=2), hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
     vals = [float(v) for v in ys.values if en._ok(v)]
@@ -12141,6 +12147,34 @@ def fair_value_html(bl, ms_all, inp, pm, price, dec, wacc):
     return h
 
 
+def _divst_live(b, sym):
+    """v5.32: temettü geçmişi paket önbelleğinde (30 dk) boş kaldıysa doğrudan yeniden dener (md önbelleği başarısız
+    isteği 10 dk sonra tekrar sorar). Dönüş: (divst, grafik yoksa nedeni)."""
+    ds = b.get("divst")
+    if ds and ds.get("yield_series") is not None:
+        return ds, ""
+    px_ok = False
+    try:
+        divs = md.get_dividends(sym)
+        px_ = md.get_history_max(sym)
+        px_ok = px_ is not None and px_.attrs.get("src") == "real"      # örnek fiyatlarla verim hesaplanmaz
+        ds2 = en.dividend_stats(divs, px_ if px_ok else None)
+    except Exception:
+        divs, ds2 = None, None
+    if ds2 and ds2.get("yield_series") is not None:
+        return ds2, ""
+    retry = " Pulse asks again every 10 minutes — reload the page in a moment."
+    if divs is None or (len(divs) == 0 and divs.attrs.get("src") != "real"):
+        why = "Yahoo Finance did not return the dividend history right now, so the yield chart cannot be drawn." + retry
+    elif len(divs) == 0:
+        why = "No dividends on record for this company — there is no yield history to compare."
+    elif not px_ok:
+        why = "The long price history did not load right now, so the trailing yield cannot be calculated." + retry
+    else:
+        why = "Not enough price history next to the dividends to build a trailing-yield history (needs about two years)."
+    return ds2 or ds, why
+
+
 def render_value_model(b, sym):
     d, f, r, an = b["d"], b["f"], b["r"], b["an"]
     price = d["last"]
@@ -12168,13 +12202,14 @@ def render_value_model(b, sym):
               f'({tr(wc["we"] * 100, 0)}% equity, debt at {tr(wc["kd"], 1)}% before tax)</div>')
     # yöntemler: karışık adil değeri besler; v4.4: "Methods" tablosu ve "Market-implied path" satırı kaldırıldı
     extra, pbpos, ms, checks = {}, None, [], []
+    divst, div_why = _divst_live(b, sym) if vt == "defensive" else (b.get("divst"), "")
     if vt == "cyclical":
         ms.append(en.normalized_earnings(f, an, en._shares(f, d), ke))
         m_pb, pbpos = en.pb_roe(f, ke, price, b["px"])
         ms.append(m_pb)
         checks = en.cyclical_checks(f, r, b.get("timing"), pbpos)
     elif vt == "defensive":
-        ms, checks = en.defensive_models(f, r, an, d, b.get("divst"), b["band"], ke, wacc, price)
+        ms, checks = en.defensive_models(f, r, an, d, divst, b["band"], ke, wacc, price)
     elif vt == "growth":
         ms, checks, extra = en.growth_models(sym, f, r, an, d, b["vals"], b["peers"], wacc, price)
     else:
@@ -12196,7 +12231,7 @@ def render_value_model(b, sym):
                 if en._ok(an.get("target_mean")):
                     H(f'<div class="muted small" style="margin-top:6px">Analyst mean target {tr(an["target_mean"], dec)}'
                       f' ({pct((an["target_mean"] / price - 1) * 100)})</div>')
-                if vt == "defensive" and not (b.get("divst") or {}).get("d0"):
+                if vt == "defensive" and not (divst or {}).get("d0"):
                     H('<div class="muted small" style="margin-top:6px">No dividend — the dividend methods are '
                       'skipped.</div>')
             elif any(m.get("excluded") for m in ms_all):
@@ -12225,12 +12260,17 @@ def render_value_model(b, sym):
                 else:
                     H('<div class="muted">Not enough price history.</div>')
     elif vt == "defensive":
-        ds = b.get("divst") or {}
-        if ds.get("yield_series") is not None:
-            with st.container(border=True):
-                H('<div class="panel-title">Dividend Yield vs Its History</div><div class="muted small">Trailing '
-                  '12-month yield · higher than usual = cheaper · dotted line: US 10Y yield</div>')
+        ds = divst or {}
+        with st.container(border=True):                # v5.32: Karte immer da — ohne Daten mit dem Grund statt leer
+            since_ = ds.get("y_since")
+            H('<div class="panel-title">Dividend Yield vs Its History</div><div class="muted small">Trailing '
+              '12-month yield · higher than usual = cheaper · dotted line: US 10Y yield'
+              + (f' · history since {since_:%Y}, when dividends resumed after a pause' if since_ is not None else "")
+              + '</div>')
+            if ds.get("yield_series") is not None:
                 plot(yield_fig(ds, b.get("tnx_w")), key="v_type")
+            else:
+                H(f'<div class="muted" style="margin-top:10px">{esc(div_why)}</div>')
     elif vt == "capital":
         with st.container(border=True):
             H('<div class="panel-title">Profits vs Debt</div><div class="muted small">EBITDA and total debt by '

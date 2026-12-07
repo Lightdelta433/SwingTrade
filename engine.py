@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.31"
+ENGINE_VERSION = "5.32"
 NAN = float("nan")
 
 
@@ -3971,6 +3971,14 @@ def dividend_stats(divs, px, today=None):
         ys = pd.Series(ttm, index=w.index)
         ys = ys[ys.index >= ys.index[0] + pd.Timedelta(days=365)]
         ys = ys[ys > 0]
+        # v5.32: nach einer Dividendenpause > ~1 Jahr (z. B. Apple 1996–2012) zählt nur die aktuelle Phase — sonst
+        # verbindet der Chart die Lücke mit einer erfundenen Linie und alte Renditen verzerren die Zonen
+        if len(ys) > 1:
+            gap = ys.index.to_series().diff() > pd.Timedelta(days=400)
+            if gap.any():
+                since = ys.index[gap.to_numpy().nonzero()[0][-1]]
+                ys = ys[ys.index >= since + pd.Timedelta(days=360)]     # erstes Jahr: 12-Monats-Summe noch unvollständig
+                out["y_since"] = ys.index[0] if len(ys) else since
         if len(ys) > 52:
             out["yield_series"] = ys
             out["y_now"] = round(float(ys.iloc[-1]), 2)
