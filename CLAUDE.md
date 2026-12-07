@@ -55,8 +55,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `LT_QUOTE_RULE1`, `LT_QUOTE_LEVERAGE`). The app's CSS has no `--panel` / `--acc` variables: use literal colors or
   `var(--x, #fallback)`. Streamlit gives markdown blocks `margin-bottom:-1rem` — reset it when a card ends with H().
 - Markets → Macro & Economic Data (v5.21, owner's focus since v5.24): directly under the Global Macro map / Top 10,
-  inside the same frame (`_econ_section()` after `macro_live()`). Only 3 topics — Banking & Finance · Consumer · Labor
-  Market — as pill buttons (inactive `#2A2A2E` with light text, active `#FFFFFF` with black text), sub-pills per chart,
+  inside the same frame (`_econ_section()` after `macro_live()`). Topics (v5.24: 3, v5.30: 5 at the owner's request) —
+  Banking & Finance · Consumer · Labor Market · Economic Growth · Trade & Capital Flows — as pill buttons (inactive `#2A2A2E` with light text, active `#FFFFFF` with black text), sub-pills per chart,
   timeframe buttons 1Y · 5Y · 10Y · All bottom left (disabled for country comparisons). No dropdowns. Definitions
   (`TOPICS`, `CHARTS`, TradingView colours, `need` = sources a chart depends on) live in `econ.py`; the HTML/JS is
   `chart._ECON_HTML` (`econ_html`), embedded with `st.iframe` (fallback `components.html`), height `ECON_H`; selection
@@ -71,7 +71,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   app), BEA API (`a:CODE`, NIPA T20600 monthly; optional fallback with the owner's free `BEA_API_KEY` secret via
   `ec.set_keys`, never logged), World Bank (lending rate; gold value = FI.RES.TOTL.CD −
   FI.RES.XGLD.CD), ECB 3M Euribor (`e:EUR3M`), macro.py payload for G20 bars. `|` chains fallbacks; `src2` / `sub2` /
-  `n2` label a fallback. Never invented: missing → "n/a" plus the reason from the status line (`_ERR`). Snapshot
+  `n2` label a fallback. v5.30: the FRED mirror also carries RSAFS, T10Y2Y and ICSA (monthly averages), UNRATE,
+  BOPGSTB / BOPTEXP / BOPTIMP, IEABC / IEABCG / IEABCS / IEABCPI / IEABCSI / IEAI, IIPUSNETIQ / IIPUSASSQ / IIPUSLIAQ,
+  real GDP of 9 countries (heatmap fallback; China only from OECD KEI `B1GQ_Q`) and `TICEXTDEBT` (gross external debt
+  scraped from the Treasury TIC tables); quarterly series are encoded with `f: "q"`; a series missing in one run keeps
+  its previous values. Chart options: `stack` (stacked bars), `yagg` (10Y / All: one point per year), `neg` (colour
+  below zero), `tag` (KPI label), `kind: "hm"` (GDP heatmap, `econ.heat`), refs `d:A,B` (difference). Never invented: missing → "n/a" plus the reason from the status line (`_ERR`). Snapshot
   `.pulse_data/econ_snapshot.json` (version-tagged), TTL 3 h, failed sources retry every 10 min (`RETRY_GAP`).
   Watchlist News next to it stretches to the left column's height and scrolls (`.st-key-mk_news` / `mk_news_list`).
 - Markets right column (v5.26): the "Indicators" header in `render_tech` is a click-only toggle (`st.button` key
@@ -98,8 +103,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   "—". Piotroski rows always carry a value note (`engine.piotroski`).
 - Logos / list selection / analyst panel (v5.29): `avatar()` shows a logo only when `md.logo_state` says it exists or
   is not checked yet (server-side probe, 7-day cache; Top Movers pre-checks with `md.logo_check`); a known-missing logo
-  becomes a gradient ticker badge (`.av.avb`) — never a broken image (Safari draws "?"). Selected rows in `pulse_list`
-  get the Google-style blue border (`--selbd`). Analyst Ratings & Expectations = `_an_cards` (glass cards, container
+  becomes a gradient ticker badge (`.av.avb`, v5.30 without ring) — never a broken image (Safari draws "?").
+  `pulse_list` rows (v5.30): subtle blue left edge, strong left edge when selected, full blue border only while pressed
+  or dragged (`.row.press`, ghost). A click on a watchlist row (Markets and Demo) opens the full Markets chart
+  (`sym` + `f=chart` → `anchor("chart")` scrolls there). Analyst Ratings & Expectations = `_an_cards` (glass cards, container
   queries on `.an-wrap`); keep every data field when changing it.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps

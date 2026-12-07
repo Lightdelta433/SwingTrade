@@ -41,7 +41,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları boş kalır
     mc = None
 
-ECON_VERSION = "5.29"
+ECON_VERSION = "5.30"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
@@ -78,16 +78,36 @@ TEAL, PINK, ORANGE, VIOLET, BLUE = "#22AB94", "#EC407A", "#FF9800", "#9575CD", "
 LILAC, GOLD, PURPLE, BROWN, LBLUE = "#7E57C2", "#F9C02F", "#AB47BC", "#6D4422", "#2962FF"
 CYAN, RED, AMBER = "#26C6DA", "#F7525F", "#FFB74D"
 
-TOPICS = [{"k": "bank", "n": "Banking & Finance"}, {"k": "con", "n": "Consumer"}, {"k": "lab", "n": "Labor Market"}]
+# v5.30: + Economic Growth (GSYH ısı haritası, getiri eğrisi, resesyon göstergeleri) ve Trade & Capital Flows (sahibin isteği)
+TOPICS = [{"k": "bank", "n": "Banking & Finance"}, {"k": "con", "n": "Consumer"}, {"k": "lab", "n": "Labor Market"},
+          {"k": "gdp", "n": "Economic Growth"}, {"k": "trade", "n": "Trade & Capital Flows"}]
+# ısı haritası: 10 büyük ekonomi (ISO3, FRED yedeği reel GSYH seviyesi; Çin yalnızca OECD)
+HEAT = [("USA", "GDPC1"), ("CHN", None), ("DEU", "CLVMNACSCAB1GQDE"), ("JPN", "JPNRGDPEXP"), ("GBR", "NGDPRSAXDCGBQ"),
+        ("IND", "NGDPRNSAXDCINQ"), ("FRA", "CLVMNACSCAB1GQFR"), ("RUS", "NGDPRNSAXDCRUQ"), ("ITA", "CLVMNACSCAB1GQIT"),
+        ("CAN", "NGDPRSAXDCCAQ")]
+HEAT_START = 2010
 
 
-def _s(r, n, t, c, a="l", u="%", n2=None):
-    """Seri: r = kaynak referansı ('o:ÖLÇÜ:BÖLGE[:yoy|mom|diff]', 'l:BLS-kimliği[:…]', 'a:BEA-kodu[:…]', 'e:ANAHTAR';
-    '|' = sıradaki yedek; '/1000' = bölen). n2 = yedek kaynak kullanılırken gösterilen ad."""
+def _s(r, n, t, c, a="l", u="%", n2=None, **kw):
+    """Seri: r = kaynak referansı ('o:ÖLÇÜ:BÖLGE[:yoy|mom|diff]', 'l:BLS-kimliği[:…]', 'a:BEA-kodu[:…]', 'e:ANAHTAR',
+    'g:FRED-kimliği[:…]', 'd:REF1,REF2' fark; '|' = sıradaki yedek; '/1000' = bölen). n2 = yedek kaynak kullanılırken
+    gösterilen ad. kw: u2 (yedekte birim), neg (sıfırın altı rengi), tag ([pozitif, negatif] KPI etiketi)."""
     d = {"r": r, "n": n, "t": t, "c": c, "a": a, "u": u}
     if n2:
         d["n2"] = n2
+    d.update({k: v for k, v in kw.items() if v is not None})
     return d
+
+
+def _rec(cid, tp):
+    """ABD işgücü piyasası resesyon göstergeleri (Labor Market ve Economic Growth'ta aynı grafik)."""
+    return {"id": cid, "tp": tp, "lab": "Recession indicators", "title": "US Labor Market Recession Indicators",
+            "sub": "Initial claims for unemployment insurance, monthly average of the weekly figures (bars) · unemployment "
+                   "rate, % (line, right) · 10Y / All: one point per year (latest month)",
+            "src": "US Department of Labor · BLS via FRED", "kind": "ts", "tf": "10Y", "yagg": True,
+            "need": ["gh", "bls", "oecd"],
+            "ser": [_s("g:ICSA/1000", "Initial jobless claims", "bar", PINK, "l", "k"),
+                    _s("g:UNRATE|l:LNS14000000|o:UNEMP:USA", "Unemployment rate", "line", ORANGE, "r")]}
 
 
 # kind: ts = zaman serisi (çubuk / çizgi / alan, iki eksen) · xb = ülke çubukları (x ekseninde bayraklar)
@@ -124,10 +144,14 @@ CHARTS = [
              _s("g:PCE:mom|a:DPCERC:mom", "Personal spending, MoM", "bar", PINK),
              _s("g:PSAVERT|a:A072RC", "Personal saving rate", "line", ORANGE, "r")]},
     {"id": "con_retail", "tp": "con", "lab": "US retail sales", "title": "US Retail Sales",
-     "sub": "Retail trade volume excl. motor vehicles, index (bars) · % change on a year earlier (line, right)",
-     "src": "OECD (US Census Bureau data)", "kind": "ts", "tf": "10Y", "need": ["oecd"],
-     "ser": [_s("o:TOVM:USA", "Retail sales volume", "bar", BROWN, "l", ""),
-             _s("o:TOVM:USA:yoy", "Retail sales, YoY", "line", LBLUE, "r")]},
+     "sub": "Retail and food services sales, USD bn per month (bars) · % change on a year earlier (blue line, right) · "
+            "10Y / All: one bar per year (latest month)",
+     "src": "US Census Bureau via FRED", "kind": "ts", "tf": "10Y", "yagg": True, "need": ["gh", "oecd"],
+     "src2": "OECD (Census data — FRED mirror not reachable)",
+     "sub2": "Retail trade volume excl. motor vehicles, index (bars) · % change on a year earlier (line, right)",
+     "ser": [_s("g:RSAFS/1000|o:TOVM:USA", "Retail sales", "bar", BROWN, "l", "$bn", n2="Retail sales volume",
+                u2=""),
+             _s("g:RSAFS:yoy|o:TOVM:USA:yoy", "Retail sales, YoY", "line", LBLUE, "r")]},
     {"id": "con_conf", "tp": "con", "lab": "Consumer confidence", "title": "Consumer Confidence Index",
      "sub": "Composite consumer confidence — US: University of Michigan survey · euro area: European Commission survey",
      "src": "OECD", "kind": "ts", "tf": "10Y", "need": ["oecd"],
@@ -150,6 +174,7 @@ CHARTS = [
              _s("l:LNS14000000|o:UNEMP:USA", "Unemployment rate", "line", TEAL, "r"),
              _s("l:CES0500000003:mom|o:H_EARN:USA:mom", "Hourly earnings, MoM", "line", VIOLET, "r",
                 n2="Hourly earnings (manufacturing), MoM")]},
+    _rec("lab_rec", "lab"),
     {"id": "lab_wage", "tp": "lab", "lab": "US hourly earnings YoY", "title": "US Average Hourly Earnings, YoY",
      "sub": "Average hourly earnings of all private employees, % change on a year earlier", "src": "BLS",
      "kind": "ts", "tf": "5Y", "need": ["bls", "oecd"], "src2": "OECD (BLS not reachable)",
@@ -162,6 +187,52 @@ CHARTS = [
      "ser": [_s("l:LNS14000000|o:UNEMP:USA", "United States", "line", TEAL), _s("o:UNEMP:EA20", "Euro area", "line", LBLUE),
              _s("o:UNEMP:DEU", "Germany", "line", AMBER), _s("o:UNEMP:GBR", "United Kingdom", "line", VIOLET),
              _s("o:UNEMP:JPN", "Japan", "line", PINK)]},
+    # ---- Economic Growth (v5.30)
+    {"id": "gdp_heat", "tp": "gdp", "lab": "GDP growth heatmap", "title": "GDP Growth Heatmap, YoY",
+     "sub": "Real GDP, % change on the same quarter a year earlier · 10 largest economies · teal = faster, brown = "
+            "slower growth", "src": "OECD · national statistics via FRED", "kind": "hm", "tf": "1Y",
+     "need": ["oecd", "gh"]},
+    {"id": "gdp_curve", "tp": "gdp", "lab": "Yield curve inversion", "title": "US Treasury Yield Curve Inversion",
+     "sub": "10-year minus 2-year Treasury yield, percentage points, monthly average · below zero (red) = inverted "
+            "curve, a classic recession warning", "src": "US Treasury via FRED", "kind": "ts", "tf": "10Y",
+     "need": ["gh", "oecd"], "src2": "OECD (FRED mirror not reachable)",
+     "sub2": "10-year government bond yield minus 3-month interbank rate, percentage points · below zero = inverted",
+     "ser": [_s("g:T10Y2Y|d:o:IRLT:USA,o:IR3TIB:USA", "10Y − 2Y spread", "line", TEAL, n2="10Y − 3M spread",
+                neg=RED)]},
+    _rec("gdp_rec", "gdp"),
+    # ---- Trade & Capital Flows (v5.30)
+    {"id": "trade_bal", "tp": "trade", "lab": "US trade balance", "title": "US Trade Balance",
+     "sub": "Goods and services, balance-of-payments basis, USD bn per month · balance (bars) · exports and imports "
+            "(lines, right)", "src": "US Census Bureau · BEA via FRED", "kind": "ts", "tf": "1Y", "need": ["gh"],
+     "ser": [_s("g:BOPGSTB/1000", "Trade balance", "bar", PINK, "l", "$bn"),
+             _s("g:BOPTEXP/1000", "US exports", "line", ORANGE, "r", "$bn"),
+             _s("g:BOPTIMP/1000", "US imports", "line", CYAN, "r", "$bn")]},
+    {"id": "trade_cap", "tp": "trade", "lab": "Foreign debt & capital flows",
+     "title": "USA: Foreign Debt & Net Capital Inflows",
+     "sub": "Net capital inflows — net increase in US liabilities to foreigners, USD bn per quarter (left; red = net "
+            "outflow) · gross external debt position, USD tn at quarter end (right)",
+     "src": "BEA (financial account) via FRED · US Treasury TIC (gross external debt) — daily mirror", "kind": "ts",
+     "tf": "10Y", "need": ["gh"],
+     "ser": [_s("g:IEAI/1000", "Net capital inflows", "line", TEAL, "l", "$bn", neg=RED),
+             _s("g:TICEXTDEBT/1000", "Gross external debt", "line", PURPLE, "r", "$bn")]},
+    {"id": "trade_ita", "tp": "trade", "lab": "International transactions", "title": "USA: International Transactions",
+     "sub": "Current account and its parts, USD bn per quarter · goods, services, primary and secondary income "
+            "(stacked bars) · current account balance (line)", "src": "BEA via FRED", "kind": "ts", "tf": "5Y",
+     "stack": True, "need": ["gh"],
+     "ser": [_s("g:IEABCG/1000", "Goods", "bar", "#81C784", "l", "$bn"),
+             _s("g:IEABCS/1000", "Services", "bar", "#4DD0E1", "l", "$bn"),
+             _s("g:IEABCPI/1000", "Primary income", "bar", "#CE93D8", "l", "$bn"),
+             _s("g:IEABCSI/1000", "Secondary income", "bar", BLUE, "l", "$bn"),
+             _s("g:IEABC/1000", "Current account", "line", ORANGE, "l", "$bn")]},
+    {"id": "trade_niip", "tp": "trade", "lab": "Net international investment position",
+     "title": "US Net International Investment Position",
+     "sub": "US assets abroad minus foreign-owned US assets, USD at quarter end · below zero = net debtor to the rest "
+            "of the world (bars) · assets and liabilities (lines, right)", "src": "BEA via FRED", "kind": "ts",
+     "tf": "10Y", "need": ["gh"],
+     "ser": [_s("g:IIPUSNETIQ/1000", "Net position", "bar", TEAL, "l", "$bn", neg=RED,
+                tag=["net creditor", "net debtor"]),
+             _s("g:IIPUSASSQ/1000", "US assets abroad", "line", TEAL, "r", "$bn"),
+             _s("g:IIPUSLIAQ/1000", "US liabilities", "line", AMBER, "r", "$bn")]},
 ]
 CHART_IDS = [c["id"] for c in CHARTS]
 
@@ -256,6 +327,9 @@ def _period_to_date(tp):
     m = re.match(r"^(\d{4})-(\d{2})$", tp) or re.match(r"^(\d{4})M(\d{2})$", tp)
     if m:
         return _mdate(m.group(1), m.group(2))
+    m = re.match(r"^(\d{4})-?Q([1-4])$", tp)              # v5.30: çeyrek → çeyreğin ilk ayı
+    if m:
+        return _mdate(m.group(1), (int(m.group(2)) - 1) * 3 + 1)
     m = re.match(r"^(\d{4})-(\d{2})-\d{2}$", tp)
     return _mdate(m.group(1), m.group(2)) if m else None
 
@@ -272,10 +346,19 @@ def _sdmx_rows(text):
     return rows
 
 
-def _series(obs):
-    """{tarih: v} → kompakt ham seri {'f': 'm', 'o': [[tarih, v]]} (START'tan itibaren)."""
+def _series(obs, f="m"):
+    """{tarih: v} → kompakt ham seri {'f': 'm' | 'q', 'o': [[tarih, v]]} (START'tan itibaren)."""
     o = [[d, _rnd(v)] for d, v in sorted(obs.items()) if d >= START + "-01"]
-    return {"f": "m", "o": o} if o else None
+    return {"f": f, "o": o} if o else None
+
+
+def _is_quarterly(dates):
+    """Tarihler yalnızca çeyrek başı aylarında ve aralar ≥ 3 ay ise çeyreklik."""
+    if len(dates) < 3:
+        return False
+    ms = [int(d[5:7]) for d in dates]
+    gaps = [_gidx(b) - _gidx(a) for a, b in zip(dates, dates[1:])]
+    return all(m in (1, 4, 7, 10) for m in ms) and min(gaps) >= 3
 
 
 # ----------------------------------------------------------------------
@@ -343,8 +426,54 @@ def fetch_oecd():
     d = parse_oecd(mc.parse_sdmx(txt))
     if not d:
         _ERR["oecd"] = "no monthly rows in the answer"
+    try:                                # v5.30: çeyreklik reel GSYH (ısı haritası) — ikinci, küçük istek
+        selq = {"REF_AREA": "+".join(iso for iso, _ in HEAT), "FREQ": "Q", "MEASURE": "B1GQ_Q"}
+        keyq = ".".join(selq.get(x, "") for x in (dims or mc.OECD_DIMS))
+        sq, tq = _get(f"{OECD_BASE}data/{agency},{flow},{ver}/{keyq}", timeout=90,
+                      params={"startPeriod": f"{HEAT_START - 1}-Q1", "dimensionAtObservation": "AllDimensions",
+                              "format": "csvfile"})
+        if sq == 200:
+            d.update(parse_oecd_q(mc.parse_sdmx(tq)))
+    except Exception:
+        pass
     need = ("IR3TIB:USA:lvl", "UNEMP:USA:lvl", "TOVM:USA:lvl", "CCICP:USA:lvl")
     return d, all(k in d for k in need)
+
+
+def parse_oecd_q(rows):
+    """KEI çeyreklik GSYH satırları → {'GDPQ:ISO3': ham çeyreklik YoY serisi} (hazır YoY 'GY' yoksa seviyeden)."""
+    groups = {}
+    for r in rows:
+        if str(r.get("FREQ") or "").upper() != "Q" or str(r.get("MEASURE") or "").upper() not in ("B1GQ_Q", "B1GQ"):
+            continue
+        d, v = _period_to_date(r.get("TIME_PERIOD")), _num(r.get("OBS_VALUE"))
+        if not d or v is None:
+            continue
+        key = (str(r.get("REF_AREA") or "").upper(), str(r.get("TRANSFORMATION") or "").upper(),
+               str(r.get("UNIT_MEASURE") or "").upper(), str(r.get("ADJUSTMENT") or "").upper())
+        groups.setdefault(key, {})[d] = v
+    best = {}
+    for (area, tr, _unit, adj), obs in groups.items():
+        if tr == "GY":
+            yo = dict(obs)
+        elif tr in ("_Z", ""):
+            yo = {}
+            for d, v in obs.items():
+                b = obs.get(f"{int(d[:4]) - 1:04d}{d[4:]}")
+                if b:
+                    yo[d] = (v / b - 1) * 100
+        else:
+            continue
+        if yo:
+            rank = (max(yo), tr == "GY", adj == "Y", len(yo))
+            if area not in best or rank > best[area][0]:
+                best[area] = (rank, yo)
+    out = {}
+    for area, (_, yo) in best.items():
+        ser = _series(yo, "q")
+        if ser:
+            out[f"GDPQ:{area}"] = ser
+    return out
 
 
 # ----------------------------------------------------------------------
@@ -479,6 +608,7 @@ def parse_gh(text):
     except ValueError:
         return {}, 0
     out = {}
+    fq = (js or {}).get("freq") or {}
     for k, obs in ((js or {}).get("series") or {}).items():
         d = {}
         for row in obs or []:
@@ -486,7 +616,8 @@ def parse_gh(text):
                 dt, v = _period_to_date(str(row[0])), _num(row[1])
                 if dt and v is not None:
                     d[dt] = v
-        s = _series(d)
+        f = fq.get(k) or ("q" if _is_quarterly(sorted(d)) else "m")      # v5.30: çeyreklik seriler
+        s = _series(d, "q" if f == "q" else "m")
         if s:
             out[str(k)] = s
     return out, int((js or {}).get("t") or 0)
@@ -602,15 +733,21 @@ def _gidx(d):
     return int(d[:4]) * 12 + int(d[5:7]) - 1
 
 
+def _qidx(d):
+    return int(d[:4]) * 4 + (int(d[5:7]) - 1) // 3
+
+
 def transform(raw, tr="lvl", div=1.0):
-    """Ham aylık seri → [(tarih, v')] — yoy / mom / diff / lvl, bölen uygulanır."""
+    """Ham aylık / çeyreklik seri → [(tarih, v')] — yoy / mom (çeyrekte qoq) / diff / lvl, bölen uygulanır."""
     obs = [(d, float(v)) for d, v in (raw or {}).get("o") or [] if _num(v) is not None]
+    q = (raw or {}).get("f") == "q"
+    ix = _qidx if q else _gidx
     out = []
     if tr in ("yoy", "mom", "diff"):
-        gi = {_gidx(d): v for d, v in obs}
-        lag = 12 if tr == "yoy" else 1
+        gi = {ix(d): v for d, v in obs}
+        lag = (4 if q else 12) if tr == "yoy" else 1
         for d, v in obs:
-            a = gi.get(_gidx(d) - lag)
+            a = gi.get(ix(d) - lag)
             if a is None:
                 continue
             if tr == "diff":
@@ -624,45 +761,61 @@ def transform(raw, tr="lvl", div=1.0):
     return out
 
 
-def encode(obs):
-    """Kompakt aylık seri {'f': 'm', 's': ay sırası, 'v': [...]} — boşluklar null, 4 anlamlı basamak."""
+def encode(obs, f="m"):
+    """Kompakt seri {'f': 'm' | 'q', 's': ay / çeyrek sırası, 'v': [...]} — boşluklar null, 4 anlamlı basamak."""
     if not obs:
         return None
-    idx = [_gidx(d) for d, _ in obs]
+    idx = [(_qidx if f == "q" else _gidx)(d) for d, _ in obs]
     s = idx[0]
     grid = [None] * (idx[-1] - s + 1)
     for i, (_, v) in zip(idx, obs):
         grid[i - s] = _rnd(v, 4) if abs(v) >= 1e-9 else 0.0
-    return {"f": "m", "s": s, "v": grid}
+    return {"f": f, "s": s, "v": grid}
+
+
+def _raw_of(ref, snap):
+    """Tek referans → (ham seri, dönüşüm, bölen) ya da (None, …)."""
+    div, body = 1.0, ref
+    if "/" in body:
+        body, dv = body.rsplit("/", 1)
+        div = _num(dv) or 1.0
+    p = body.split(":")
+    src, raw, tr = p[0], None, "lvl"
+    if src == "o" and len(p) >= 3:
+        tr = p[3] if len(p) > 3 else "lvl"
+        m = (snap.get("oecd") or {}).get("d") or {}
+        if m.get(f"{p[1]}:{p[2]}:{tr}"):
+            raw, tr = m[f"{p[1]}:{p[2]}:{tr}"], "lvl"
+        else:
+            raw = m.get(f"{p[1]}:{p[2]}:lvl")
+    elif src in ("l", "a", "e", "g") and len(p) >= 2:
+        tr = p[2] if len(p) > 2 else "lvl"
+        raw = ((snap.get({"l": "bls", "a": "bea", "e": "ecb", "g": "gh"}[src]) or {}).get("d") or {}).get(p[1])
+    return raw, tr, div
 
 
 def resolve(ref, snap):
-    """Referans (yedeklerle, '|') → (kodlanmış seri, kullanılan referans) ya da (None, None)."""
+    """Referans (yedeklerle, '|') → (kodlanmış seri, kullanılan referans) ya da (None, None).
+    v5.30: 'd:REF1,REF2' = REF1 − REF2 (ör. 10 yıllık − 3 aylık faiz); çeyreklik seriler 'q' kodlanır."""
     for alt in str(ref).split("|"):
         alt = alt.strip()
-        div = 1.0
-        body = alt
-        if "/" in body:
-            body, dv = body.rsplit("/", 1)
-            div = _num(dv) or 1.0
-        p = body.split(":")
-        src = p[0]
-        raw, tr = None, "lvl"
-        if src == "o" and len(p) >= 3:                  # o:ÖLÇÜ:BÖLGE[:tür]
-            tr = p[3] if len(p) > 3 else "lvl"
-            m = (snap.get("oecd") or {}).get("d") or {}
-            if m.get(f"{p[1]}:{p[2]}:{tr}"):            # OECD'nin hazır büyüme serisi varsa onu kullan
-                raw, tr = m[f"{p[1]}:{p[2]}:{tr}"], "lvl"
-            else:
-                raw = m.get(f"{p[1]}:{p[2]}:lvl")
-        elif src in ("l", "a", "e", "g") and len(p) >= 2:
-            tr = p[2] if len(p) > 2 else "lvl"
-            raw = ((snap.get({"l": "bls", "a": "bea", "e": "ecb", "g": "gh"}[src]) or {}).get("d") or {}).get(p[1])
-        if not raw or not raw.get("o"):
+        if alt.startswith("d:") and "," in alt:
+            a_ref, b_ref = alt[2:].split(",", 1)
+            ra, ta, da = _raw_of(a_ref, snap)
+            rb, tb, db = _raw_of(b_ref, snap)
+            if not (ra and ra.get("o") and rb and rb.get("o")):
+                continue
+            bm = dict(transform(rb, tb, db))
+            obs = [(d, v - bm[d]) for d, v in transform(ra, ta, da) if d in bm]
+            enc = encode(obs, ra.get("f") or "m")
+            if enc:
+                return enc, alt
             continue
-        enc = encode(transform(raw, tr, div))
-        if enc:
-            return enc, alt
+        raw, tr, div = _raw_of(alt, snap)
+        if raw and raw.get("o"):
+            enc = encode(transform(raw, tr, div), raw.get("f") or "m")
+            if enc:
+                return enc, alt
     return None, None
 
 
@@ -716,6 +869,35 @@ def xbars(ch, snap, macro):
 
 
 # ----------------------------------------------------------------------
+# GSYH ısı haritası (v5.30)
+# ----------------------------------------------------------------------
+def _qlab(d):
+    return f"{d[:4]}-Q{(int(d[5:7]) - 1) // 3 + 1}"
+
+
+def heat(snap):
+    """{'cols': [{'i','a2','n','src'}], 'q': ['2010-Q1', …], 'v': [[ülke değerleri] çeyrek başına]} ya da None.
+    Ülke başına en yeni çeyreği olan kaynak: OECD (hazır YoY) ya da FRED yansısındaki reel GSYH seviyesinden YoY."""
+    oe = (snap.get("oecd") or {}).get("d") or {}
+    gh = (snap.get("gh") or {}).get("d") or {}
+    per, cols = {}, []
+    for iso, fid in HEAT:
+        a = {_qlab(d): round(float(v), 2) for d, v in (oe.get(f"GDPQ:{iso}") or {}).get("o") or []}
+        b = {}
+        if fid and (gh.get(fid) or {}).get("o"):
+            b = {_qlab(d): round(v, 2) for d, v in transform(dict(gh[fid], f="q"), "yoy")}
+        cands = [(x, nm_) for x, nm_ in ((a, "OECD"), (b, f"FRED {fid} (YoY calc.)")) if x]
+        use, src = max(cands, key=lambda c: max(c[0])) if cands else ({}, "")
+        a2, n = _cinfo(iso)
+        cols.append({"i": iso, "a2": a2, "n": n, "src": src})
+        per[iso] = {q: v for q, v in use.items() if int(q[:4]) >= HEAT_START}
+    qs = sorted({q for dd in per.values() for q in dd})
+    if not qs:
+        return None
+    return {"cols": cols, "q": qs, "v": [[per[iso].get(q) for iso, _ in HEAT] for q in qs]}
+
+
+# ----------------------------------------------------------------------
 # Yük
 # ----------------------------------------------------------------------
 def meta():
@@ -736,7 +918,7 @@ def build_payload(snap, macro=None, today=None):
                 if enc:
                     S[s["r"]] = enc
                     used[s["r"]] = alt
-        else:
+        elif chd["kind"] == "xb":
             rows, alt = xbars(chd, snap, macro)
             if rows:
                 X[chd["id"]] = rows
@@ -752,8 +934,12 @@ def build_payload(snap, macro=None, today=None):
         status.append({"k": "Global Macro", "id": "macro", "ok": True, "n": len(macro.get("c") or []),
                        "t": macro.get("t") or 0})
     p = meta()
+    try:
+        hm = heat(snap) if any(c["kind"] == "hm" for c in CHARTS) else None
+    except Exception:
+        hm = None
     p.update({"t": snap.get("t") or 0, "cy": today.year, "S": S, "used": used, "X": X, "XU": XU, "xs": {},
-              "H": None, "status": status})
+              "H": hm, "status": status})
     return p
 
 
