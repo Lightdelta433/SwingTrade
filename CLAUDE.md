@@ -113,6 +113,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   free slot (top/bottom × left/right, ≥ 17 px apart) so they never overlap. Under the Piotroski F-Score sits a Buffett
   quote card (`.ltq-box` = Long-Term quote design, text `md.VAL_QUOTE_PRICE`, pills Price | Value). "Distance from
   Peak" (`v_uw`) has its y-axis up to +10 % with a dashed zero line.
+- Dividends (v5.32): `md.get_dividends` reads first `get_history_max(t).attrs["divs"]` (same Yahoo request, `_div_map`),
+  then `Ticker.dividends`; an unanswered fetch returns an empty Series with `attrs["src"]="none"` (`_degraded` → 10-min
+  cache, never 6 h). `_divst_live` retries outside the 30-min `value_bundle` cache; the Defensive yield card always
+  renders and states the reason when there is no chart. Yields only from real prices (`attrs["src"]=="real"`).
+  `en.dividend_stats` starts the yield history after the last dividend pause > 400 days (+ one year for a full TTM,
+  `y_since`); `yield_fig` leaves shorter gaps open (NaN).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.31"
+DATA_VERSION = "5.32"
 
 try:
     import yfinance as yf
@@ -63,6 +63,8 @@ def _degraded(val):
         return True
     if isinstance(val, pd.DataFrame):
         return val.empty or val.attrs.get("src") in ("mock", "none")
+    if isinstance(val, pd.Series):                # v5.32: örn. get_dividends — kaynak cevap vermediyse kısa önbellek
+        return val.attrs.get("src") in ("mock", "none")
     if isinstance(val, dict):
         return (not val) or val.get("src") in ("mock", "none")
     if isinstance(val, (list, tuple)):
@@ -521,6 +523,18 @@ def _split_map(raw):
         return {}
 
 
+def _div_map(raw):
+    """v5.32: Temettüler aynı max-geçmiş isteğinden → {YYYY-MM-DD: tutar}; sütun yoksa None (bilinmiyor)."""
+    try:
+        if "Dividends" not in raw.columns:
+            return None
+        dv = pd.to_numeric(raw["Dividends"], errors="coerce").dropna()
+        dv = dv[dv > 0]
+        return {pd.Timestamp(i).strftime("%Y-%m-%d"): float(v) for i, v in dv.items()}
+    except Exception:
+        return None
+
+
 @_ttl_cache(3600, fail_ttl=120)
 def get_history_max(t):
     """Tüm günlük geçmiş (lookback = MAX). Gelmezse ~6 yıllık geçmişe düşer."""
@@ -531,6 +545,7 @@ def get_history_max(t):
             if len(df) > 30:
                 df.attrs["src"] = "real"
                 df.attrs["splits"] = _split_map(raw)
+                df.attrs["divs"] = _div_map(raw)
                 return df
         except Exception:
             pass
@@ -2904,15 +2919,32 @@ PEER_GROUPS = [
 
 @_ttl_cache(21600, fail_ttl=600)
 def get_dividends(t):
-    """Hisse başı temettü geçmişi (tarih → tutar). Yoksa boş seri."""
+    """Hisse başı temettü geçmişi (tarih → tutar). Yoksa boş seri.
+    v5.32: önce max-geçmiş isteğindeki temettüler (ek Yahoo isteği yok), sonra Ticker.dividends (2 deneme). Hiçbir
+    kaynak cevap vermezse boş seri attrs["src"]="none" → 10 dk sonra yeniden denenir (önceden boş sonuç 6 saat
+    önbellekte kalıyordu ve Valuation'daki temettü grafiği o süre boyunca hiç görünmüyordu)."""
+    h = get_history_max(t)
+    dv = h.attrs.get("divs") if (h is not None and h.attrs.get("src") == "real") else None
+    if dv:
+        s = pd.Series(list(dv.values()), index=pd.to_datetime(list(dv.keys())), dtype=float).sort_index()
+        s.attrs["src"] = "real"
+        return s
+    answered = dv is not None                    # geçmiş geldi ama temettü yok → büyük ihtimalle gerçekten yok
     if _HAS_YF:
-        try:
-            s = yf.Ticker(t).dividends
-            if s is not None and len(s):
-                return s.astype(float)
-        except Exception:
-            pass
-    return pd.Series(dtype=float)
+        for i in range(2):
+            try:
+                s = yf.Ticker(t).dividends
+                if s is not None and len(s):
+                    s = s.astype(float)
+                    s.attrs["src"] = "real"
+                    return s
+                break
+            except Exception:
+                if i == 0:
+                    time.sleep(0.8)
+    out = pd.Series(dtype=float)
+    out.attrs["src"] = "real" if answered else "none"
+    return out
 
 
 @_ttl_cache(3600, fail_ttl=300)
