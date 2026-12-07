@@ -1,4 +1,16 @@
-# Pulse — Market Dashboard (Streamlit) · v5.33 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.34 · Backtest Lab v1.3
+
+## Neu in v5.34 (Deutsch) — Dividendenchart bei jedem Modelltyp
+
+**Dateien:** `app.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.34), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* **Ursache gefunden:** „Dividend Yield vs Its History“ wurde nur beim Modell „Defensive“ gezeichnet. Apple steht bei
+  „Auto“ inzwischen auf „Capital Intensive & Hardware“ (Checks „Debt, Profit Growth & Consistency“) — dort gab es den
+  Chart nicht.
+* **Fix:** Der Chart steht jetzt bei **jedem** Modelltyp direkt unter den Checks, sobald die Firma Dividende zahlt
+  (danach folgt der typeigene Chart, z. B. „Profits vs Debt“ oder „Price Cycles“). Bei „Defensive“ bleibt die Karte
+  immer sichtbar.
 
 ## Neu in v5.33 (Deutsch) — Dividendenchart: zweiter Datenweg + Kopie auf der Festplatte
 
