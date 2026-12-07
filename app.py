@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.34"
+APP_VERSION = "5.35"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -263,15 +263,54 @@ def _light_fig(fig):
 _HAS_SELECT = "on_select" in str(inspect.signature(st.plotly_chart))
 
 
+def _time_x(fig):
+    """v5.35: Hat das Diagramm eine Zeitachse? (Datum / Timestamp / 'YYYY-MM…'-Text als x)"""
+    import datetime as _dtm
+    for tr_ in fig.data:
+        x = getattr(tr_, "x", None)
+        try:
+            if x is None or len(x) < 6:
+                continue
+            v = x[0]
+        except TypeError:
+            continue
+        if isinstance(v, (pd.Timestamp, _dtm.date, np.datetime64)):
+            return True
+        if isinstance(v, str) and len(v) >= 7 and v[:4].isdigit() and v[4] == "-":
+            return True
+    return False
+
+
+def _smooth_pan(fig, select=False):
+    """v5.35 (Owner): kein Springen mehr beim Ziehen. Plotly-Standard war Box-Zoom — auf dem iPad zoomte jeder
+    Wisch auf ein Rechteck und die Achsen sprangen. Zeitreihen: waagerecht verschieben (dragmode „pan“), Y-Achse fest
+    (kein hartes Auto-Rescaling beim Verschieben); Doppeltipp setzt zurück. Andere Diagramme: kein Zoom-Sprung
+    (Achsen fest; anklickbare Diagramme behalten ihren dragmode, damit die Punktauswahl unverändert funktioniert)."""
+    try:
+        if _time_x(fig):
+            if fig.layout.dragmode in (None, "zoom"):
+                fig.update_layout(dragmode="pan")
+            fig.update_yaxes(fixedrange=True)
+        else:
+            if not select and fig.layout.dragmode in (None, "zoom"):
+                fig.update_layout(dragmode=False)
+            fig.update_xaxes(fixedrange=True)
+            fig.update_yaxes(fixedrange=True)
+    except Exception:
+        pass
+    return fig
+
+
 def plot(fig, config=None, key=None, select=False):
     """Plotly grafiği. select=True: tıklanan noktayı döndürür (Streamlit ≥ 1.35)."""
     if LIGHT:
         fig = _light_fig(fig)
+    fig = _smooth_pan(fig, select)
     kw = {}
     if select and _HAS_SELECT:
         kw = {"on_select": "rerun", "selection_mode": "points"}
-    ev = st.plotly_chart(fig, config=config if config is not None else {"displayModeBar": False}, key=key,
-                         **_wkw(st.plotly_chart), **kw)
+    cfg = config if config is not None else {"displayModeBar": False, "doubleClick": "reset", "scrollZoom": False}
+    ev = st.plotly_chart(fig, config=cfg, key=key, **_wkw(st.plotly_chart), **kw)
     return ev if select else None
 
 
@@ -12003,9 +12042,10 @@ def cycle_fig(wk, timing, height=300):
     return _layout(fig, height, legend=True, margin=dict(l=4, r=8, t=26, b=4))
 
 
-def yield_fig(divst, tnx_w, height=430):
+def yield_fig(divst, tnx_w, height=560):
     """v5.31: höhere Zeichenfläche (430 px statt 260) und Zonen-Beschriftungen ohne Überlappung — jede Beschriftung
-    nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts."""
+    nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts.
+    v5.35 (Owner): noch höher (560 px), größere Zonen-Beschriftung und größeres Hover-Fenster."""
     ys = divst["yield_series"]
     # v5.32: kürzere Pausen (Wochen ohne Rendite) bleiben im Chart offen statt überbrückt;
     # v5.33: Schwelle am üblichen Abstand gemessen (wöchentlich 21 Tage, Monatsbalken ~75 Tage)
@@ -12034,17 +12074,18 @@ def yield_fig(divst, tnx_w, height=430):
         px_ = (hi - v) * ppu
         pos = "top left"
         for cand in ("top left", "bottom left", "top right", "bottom right"):
-            mid = px_ - 9 if cand.startswith("top") else px_ + 9
+            mid = px_ - 10 if cand.startswith("top") else px_ + 10
             side = cand.split()[1]
-            if all(sd != side or abs(mid - m) >= 17 for sd, m in placed):
+            if all(sd != side or abs(mid - m) >= 19 for sd, m in placed):
                 pos = cand
                 break
-        placed.append((pos.split()[1], px_ - 9 if pos.startswith("top") else px_ + 9))
+        placed.append((pos.split()[1], px_ - 10 if pos.startswith("top") else px_ + 10))
         fig.add_hline(y=v, line=dict(color=c_, width=1, dash="dash"), annotation_text=f"{lab} {tr(v)}%",
-                      annotation_position=pos, annotation_font=dict(color=c_, size=11),
+                      annotation_position=pos, annotation_font=dict(color=c_, size=12),
                       annotation_bgcolor="rgba(10,11,13,.72)")
-    fig.update_yaxes(ticksuffix="%")
-    fig.update_layout(legend=dict(orientation="h", y=1.07, x=0))
+    fig.update_yaxes(ticksuffix="%", tickfont=dict(size=11))
+    fig.update_layout(legend=dict(orientation="h", y=1.06, x=0),
+                      hoverlabel=dict(font=dict(size=13), bgcolor="#14171C", bordercolor="#2A2F37"))
     return _layout(fig, height, legend=True, margin=dict(l=2, r=4, t=30, b=2))
 
 
@@ -12693,6 +12734,15 @@ def render_peer_editor(b, sym):
                 st.rerun()
 
 
+def _quote_card(kick, text, pills, by="Warren Buffett"):
+    """v5.35: Buffett-Zitatkarte (gelber 1-px-Rahmen, Anführungszeichen oben rechts, gelbe Pills) — Valuation."""
+    tags = "".join(f'<span class="on">{esc(p)}</span>' for p in pills)
+    return (f'<div class="ltq-box"><div class="ltq"><div class="ltq-mark">“</div>'
+            f'<div class="ltq-kick">{esc(kick)}</div><div class="ltq-txt">“{esc(text)}”</div>'
+            f'<div class="ltq-foot"><span class="ltq-by">— {esc(by)}</span><span class="ltq-tags">{tags}</span>'
+            f'</div></div></div>')
+
+
 def render_value_peers(b, sym):
     vals, peers, pm = b["vals"], b["peers"], b["pm"]
     H('<div class="sec-head" style="margin-top:18px"><span class="sec-no">03</span>'
@@ -12713,6 +12763,8 @@ def render_value_peers(b, sym):
                   'Vertical: forward P/E. The dashed line is the peers\' average trend.</div>')
             else:
                 H('<div class="muted">Not enough peer data.</div>')
+            # v5.35 (Owner): Buffett-Zitat füllt die Lücke unter der Karte (Design wie die übrigen Buffett-Karten)
+            H(_quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ("Wonderful company", "Fair price")))
     with c2:
         with st.container(border=True):
             H('<div class="sec-head"><h3 style="font-size:15px">Multiples Comparison</h3>'
@@ -12933,10 +12985,7 @@ def render_value_quality(b):
                 H(rows + '<div class="muted small" style="margin-top:8px">Nine checks: profitability, '
                          'leverage/liquidity and efficiency. 7+ is strong, 3 or less is weak.</div>'
                   # v5.31: Buffett-Zitat im Stil der Long-Term-Karte (gelber Rahmen, Anführungszeichen, Pills)
-                  + f'<div class="ltq-box"><div class="ltq"><div class="ltq-mark">“</div>'
-                    f'<div class="ltq-kick">On value</div><div class="ltq-txt">“{esc(md.VAL_QUOTE_PRICE)}”</div>'
-                    f'<div class="ltq-foot"><span class="ltq-by">— Warren Buffett</span><span class="ltq-tags">'
-                    f'<span class="on">Price</span><span class="on">Value</span></span></div></div></div>')
+                  + _quote_card("On value", md.VAL_QUOTE_PRICE, ("Price", "Value")))
             else:
                 H('<div class="muted">The F-score needs statements for at least two years.</div>')
     with c2:

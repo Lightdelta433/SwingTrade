@@ -1,4 +1,27 @@
-# Pulse — Market Dashboard (Streamlit) · v5.34 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.35 · Backtest Lab v1.3
+
+## Neu in v5.35 (Deutsch) — Flüssiges Verschieben & Zoomen, Abstände, Buffett-Zitat
+
+**Dateien:** `pulse_chart/index.html` (Meta 5.35), `app.py`, `chart.py` (Macro-Kennzahlen, Meta `pulse-econ` 5.35),
+`mock_data.py` (Zitattext), übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Kurs-Charts (EUR/USD, Markets, Short Term …) — kein Springen mehr:**
+  * Ursache des Sprungs: Das Anheben der zwei Pinch-Finger kurz nacheinander galt als „Doppeltipp“ → das Chart sprang
+    nach jedem Pinch auf 0,55-fachen Zoom. Jetzt zählen nur kurze Ein-Finger-Taps; ein kurzer Zwei-Finger-Tipp zoomt
+    heraus.
+  * Pinch hält den Balken unter der Fingermitte fest (Zoomen und Verschieben zugleich); bleibt ein Finger liegen,
+    geht es nahtlos als Verschieben weiter.
+  * Höchstens ein Neuzeichnen pro Bildschirmbild (vorher jedes einzelne Touch-Ereignis — auf dem 120-Hz-iPad mehrere
+    pro Bild).
+  * Weiche Y-Achse: Sie gleitet in ~80 ms auf den neuen Bereich statt hart umzuspringen.
+  * Schwung nach dem Loslassen (Momentum wie bei TradingView). Verschieben/Zoomen löst nie einen Streamlit-Rerun aus.
+* **Plotly-Diagramme:** statt Box-Zoom (jeder Wisch zoomte auf ein Rechteck und die Achsen sprangen) jetzt
+  waagerechtes Verschieben bei Zeitreihen mit fester Y-Achse; Doppeltipp setzt zurück. Andere Diagramme zoomen nicht
+  mehr versehentlich.
+* **Macro & Economic Data:** 5 px Abstand zwischen Prozentwert und Trend-Dreieck (z. B. „4.19% ▲ Nov 2026“).
+* **Growth / Multiple Map:** Buffett-Zitat unter dem Erklärungstext — „It’s far better to buy a wonderful company at a
+  fair price than a fair company at a wonderful price.“, gelbe Pills WONDERFUL COMPANY | FAIR PRICE.
+* **Dividend Yield vs Its History:** 560 statt 430 px hoch, größere Zonen-Beschriftung und größeres Hover-Fenster.
 
 ## Neu in v5.34 (Deutsch) — Dividendenchart bei jedem Modelltyp
 

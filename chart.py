@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.34"
+CHART_VERSION = "5.35"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.34"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.35"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1990,7 +1990,7 @@ def vix_html(data):
 # v5.21 — Macro & Economic Data (Markets, Global Macro haritasının hemen altı; v5.24: 3 konu): konu düğmeleri (Pill) → alt grafik
 # düğmeleri → zaman aralığı (1Y · 5Y · 10Y · All). Açılır liste yok; seçim tarayıcıda, sayfa yenilenmez (localStorage).
 # Veri: econ.get_econ() (FRED · OECD · IMF · ECB · Dünya Bankası + Global Macro anlık görüntüsü).
-_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.30">
+_ECON_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-econ" content="5.35">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -2043,6 +2043,8 @@ button{font-family:inherit;color:inherit;touch-action:manipulation}
 .k .kv{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:15px;font-weight:700;white-space:nowrap}
 .k .kv small{font-family:var(--font);font-size:10.5px;font-weight:600;color:var(--mut);margin-left:5px}
 .k .kv .up{color:#22AB94}.k .kv .dn{color:#F7525F}
+/* v5.35 (Owner): Luft zwischen Prozentwert und Trend-Dreieck */
+.k .kv .up,.k .kv .dn{display:inline-block;margin-left:5px}
 .k .kv .tg{font-family:var(--font);font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
  margin-left:6px;padding:1px 6px;border-radius:4px;vertical-align:2px}
 .hm .rh{display:flex;align-items:center;gap:7px;padding-left:2px;font-size:12px;font-weight:600;color:var(--txt);
