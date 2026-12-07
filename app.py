@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.32"
+APP_VERSION = "5.33"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -3862,9 +3862,9 @@ def value_bundle(sym, token, peer_ovr=()):
                       (f["interest"][-1] if f else None), rf)
     px_long = md.get_history_max(sym)
     timing = en.cycle_timing(px_long, f, an)
-    # v5.32: Verlauf der Dividendenrendite nur aus echten Kursen (Fallback-Beispielkurse würden ihn verfälschen)
-    divst = en.dividend_stats(md.get_dividends(sym),
-                              px_long if (px_long is not None and px_long.attrs.get("src") == "real") else None)
+    # v5.32: Verlauf der Dividendenrendite nur aus echten Kursen (Fallback-Beispielkurse würden ihn verfälschen);
+    # v5.33: md.get_yield_px fällt auf die Monatsbalken der Yahoo-Chart-API zurück
+    divst = en.dividend_stats(md.get_dividends(sym), md.get_yield_px(sym))
     wk = None
     if px_long is not None and len(px_long) > 60:
         c_ = px_long["Close"].astype(float)
@@ -12007,8 +12007,11 @@ def yield_fig(divst, tnx_w, height=430):
     """v5.31: höhere Zeichenfläche (430 px statt 260) und Zonen-Beschriftungen ohne Überlappung — jede Beschriftung
     nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts."""
     ys = divst["yield_series"]
-    # v5.32: kürzere Pausen (Wochen ohne Rendite) bleiben im Chart offen statt überbrückt
-    br = ys.index.to_series().diff() > pd.Timedelta(days=21)
+    # v5.32: kürzere Pausen (Wochen ohne Rendite) bleiben im Chart offen statt überbrückt;
+    # v5.33: Schwelle am üblichen Abstand gemessen (wöchentlich 21 Tage, Monatsbalken ~75 Tage)
+    dif = ys.index.to_series().diff()
+    step = dif.median() if len(dif) > 2 else pd.Timedelta(days=7)
+    br = dif > max(pd.Timedelta(days=21), step * 2.5)
     if br.any():
         ys = pd.concat([ys, pd.Series(np.nan, index=ys.index[br.to_numpy()] - pd.Timedelta(days=1))]).sort_index()
     fig = go.Figure(go.Scatter(x=ys.index, y=ys.values, mode="lines", name="Dividend yield (TTM)",
@@ -12153,25 +12156,25 @@ def _divst_live(b, sym):
     ds = b.get("divst")
     if ds and ds.get("yield_series") is not None:
         return ds, ""
-    px_ok = False
+    px_ = None
     try:
         divs = md.get_dividends(sym)
-        px_ = md.get_history_max(sym)
-        px_ok = px_ is not None and px_.attrs.get("src") == "real"      # örnek fiyatlarla verim hesaplanmaz
-        ds2 = en.dividend_stats(divs, px_ if px_ok else None)
+        px_ = md.get_yield_px(sym)              # v5.33: Max-Historie → Monatsbalken der Chart-API; nie Beispielkurse
+        ds2 = en.dividend_stats(divs, px_)
     except Exception:
         divs, ds2 = None, None
     if ds2 and ds2.get("yield_series") is not None:
         return ds2, ""
-    retry = " Pulse asks again every 10 minutes — reload the page in a moment."
-    if divs is None or (len(divs) == 0 and divs.attrs.get("src") != "real"):
-        why = "Yahoo Finance did not return the dividend history right now, so the yield chart cannot be drawn." + retry
-    elif len(divs) == 0:
-        why = "No dividends on record for this company — there is no yield history to compare."
-    elif not px_ok:
-        why = "The long price history did not load right now, so the trailing yield cannot be calculated." + retry
+    # v5.33: kurzer, verständlicher Hinweis; in Klammern, welcher Teil fehlt (hilft bei der Fehlersuche)
+    d_ok = divs is not None and len(divs) > 0
+    tech = f'(dividends: {"ok" if d_ok else "no answer"} · prices: {"ok" if px_ is not None else "no answer"})'
+    if divs is not None and len(divs) == 0 and divs.attrs.get("src") == "real":
+        why = "This company has no dividend history, so there is nothing to chart."
+    elif d_ok and px_ is not None:
+        why = "The dividend history is too short for this chart (it needs about two years)."
     else:
-        why = "Not enough price history next to the dividends to build a trailing-yield history (needs about two years)."
+        why = ("The chart data is loading — Yahoo Finance did not answer just now. It appears automatically within a "
+               "few minutes; reload the page then. " + tech)
     return ds2 or ds, why
 
 

@@ -119,6 +119,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   renders and states the reason when there is no chart. Yields only from real prices (`attrs["src"]=="real"`).
   `en.dividend_stats` starts the yield history after the last dividend pause > 400 days (+ one year for a full TTM,
   `y_since`); `yield_fig` leaves shorter gaps open (NaN).
+  v5.33: further fallbacks in `get_dividends` — direct Yahoo chart API without yfinance (`_yh_chart_month`: range max,
+  monthly closes + dividend events), then the last good copy on disk (`_div_disk`, `.pulse_data/divs/`, marked
+  `attrs["stale"]` → 10-min retry). Prices for the yield history come from `md.get_yield_px` (max history → chart-API
+  months → disk copy; never sample prices). `dividend_stats` accepts monthly prices (≥ 24 points over ≥ 2 years).
+  Owner's rule: the Defensive "Dividend Yield vs Its History" chart must not disappear — keep these fallbacks.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
