@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.29"
+APP_VERSION = "5.30"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -869,9 +869,10 @@ def avatar(t, size=34, name=None):
                 f'loading="lazy"></span>')
     ini = _av_ini(tt, name, 3 if size >= 30 else 2)
     fs = max(8, int(size * (0.33 if len(ini) <= 2 else 0.27)))
+    # v5.30: ohne Ring / Umrandung (Owner: Clean-Design) — nur Farbverlauf + Kürzel
     return (f'<span class="av avb" style="width:{size}px;height:{size}px;font-size:{fs}px;'
             f'background:linear-gradient(140deg,hsl({hue},48%,30%),hsl({(hue + 38) % 360},52%,15%));'
-            f'color:hsl({hue},85%,88%);box-shadow:inset 0 0 0 1px hsla({hue},70%,70%,.28)">{ini}</span>')
+            f'color:hsl({hue},85%,88%)">{ini}</span>')
 
 
 def svg_spark(series, color, w=84, h=30):
@@ -3345,7 +3346,9 @@ def render_watchlist_compact():
         return out
 
     def on_open(t):
+        # v5.30: Klick → sofort der volle Chart dieser Aktie (Seite springt zum Chart-Bereich, `f=chart`)
         st.query_params["sym"] = t
+        st.query_params["f"] = "chart"
         st.rerun()
 
     def on_remove(t):                   # v5.27: × sağda, ↑ ↓ oklarının yanında — tek dokunuşla siler
@@ -8462,9 +8465,15 @@ def _render_demo_body():
                     st.toast(f"{sym_} removed from the demo watchlist")
                     st.rerun()
 
+                def on_open(sym_):                     # v5.30: Klick → voller Chart der Aktie (Markets, springt hin)
+                    st.query_params["sec"] = "Markets"
+                    st.query_params["sym"] = sym_
+                    st.query_params["f"] = "chart"
+                    st.rerun()
+
                 watch_list_ui(watch, f"wl_demo_{acct['id']}", rows_fn=rows_fn, cols=["Last", "Today", "In account"],
                               colw=["92px", "74px", "82px"], title_col="Company", removable=True, max_h=360, av=28,
-                              on_order=on_order, on_remove=on_remove)
+                              clickable=True, on_order=on_order, on_remove=on_remove, on_open=on_open)
             else:
                 H('<div class="muted" style="padding:10px 0">The list is empty — add the companies you want to trade '
                   'or let your bots watch.</div>')

@@ -1,4 +1,27 @@
-# Pulse — Market Dashboard (Streamlit) · v5.29 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.30 · Backtest Lab v1.3
+
+## Neu in v5.30 (Deutsch) — Watchlist-Kanten, Klick → Chart, neue Makro-Charts
+
+**Dateien:** `app.py`, `econ.py`, `chart.py`, `pulse_list/index.html` (Meta 5.30), `tools/fetch_us_data.py`, übrige
+Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.30), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Top Movers:** die Ticker-Badges haben keinen Ring mehr — nur Farbverlauf und Kürzel (Clean-Design).
+* **Watchlist:** jede Zeile hat links eine dezente blaue Kante, die gewählte eine kräftige. Beim Antippen oder Greifen
+  zum Verschieben leuchtet der Rahmen rundum blau und springt beim Loslassen auf die linke Kante zurück.
+* **Klick auf eine Watchlist-Aktie** öffnet sofort ihren vollen Chart: die Seite springt zum großen Markets-Chart. Das
+  gilt auch für die Watchlist im Demo-Konto.
+* **Neues Thema „Trade & Capital Flows“:** US-Handelsbilanz (Balken + Exporte / Importe), Auslandsverschuldung und
+  Netto-Kapitalzuflüsse, internationale Transaktionen (gestapelte Balken: Waren, Dienstleistungen, Primär- und
+  Sekundäreinkommen + Leistungsbilanz-Linie) und Netto-Auslandsvermögensstatus (Nettogläubiger / -schuldner).
+* **Neues Thema „Economic Growth“:** BIP-Heatmap YoY (10 große Volkswirtschaften, Quartale als Spalten wie bei
+  TradingView), Inversion der US-Zinskurve (10 J − 2 J, unter null rot), Arbeitsmarkt-Rezessionsindikatoren.
+* **Labor Market:** neu „Recession indicators“ (Erstanträge auf Arbeitslosenhilfe als Balken + Arbeitslosenquote).
+* **Konsum – US-Einzelhandelsumsatz:** jetzt Umsatz in Mrd. USD (Census) als Balken und YoY als blaue Linie; bei 10Y
+  und All ein Balken pro Jahr statt hunderter schmaler Balken.
+* **Daten:** der tägliche FRED-Spiegel (GitHub Action) holt jetzt auch Einzelhandel, Zinskurve, Erstanträge,
+  Arbeitslosenquote, Handelsbilanz, Leistungsbilanz-Komponenten, Kapitalzuflüsse, Auslandsvermögensstatus und reales
+  BIP von 9 Ländern; dazu die US-Bruttoauslandsverschuldung direkt aus den Tabellen des US-Finanzministeriums (TIC).
+  Fehlt eine Reihe einmal, bleibt die letzte gültige stehen.
 
 ## Neu in v5.29 (Deutsch) — Logos, Watchlist-Rahmen, Tastatursperren, Analyst Ratings neu
 

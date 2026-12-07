@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-list" content="5.29">
+<meta name="pulse-list" content="5.30">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pulse sortable list</title>
 <style>
@@ -33,17 +33,21 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
  pointer-events:none}
 .row:hover::before,.row:hover+.row::before,.row.sel::before,.row.sel+.row::before{opacity:0}
 .row:hover{background:var(--rowh)}
-/* v5.29: ausgewählte Zeile im Google-Stil — feiner blauer Rahmen rundum + leicht blauer Grund */
-.row.sel{background:var(--selbg);box-shadow:inset 0 0 0 1.5px var(--selbd)}
-.row.sel .nm .t,.row.sel .nm b{color:var(--selbd)}
+/* v5.30 (Owner): jede Zeile hat links eine dezente blaue Kante; die gewählte eine kräftige. Beim Antippen oder
+   Greifen (Drag) leuchtet der Rahmen rundum blau, beim Loslassen springt er zurück auf die linke Kante. */
+.row{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--selbd) 38%,transparent)}
+.row.sel{background:var(--selbg);box-shadow:inset 3px 0 0 var(--selbd)}
+.row.sel .nm b{color:var(--selbd)}
+.row.press{background:var(--selbg);
+ box-shadow:inset 0 0 0 1.5px var(--selbd),0 0 14px -2px color-mix(in srgb,var(--selbd) 55%,transparent)}
 /* v5.2 sürükleme: kaynak satır yerinde soluk kalır (nereden geldiği belli), "hayalet" kopya imleci izler,
    ekleme çizgisi hedef aralığı gösterir — diğer satırlar KAYMAZ, böylece imlecin altındaki satır = hedef */
 .row.src{opacity:.36;outline:1px dashed color-mix(in srgb,var(--acc) 50%,transparent);outline-offset:-2px}
 .row.src::before,.row.src+.row::before{opacity:0}
 .row.ghost{position:absolute;top:0;left:2px;right:2px;z-index:10;pointer-events:none;transition:none;
  background:var(--rowh);will-change:transform;
- box-shadow:0 14px 32px -10px rgba(0,0,0,.70),0 0 0 1px color-mix(in srgb,var(--acc) 50%,transparent)}
-:root.light .row.ghost{box-shadow:0 12px 28px -10px rgba(20,23,28,.30),0 0 0 1px color-mix(in srgb,var(--acc) 45%,transparent)}
+ box-shadow:0 14px 32px -10px rgba(0,0,0,.70),inset 0 0 0 1.5px var(--selbd),0 0 16px -2px color-mix(in srgb,var(--selbd) 60%,transparent)}
+:root.light .row.ghost{box-shadow:0 12px 28px -10px rgba(20,23,28,.30),inset 0 0 0 1.5px var(--selbd)}
 .row.ghost .h{color:var(--acc)}
 .dropline{position:absolute;top:0;left:6px;right:6px;height:2px;border-radius:2px;z-index:12;pointer-events:none;
  background:var(--acc);will-change:transform;
@@ -316,6 +320,7 @@ list.addEventListener("pointerdown", function(e){
   if(e.button > 0 || S.drag) return;
   if(e.target.closest(".ar,.rm")) return;                      // oklar ve × sürükleme başlatmaz
   const li = e.target.closest(".row"); if(!li) return;
+  press(li);                                                    // v5.30: Rahmen rundum blau, solange gedrückt
   const h = e.target.closest(".h");
   if(h){ e.preventDefault(); startDrag(li, h, e); return; }    // tutamaç: anında
   const touch = e.pointerType !== "mouse";
@@ -363,6 +368,10 @@ function endDrag(cancel){
   }
 }
 list.addEventListener("pointerup", endDrag);
+function press(li){ unpress(); if(li){ li.classList.add("press"); S.pressed = li; } }
+function unpress(){ if(S.pressed){ S.pressed.classList.remove("press"); S.pressed = null; } }
+["pointerup", "pointercancel", "pointerleave"].forEach(ev => list.addEventListener(ev, unpress));
+document.addEventListener("pointerup", unpress); window.addEventListener("blur", unpress);
 list.addEventListener("pointercancel", function(){ endDrag(true); });   // tarayıcı hareketi devraldı → iptal
 list.addEventListener("lostpointercapture", endDrag);
 document.addEventListener("keydown", function(e){
