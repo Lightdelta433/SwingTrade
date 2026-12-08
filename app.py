@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.35"
+APP_VERSION = "5.36"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1980,6 +1980,20 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  box-shadow:none}
 .st-key-ind_tog button p{font-size:12px;margin:0;text-align:left;white-space:normal;line-height:1.35}
 .st-key-ind_tog button [data-testid="stIconMaterial"]{font-size:18px;opacity:.8}
+/* v5.36 — „Global Trading Clocks“: schlanke Glas-Leiste mit Pfeil (▾ zu, ▴ offen) über der Weltzeituhr */
+.st-key-wc_tog button{width:100%;justify-content:flex-start;gap:8px;min-height:46px;padding:9px 14px;border-radius:14px;
+ background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.09);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 22px rgba(0,0,0,.25);backdrop-filter:blur(10px);
+ -webkit-backdrop-filter:blur(10px);color:#E6E9EE;cursor:pointer;user-select:none;-webkit-user-select:none;
+ -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.st-key-wc_tog button:hover{border-color:rgba(255,255,255,.16);
+ background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03))}
+.st-key-wc_tog button:focus,.st-key-wc_tog button:focus-visible,.st-key-wc_tog button:active{outline:none;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.st-key-wc_tog button p{font-size:13px;margin:0;text-align:left;white-space:normal;line-height:1.35}
+.st-key-wc_tog button [data-testid="stIconMaterial"]{font-size:19px;color:#7FB0FF}
+.st-key-wc_tog button::after{content:"▾";margin-left:auto;padding-left:10px;font-size:15px;color:#9AA3B2}
+.st-key-wc_open .st-key-wc_tog button::after{content:"▴"}
 /* v5.27 — kompakte Ticker-Suche oben in der Watchlist (normales Suchfeld, Tastatur erlaubt) */
 .st-key-wl_add{margin:2px 0 4px 0}
 .st-key-wl_add [data-baseweb="select"]>div,.st-key-wl_add [role="group"]{min-height:34px;border-radius:9px}
@@ -3602,6 +3616,49 @@ else:
 
 
 # ======================================================================
+# v5.36 — Global Trading Clocks (Markets, linke Spalte direkt unter den Top Movers)
+#   Mechanische 4-in-1-Weltzeituhr (chart.world_clock): Zeiger laufen im Browser, Streamlit liefert nur die
+#   Index-Tagesänderungen — als Fragment alle 60 s, die Uhr lädt dabei nicht neu. Eigener Klapp-Schalter.
+# ======================================================================
+WC_SYMS = ("^FTSE", "^N225", "^GSPC", "^IXIC", "^GDAXI")
+
+
+def _toggle_wc():
+    """v5.36: Weltzeituhr auf-/zuklappen — eigener Zustand, unabhängig von Indicators / Why this grade."""
+    ss["show_world_clock"] = not bool(ss.get("show_world_clock", True))
+
+
+def _world_clock_body():
+    """v5.36: echte Index-Tagesänderungen (Yahoo, letzter Kurs vs. Vortagesschluss) an die Uhr; fehlende → n/a."""
+    try:
+        qs = md.get_quotes(list(WC_SYMS))
+    except Exception:
+        qs = {}
+    data = {t: {"chg": q["change_pct"]} for t, q in qs.items()
+            if q.get("src") == "real" and q.get("change_pct") is not None}
+    ch.world_clock(data, key="world_clock")
+
+
+if _frag0 is not None:
+    try:
+        world_clock_live = _frag0(run_every=60)(_world_clock_body)
+    except TypeError:
+        world_clock_live = _world_clock_body
+else:
+    world_clock_live = _world_clock_body
+
+
+def render_world_clock_block():
+    """v5.36: Glas-Leiste „Global Trading Clocks“ (▾ zu / ▴ offen, reiner Klick-Knopf: keine Tastatur) + Uhr."""
+    show = bool(ss.get("show_world_clock", True))
+    with st.container(key="wc_open" if show else "wc_closed"):
+        st.button("**Global Trading Clocks** :gray[· London · Tokyo · New York · Frankfurt]", key="wc_tog",
+                  on_click=_toggle_wc, icon=":material/public:")
+    if show:
+        world_clock_live()
+
+
+# ======================================================================
 # v5.9 — Global Macro Overview (Markets · Upcoming IPOs'un altı, Watchlist News'in solu)
 #   6 gösterge sekmesi + dünya ısı haritası + lejant + Top 10 (G20 / dünya) + ülke profili — hepsi tek bileşende,
 #   sekme / ülke tıklaması sayfayı yenilemez. Seçilen sekme / kapsam hesapta saklanır (her cihazda aynı açılır).
@@ -3777,6 +3834,7 @@ def render_piyasalar():
             render_sector_block()
         with st.container(border=True):
             movers_live()
+        render_world_clock_block()      # v5.36: Weltzeituhr in der freien Fläche unter den Top Movers
     with right:
         if daily is not None:
             with st.container(border=True):

@@ -138,6 +138,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Macro KPI line (v5.35): 5 px between the value and ▲ / ▼ (`.k .kv .up/.dn`). Valuation (v5.35): Buffett card under
   the Growth / Multiple Map (`_quote_card`, `md.VAL_QUOTE_WONDERFUL`, pills Wonderful company | Fair price); the
   Piotroski card uses the same helper. "Dividend Yield vs Its History" is 560 px high.
+- Global Trading Clocks (owner, v5.36): Markets, left column directly under the Top Movers. `chart._CLOCK_HTML` is its
+  own component (`_clock_component`, temp dir named by content hash, `<meta name="pulse-clock">`), called via
+  `ch.world_clock(quotes)`; all hands, session status (LSE / TSE with lunch / NYSE / Xetra, regular hours, no
+  holidays), countdowns, overlap footer and the Berlin-time session timeline run in the browser. Python only sends the
+  index day changes (`WC_SYMS` ^FTSE ^N225 ^GSPC ^IXIC ^GDAXI via `md.get_quotes`, real values only, else "n/a") from
+  the fragment `world_clock_live` (run_every 60 s) — new args never reload the iframe. Toggle bar: `st.button` key
+  `wc_tog` in container `wc_open` / `wc_closed`, state `ss["show_world_clock"]` (default open), arrow ▾ / ▴ via CSS.
+  No pre-market / after-hours states on the clock (v5.27 rule).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
