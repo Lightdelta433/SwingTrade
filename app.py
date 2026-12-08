@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.40"
+APP_VERSION = "5.41"
 import mock_data as md  # noqa: E402
 
 _missing = []

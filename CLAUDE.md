@@ -161,6 +161,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   notches (`.case::before`), highlight / shadow, gold inner edge (`.dial` outer shadow); no cool grey there again.
   Exception to "no text on a dial": the city name as a faint watermark (fill-opacity .32, under the hands) in the
   upper part of each sub-dial — nothing else.
+  v5.41: `_clock_component(h)` is cached per content hash (`_CLOCK_H`) and declared as `pulse_clock_<hash>` — keep
+  both, otherwise `st.cache_resource` serves the old component after an update and the live app shows the old clock.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
