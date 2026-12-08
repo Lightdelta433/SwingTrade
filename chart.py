@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.38"
+CHART_VERSION = "5.39"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.38"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.39"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="3">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="4">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1285,23 +1285,8 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 .foot .dot.ov{background:#F5B544;box-shadow:0 0 10px #F5B544}
 .foot b{font-weight:600}
 .foot .mut{color:#9AA3B2}
-.tl{width:min(100%,620px);display:flex;flex-direction:column;gap:4px;padding:2px 2px 0}
-.tl .hd{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#9AA3B2;margin-bottom:2px}
-.tl .row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:8px}
-.tl .nm{font-size:11.5px;color:#C4CAD4;white-space:nowrap;display:flex;align-items:center;gap:6px}
-.tl .nm svg{width:16px;height:11px;border-radius:2px;overflow:hidden;flex:0 0 auto}
-.tl .row.ov .nm{color:#F8D48C;font-weight:600}
-.tl .tr{position:relative;height:11px;border-radius:6px;background:rgba(255,255,255,.045);overflow:hidden}
-.tl .bar{position:absolute;top:0;bottom:0;border-radius:6px;opacity:.5}
-.tl .bar.on{opacity:1;box-shadow:0 0 10px currentColor}
-.tl .row.ov .bar{background:repeating-linear-gradient(135deg,#F5B544 0 6px,#d99a2b 6px 12px);opacity:.85}
-.tl .row.ov .bar.on{opacity:1;box-shadow:0 0 12px rgba(245,181,68,.8)}
-.tl .axis{position:relative;height:14px;margin-left:100px;font:500 10px 'JetBrains Mono',ui-monospace,monospace;color:#7F8896}
-.tl .axis span{position:absolute;transform:translateX(-50%)}
-.tl .stack{position:relative;display:flex;flex-direction:column;gap:4px}
-.tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;background:#FF5A5F;box-shadow:0 0 8px #FF5A5F;border-radius:1px}
-.tl .sep{height:1px;margin:2px 0 1px 100px;background:rgba(255,255,255,.08)}
-.tl .info{font-size:11.5px;color:#C4CAD4;margin-top:4px;line-height:1.5}
+.tl{width:min(100%,620px);padding:0 12px;box-sizing:border-box}
+.tl .info{font-size:11.5px;color:#C4CAD4;margin:0;line-height:1.5}
 .tl .info b{color:#F8D48C;font-weight:600}
 .note{font-size:10.5px;color:#7F8896;text-align:center;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.guil,.sheen,.zg,.halo{animation:none}}
@@ -1618,26 +1603,10 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   // ---------- Session-Zeitleiste in der Ortszeit des Nutzers, mit Überlappungs-Zeilen
   var UTZ = "Europe/Berlin";
   try { UTZ = Intl.DateTimeFormat().resolvedOptions().timeZone || UTZ; } catch (e) {}
+  // v5.39 (Besitzer): Balken-Zeitleiste entfernt — nur die Infozeile „Overlaps today“ bleibt
   var tl = document.getElementById("tl");
-  tl.innerHTML = '<div class="hd"><span id="tlh">Sessions today</span><span id="tlx"></span></div>';
-  var stack = document.createElement("div"); stack.className = "stack"; tl.appendChild(stack);
-  function addRow(label, flag, ov){
-    var row = document.createElement("div"); row.className = "row" + (ov ? " ov" : "");
-    row.innerHTML = '<span class="nm">' + (flag ? '<svg viewBox="0 0 30 20" aria-hidden="true"><use href="#' + flag +
-      '" width="30" height="20"/></svg>' : "") + label + '</span><div class="tr"></div>';
-    stack.appendChild(row); return row.lastChild;
-  }
-  C.forEach(function(c){ c.track = addRow(c.name, c.fl, false); });
-  var sep = document.createElement("div"); sep.className = "sep"; stack.appendChild(sep);
-  var OV = [{a: "FRA", b: "LON", name: "Frankfurt × London", short: "FRA × LDN"},
-            {a: "LON", b: "NYC", name: "London × New York", short: "LDN × NY"}];
-  OV.forEach(function(o){ o.track = addRow(o.short, null, true); });
-  var nowL = document.createElement("div"); nowL.className = "now"; stack.appendChild(nowL);
-  var axis = document.createElement("div"); axis.className = "axis"; tl.appendChild(axis);
-  for (var hh = 0; hh <= 24; hh += 3) { var sp = document.createElement("span");
-    sp.style.left = (hh / 24 * 100) + "%"; sp.textContent = z2(hh); axis.appendChild(sp); }
+  var OV = [{a: "FRA", b: "LON", name: "Frankfurt × London"}, {a: "LON", b: "NYC", name: "London × New York"}];
   var info = document.createElement("div"); info.className = "info"; tl.appendChild(info);
-  var TRK = 100;                                   // Breite der Namensspalte + Abstand (px)
   function localMidnight(ms){ var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
   function spansLocal(c, now){
     var p = parts(c.tz, now), mid = localMidnight(now), out = [];
@@ -1653,35 +1622,20 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   }
   function inter(A, B){ var o = []; A.forEach(function(a){ B.forEach(function(b){
     var x = Math.max(a[0], b[0]), y = Math.min(a[1], b[1]); if (y > x) o.push([x, y]); }); }); return o; }
-  function paint(track, spans, on, col){
-    track.innerHTML = "";
-    spans.forEach(function(sp){
-      var b = document.createElement("div"); b.className = "bar" + (on ? " on" : "");
-      b.style.left = (sp[0] / 1440 * 100) + "%"; b.style.width = ((sp[1] - sp[0]) / 1440 * 100) + "%";
-      if (col) { b.style.background = col; b.style.color = col; }
-      track.appendChild(b);
-    });
-  }
   var tlKey = "", SP = {};
   function drawTimeline(now, S){
     var dkey = new Date(now).toDateString() + C.map(function(c){ return S[c.id].code; }).join("");
     if (dkey !== tlKey) {
       tlKey = dkey;
-      C.forEach(function(c){ SP[c.id] = spansLocal(c, now); paint(c.track, SP[c.id], S[c.id].open, c.col); });
+      C.forEach(function(c){ SP[c.id] = spansLocal(c, now); });
       var parts_ = [];
       OV.forEach(function(o){
         o.sp = inter(SP[o.a], SP[o.b]);
-        paint(o.track, o.sp, S[o.a].open && S[o.b].open, null);
         if (o.sp.length) parts_.push("<b>" + o.name + "</b> " + o.sp.map(function(s){ return hm(s[0]) + "–" + hm(s[1]); }).join(", "));
       });
       info.innerHTML = parts_.length ? "Overlaps today: " + parts_.join(" · ") :
         "No overlaps today — at least one of the exchanges is closed.";
-      document.getElementById("tlh").textContent = "Sessions today · your time (" + UTZ.replace("_", " ") + ", " +
-        tzName(UTZ, "en-GB", now) + ")";
     }
-    var lp = parts(UTZ, now), lm = lp.h * 60 + lp.m + lp.s / 60;
-    nowL.style.left = "calc(" + TRK + "px + (100% - " + TRK + "px) * " + (lm / 1440) + " - 1px)";
-    document.getElementById("tlx").textContent = z2(lp.h) + ":" + z2(lp.m) + ":" + z2(lp.s);
   }
 
   // ---------- Statuszeile: aktive Sessions, laufender Overlap, nächste Eröffnung (live, sekundengenau)

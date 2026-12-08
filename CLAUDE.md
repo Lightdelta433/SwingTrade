@@ -154,8 +154,9 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   ^GDAXI (Nasdaq removed). Times via IANA zones (`wallToUtc`, DST-safe), UTC reference in the centre. Info cards
   (`.cards`): local time + zone, OPEN / LUNCH / CLOSED / HOLIDAY, live countdown that skips weekends and holidays.
   `HOL` / `EARLY` hold the official 2026–2027 holiday and early-close calendars (NYSE, LSE, JPX, Xetra) — extend them
-  for 2028. Timeline in the viewer's local time with overlap rows FRA × LDN and LDN × NY plus an info line. Toggle bar
-  centred (arrow absolutely positioned), block `margin-top:-6px`.
+  for 2028. Toggle bar centred (arrow absolutely positioned), block `margin-top:-6px`. v5.39 (owner): the session
+  bar timeline (rows, header, hour axis) is removed — do not bring it back; only the "Overlaps today" info line
+  (`#tl .info`, computed in `drawTimeline` from the local-time spans) stays under the status line.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
