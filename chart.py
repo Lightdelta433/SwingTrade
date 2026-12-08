@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.39"
+CHART_VERSION = "5.40"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.39"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.40"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="4">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="5">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1234,17 +1234,22 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 .inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
 .case{position:relative;width:min(100%,620px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
- background:conic-gradient(from 200deg,#4a525e,#c9cfd8 7%,#7d8693 15%,#3a414c 27%,#aab2be 39%,#5d6672 51%,
- #d7dce3 61%,#6a7380 73%,#2f353e 86%,#9aa3af 94%,#4a525e);
- box-shadow:0 28px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.28)}
-.case::before{content:"";position:absolute;inset:0;border-radius:50%;
- background:repeating-conic-gradient(rgba(255,255,255,.05) 0 .4deg,rgba(0,0,0,.05) .4deg .8deg);mix-blend-mode:overlay}
+ background:radial-gradient(circle at 30% 20%,rgba(255,238,196,.42),transparent 40%),
+  radial-gradient(circle at 74% 84%,rgba(12,6,0,.5),transparent 46%),
+  repeating-conic-gradient(rgba(255,234,186,.2) 0 .9deg,rgba(38,20,4,.34) .9deg 1.8deg),
+  conic-gradient(from 200deg,#4a3214,#dcbb7e 7%,#8a6530 15%,#3b2810 27%,#c9a467 39%,#6b4c22 51%,
+  #ead09a 61%,#7a5a2a 73%,#33230d 86%,#b38e55 94%,#4a3214);
+ box-shadow:0 28px 60px rgba(0,0,0,.6),0 0 0 1px rgba(214,172,96,.45),0 0 0 3px rgba(30,18,4,.55),
+  inset 0 0 0 1px rgba(255,228,168,.55),inset 0 3px 4px rgba(255,240,205,.35),inset 0 -4px 6px rgba(0,0,0,.55)}
+.case::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+ background:repeating-conic-gradient(from -.7deg,rgba(28,15,2,.8) 0 1.4deg,transparent 1.4deg 30deg)}
 .dial{position:absolute;inset:2.3%;border-radius:50%;
  background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.06),transparent 58%),
   repeating-linear-gradient(45deg,#0c0e12 0 3px,#14171c 3px 6px),
   repeating-linear-gradient(-45deg,rgba(0,0,0,.35) 0 3px,transparent 3px 6px);
  background-blend-mode:normal,normal,multiply;
- box-shadow:inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
+ box-shadow:0 0 0 1.5px rgba(222,186,118,.75),0 0 0 3.5px rgba(26,15,3,.85),
+  inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
 .halos{position:absolute;inset:2.3%;border-radius:50%;overflow:hidden;pointer-events:none}
 .halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
  mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
@@ -1545,6 +1550,9 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
       if (hr && t % 15 !== 0) { var p3 = pt(c.x, c.y, R - 30, t * 6);
         el("circle", {cx: p3[0], cy: p3[1], r: 2.2, fill: "#c9f7e4", filter: "url(#lume)"}, g); }
     }
+    // v5.40: dezenter Städtename als Wasserzeichen — liegt unter den Zeigern, die einfach darüber laufen
+    el("text", {x: c.x, y: c.y - 70, "text-anchor": "middle", "font-size": 15, "font-weight": 600,
+      "letter-spacing": 4, fill: "#e8ecf1", "fill-opacity": .32}, g, c.name.toUpperCase());
     // Zeiger
     c.hH = el("g", {}, g);
     el("path", {d: "M -8 14 L -5 -" + (R * .5) + " L 0 -" + (R * .5 + 12) + " L 5 -" + (R * .5) + " L 8 14 Z",

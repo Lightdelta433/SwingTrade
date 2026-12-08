@@ -157,6 +157,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   for 2028. Toggle bar centred (arrow absolutely positioned), block `margin-top:-6px`. v5.39 (owner): the session
   bar timeline (rows, header, hour axis) is removed — do not bring it back; only the "Overlaps today" info line
   (`#tl .info`, computed in `drawTimeline` from the local-time spans) stays under the status line.
+  v5.40 (owner): outer bezel (`.case`) is warm brushed bronze / champagne gold — coin-edge fluting, engraved hour
+  notches (`.case::before`), highlight / shadow, gold inner edge (`.dial` outer shadow); no cool grey there again.
+  Exception to "no text on a dial": the city name as a faint watermark (fill-opacity .32, under the hands) in the
+  upper part of each sub-dial — nothing else.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

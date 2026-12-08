@@ -4,7 +4,7 @@ Erzeugt mit `python tools/codemap.py`. Zeilennummern gelten genau für diesen St
 
 So benutzen: Erst hier die Stelle suchen, dann gezielt lesen (`grep -n`, `sed -n 'A,Bp'`). Ganze Dateien nicht komplett lesen.
 
-## app.py — 13.083 Zeilen · APP_VERSION 5.39
+## app.py — 13.083 Zeilen · APP_VERSION 5.40
 Streamlit-Oberfläche: Seiten, Panels, Bots, Login, Profil, Browser-Sicherung
 Seiten (main): Markets → render_piyasalar · Valuation → render_value · Long Term → render_longterm · Short Term → render_short · Demo → render_demo · Backtest → render_backtest · Forex & News → render_forex
 - L1 Anfang: _mod_versions():77 · _reload_lock():84 · _stale_opt():89
@@ -36,7 +36,7 @@ Seiten (main): Markets → render_piyasalar · Valuation → render_value · Lon
 - L10884 GİRİŞ EKRANI (Pulse — App Entry tasarımı) · şimdilik her e-posta / şifre kabul edilir: _ecss():10900 · _entry_bg():10959 · _pw_norm():10982 · _pw_hash():10986 · _pw_check_raw():10992 · _pw_check():11003 · _same():11017 · _norm_email():11021 · _rec():11025 · _users_of():11031 · auth_store():11043 · auth_load():11074 · auth_user():11083 · _auth_write():11089 · auth_upsert():11109 · auth_remove():11131 · auth_save():11138 · owner_key():11143 · _temp_password():11151 · secrets_snippet():11155 · _auth_guard():11167 · _auth_locked():11172 · _auth_fail():11183 · _client_tag():11187 · auth_valid():11197 · is_owner():11218 · _sign_in():11222 · _auth_header():11280 · _auth_msg():11287 · _set_mode():11293 · _btn_link():11300 · _mask_email():11304 · _send_code():11309 · _where_hint():11330 · render_auth():11341 · _render_reset():11476 · _mail_temp_pw():11606 · users_admin():11620 · setup_status():11672 · imprint_html():11724 · render_footer():11762
 - L11800 v5.12 — Dauerhaft speichern: Server (+ GitHub-Datenspeicher) und Browser-Sicherung: _vault_ns():11805 · _vault_when():11809 · _vault_sum_txt():11817 · _vault_check():11823 · browser_vault():11858 · render_vault_prompt():11899 · storage_line_html():11934 · main():12001 · _mon():12039 · vtype_choice():12046 · checks_html():12065 · cycle_fig():12077 · yield_fig():12107 · debt_fig():12154 · timing_html():12172 · fair_value_html():12211 · _divst_live():12256 · _div_card():12284 · render_value_model():12299 · render_model_drivers():12402 · render_value_future():12482 · parse_peers():12751 · render_peer_editor():12760 · _quote_card():12799 · render_value_peers():12808 · render_value_cycle():12928 · render_value_quality():13028
 
-## backend.py — 3.314 Zeilen · BACKEND_VERSION 5.39
+## backend.py — 3.314 Zeilen · BACKEND_VERSION 5.40
 Speicher (lokal / GitHub [pulse_store]), Logins, Profile, Demo-Konten, Bots, Monitor, Mails
 - L1 Anfang: _flock():58 · _FileLock [class]:83 · configure():122
 - L132 1) Kalıcı depo: store_mode():138 · store_status():143 · _gh():149 · _local_path():160 · _local_read():164 · _local_mtime():172 · _local_write():181 · _kv_load():197 · kv_get():234 · kv_loaded():249 · _gh_put():258 · _push_one():284 · kv_put():308 · kv_flush():333 · kv_flush_async():343
@@ -49,7 +49,7 @@ Speicher (lokal / GitHub [pulse_store]), Logins, Profile, Demo-Konten, Bots, Mon
 - L1024 v5.12 — Browser-Sicherung (localStorage): server_blank():1034 · _acct_pristine():1043 · demo_blankish():1052 · backup_weight():1063 · profile_weight():1072 · user_gen():1079 · _server_copy():1085 · _backup_trim():1095 · backup_blob():1105 · _email_h():1121 · backup_summary():1125 · server_summary():1134 · backup_check():1140 · backup_restore():1172 · demo_accounts():1194 · _demo_save_user():1208 · demo_get():1218 · demo_put():1224 · demo_edit():1239 · _name_taken():1249 · demo_create():1254 · demo_switch():1275 · demo_rename():1287 · demo_delete():1302 · demo_reset():1320 · pos_orders():1342 · demo_set_orders():1349 · _apply_plan():1408 · demo_trade():1423 · demo_value():1500 · demo_stats():1545 · demo_open_risk():1558 · guard_default():1577 · guard_cfg():1582 · guard_limit():1604 · guard_period_start():1612 · guard_status():1619 · guard_locked():1642 · guard_eval():1647 · guard_check():1675 · guard_set():1685 · pend_list():1738 · pend_syms():1742 · pend_add():1746 · pend_reserved():1802 · pend_free():1808 · pend_cancel():1813 · pend_hit():1825 · pend_check():1835 · sym_market():1906 · market_label():1919 · _fut_open():1923 · _day_hours():1937 · market_open():1949 · market_next_open():1962 · market_status():1988 · _eq_point():2003 · bot_new():2012 · rot_month():2053 · rot_due():2057 · bot_stats():2062 · us_session_open():2076 · _bars15():2081 · _real():2105
 - L2109 v5.12 — Ichimoku-Stage + bestes Paar automatisch: ichi_auto_pick():2116 · _pairs_rank():2154 · pairs_auto_list():2183 · bots_collect():2208 · _bot_used():2456 · bots_apply():2469 · _leg_trade():2613 · _pairs_apply():2627 · _rot_apply():2754 · _exit_reason():2833 · trail_spec():2853 · has_orders():2864 · apply_exits():2871 · _live_hit():2924 · orders_tick():2960 · _run_hooks():3033 · bots_tick():3044 · _bots_tick_acct():3059 · check_buzz():3141 · monitor_tick():3181 · worker_beat():3218 · worker_info():3227 · run_worker():3234 · _loop():3266 · start_monitor():3294 · monitor_status():3308
 
-## engine.py — 10.084 Zeilen · ENGINE_VERSION 5.39
+## engine.py — 10.084 Zeilen · ENGINE_VERSION 5.40
 Rechnen: Indikatoren, Muster, Strategien, Bot-Regeln, Backtests, Bewertung, Long-Term-Daten
 - L29 Biçim yardımcısı (Türkçe sayı): fmt_num():31 · _last():48 · _ok():56
 - L61 Temel indikatör serileri: sma():63 · ema():68 · rsi():73 · stoch_k():82 · williams_r():89 · cci():96 · mfi():104 · macd():114 · atr():120 · boll_pctb():128 · relvol():135 · pct_ret():140 · _bench_rs():144 · _const():152 · find_indicators():236 · fmt_ind_value():264
@@ -80,7 +80,7 @@ Rechnen: Indikatoren, Muster, Strategien, Bot-Regeln, Backtests, Bewertung, Long
 - L7951 backtest: describe_strategy():7957 · _bt_ichi_staged():8004 · backtest_strategy():8129 · cmf():8374 · momentum():8383 · vw_macd():8388 · div_inds():8450 · div_ind_text():8456 · div_series():8467 · div_context():8501 · _div_at():8520 · div_scan():8589 · div_signal_at():8603 · div_pack():8623 · div_targets():8645 · _div_hit_rows():8659 · strat_divergence():8672 · div_many():8759 · div_ind_stats():8788 · pair_key():8908 · pair_parse():8912 · pair_cfg():8926 · eg_pvalue():8944 · _ols():8957 · adf_t():8967 · half_life():8987 · eg_test():9002 · _pair_idx():9016 · pair_frame():9025 · pair_zscore():9037 · pair_backtest():9067 · pair_verdict():9167 · pair_analyze():9198 · pair_rank_key():9232 · pair_signal_live():9241 · rot_cfg():9303 · rot_universe():9319 · rot_frame():9332 · rot_scores():9351 · rot_pick():9387 · _month_last():9404 · _rot_risk_on():9412 · rot_backtest():9422 · rot_rank():9513 · _first_ok():9560 · _clamp():9568 · _bitem():9572 · core_inputs():9577 · _mult():9650 · core_models():9665 · _in_band():9713 · merge_methods():9717 · value_label():9739
 - L9751 v5.13 — Long Term: Halbleiter (Kurs vs. Forward EPS) und Short Interest: semis_ref():9794 · yoy_weekly():9805 · _nearest():9828 · si_frame():9839 · si_kpis():9896 · _ts_naive():9932 · _split_factor():9937 · si_split_adjust():9946 · _anchor_curve():9989 · si_fill():10001
 
-## mock_data.py — 6.379 Zeilen · DATA_VERSION 5.39
+## mock_data.py — 6.379 Zeilen · DATA_VERSION 5.40
 Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet
 - L59 Önbellek: _degraded():61 · _ttl_cache():78 · _pmap():103 · _num():112 · _g():120
 - L129 Sembol evreni: _build_names():294 · company_name():318 · company_sector():322 · logo_url():326 · logo_state():341 · _logo_probe():349 · logo_check():368 · _logo_pool():384 · _seed():392
@@ -106,26 +106,26 @@ Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet
 - L6083 v5.13 — Long Term: Halbleiter-Kurse (PHLX SOX) und Short Interest (FINRA): get_semis_price():6128 · _finra_sym():6145 · finra_rows():6149 · _finra_si():6167 · get_share_profile():6197 · si_settlements():6246 · _mock_si():6261 · get_short_interest():6278 · si_schedule():6311
 - L6324 v5.16 — Long Term: CBOE Volatility Index (VIX) · 1D / 5D / 1M / 6M / YTD / 1Y / 5Y / Max: _mock_vix_daily():6329 · _mock_vix_bars():6348 · get_vix():6367
 
-## chart.py — 3.344 Zeilen · CHART_VERSION 5.39 · UI_VERSION 5.39
+## chart.py — 3.352 Zeilen · CHART_VERSION 5.40 · UI_VERSION 5.40
 Chart-Komponente (pulse_chart), Browser-Sicherung (Vault), Long-Term-Grafiken
 - L1 Anfang: norm_tf():61 · tf_name():68 · tf_short():72 · is_intraday():76 · interval_list():80 · _color():112 · merge_cfg():117 · _to_4h():172 · _resample():193 · _to_weekly():202 · _to_monthly():206 · norm_lb():236 · lb_days():240 · _intraday_period():250 · lookback_start():260 · visible_bars():276 · chart_data():290 · lookback_note():317 · _ser():337 · build_payload():350 · key_zones():445 · data_token():466 · frontend_version():481 · _component():493 · missing_frontend():502 · _ver_tuple():850 · _list_version():858 · list_versions():863 · _list_component():875 · list_available():903 · sortable_list():907 · _macro_html():1067 · _macro_version():1074 · macro_versions():1079 · _macro_component():1092
 - L1124 v5.12 — Browser-Sicherung (localStorage): _vault_component():1166 · vault():1180
-- L1195 v5.36 — Markets: mechanische 4-in-1 Weltzeituhr (London · Tokio · New York · Frankfurt): _clock_component():1770 · world_clock():1785
-- L1802 v5.13 — Long Term: Halbleiter-Chart (Kurs vs. Forward EPS) und Short-Interest-Chart (3 Tabs): _lt_fill():2516 · semis_html():2521 · si_html():2526 · _ms_lt():2532 · _lt_ser():2540 · vix_data():2545 · vix_html():2592 · econ_html():3190 · _nokbd_sel():3263 · macro_available():3270 · macro_map():3274 · render_chart():3284 · check_alerts():3308 · alert_text():3342
+- L1195 v5.36 — Markets: mechanische 4-in-1 Weltzeituhr (London · Tokio · New York · Frankfurt): _clock_component():1778 · world_clock():1793
+- L1810 v5.13 — Long Term: Halbleiter-Chart (Kurs vs. Forward EPS) und Short-Interest-Chart (3 Tabs): _lt_fill():2524 · semis_html():2529 · si_html():2534 · _ms_lt():2540 · _lt_ser():2548 · vix_data():2553 · vix_html():2600 · econ_html():3198 · _nokbd_sel():3271 · macro_available():3278 · macro_map():3282 · render_chart():3292 · check_alerts():3316 · alert_text():3350
 
-## macro.py — 1.053 Zeilen · MACRO_VERSION 5.39
+## macro.py — 1.053 Zeilen · MACRO_VERSION 5.40
 Makro-Modul (pulse_macro)
 - L1 Anfang: _parse_countries():277 · flag_emoji():302 · _now():315 · _num():319 · period_end():329 · period_label():357 · age_days():377 · _shift_months():387 · _get():404 · _code():423 · parse_sdmx():428 · _parse_sdmx_xml():455 · _pkey():488 · parse_imf():500 · fetch_imf():518 · parse_bis():546 · fetch_bis():578 · _oecd_pref():606 · parse_oecd():636 · _oecd_dims_from_structure():691 · _oecd_try():701 · fetch_oecd():709 · parse_wb():746 · fetch_wb():760 · merge():793 · build_payload():805 · _snap_path():852 · load_snapshot():856 · save_snapshot():865 · _count():877 · refresh():881 · _usable():928 · _set_snap():932 · _bg_refresh():938 · start_refresh():951 · get_macro():962 · is_loading():998 · reset_cache():1003 · fmt_pct():1011 · top():1015 · profile():1024 · bin_index():1040 · status_text():1047
 
-## econ.py — 1.116 Zeilen · ECON_VERSION 5.39
+## econ.py — 1.116 Zeilen · ECON_VERSION 5.40
 Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank
 - L1 Anfang: _s():91 · _rec():102 · _now():243 · _num():247 · _rnd():257 · _headers():261 · _get():266 · _post():277 · _note():294 · _get_retry():298 · set_keys():309 · _mdate():321 · _period_to_date():325 · _sdmx_rows():337 · _series():349 · _is_quarterly():355 · parse_oecd():367 · fetch_oecd():402 · parse_oecd_q():443 · parse_bls():482 · parse_dbnomics():507 · fetch_bls():527 · parse_bea():555 · fetch_bea():582 · parse_gh():604 · fetch_gh():626 · _wb_rows():646 · parse_wb_latest():654 · parse_wb_gold():669 · fetch_wb():692 · fetch_ecb():710 · _gidx():732 · _qidx():736 · transform():740 · encode():764 · _raw_of():776 · resolve():797 · _cinfo():825 · _g20():830 · xbars():834 · _qlab():874 · heat():878 · meta():903 · build_payload():908 · _snap_path():953 · load_snapshot():957 · save_snapshot():966 · _usable():978 · refresh():982 · _set_snap():1024 · _bg_refresh():1030 · start_refresh():1043 · _due():1053 · get_econ():1066 · is_loading():1108 · reset_cache():1113
 
-## worker.py — 150 Zeilen · WORKER_VERSION 5.39
+## worker.py — 150 Zeilen · WORKER_VERSION 5.40
 24/7-Worker für einen PC / VPS (Shared mode)
 - L1 Anfang: _load_secrets():42 · configure():63 · status_line():88 · main():97
 
-## broker.py — 184 Zeilen · BROKER_VERSION 5.39
+## broker.py — 184 Zeilen · BROKER_VERSION 5.40
 Broker-Anbindung
 - L1 Anfang: cfg():34 · enabled():53 · kill_switch():58 · ib_contract_spec():62 · _log():76 · _count_ok():86 · _ib():97 · _ib_place():116 · mirror():131 · install():177
 
