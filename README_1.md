@@ -1,4 +1,16 @@
-# Pulse — Market Dashboard (Streamlit) · v5.39 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.40 · Backtest Lab v1.3
+
+## Neu in v5.40 (Deutsch) — Weltzeituhr: Vintage-Lünette in Bronze/Champagner-Gold
+
+**Dateien:** `chart.py` (Uhr, Meta `pulse-clock` 5), `app.py` und übrige Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.40), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Der äußere Rahmen ist jetzt eine warme, gebürstete Bronze-/Champagner-Gold-Lünette statt kühlem Grau: feine
+  Coin-Edge-Riffelung, eingravierte Stundenkerben, Lichtreflex oben links, Schatten unten rechts, goldene
+  Innenkante zum Zifferblatt — wirkt wie ein schweres mechanisches Gehäuse.
+* In den vier Sub-Uhren steht oben klein und halbtransparent (Deckkraft 0,32) der Städtename als Wasserzeichen;
+  die Zeiger laufen darüber hinweg.
+* Zifferblätter, Zeiger, Farben, Prozentwerte, Karten und Statuszeile unverändert.
 
 ## Neu in v5.39 (Deutsch) — Weltzeituhr ohne Balken-Zeitleiste
 
