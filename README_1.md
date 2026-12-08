@@ -1,4 +1,28 @@
-# Pulse — Market Dashboard (Streamlit) · v5.35 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.36 · Backtest Lab v1.3
+
+## Neu in v5.36 (Deutsch) — Mechanische 4-in-1-Weltzeituhr („Global Trading Clocks“)
+
+**Dateien:** `chart.py` (Uhr-Komponente `_CLOCK_HTML`, `world_clock`), `app.py` (Markets: Klapp-Leiste + Fragment),
+übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.36), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Ort:** Markets, linke Spalte direkt unter den Top Movers (die freie Fläche neben der Watchlist).
+* **Aufbau wie deine Skizze:** großes rundes Gehäuse mit gebürsteter Stahl-Lünette, Carbon-Zifferblatt, feinem
+  Fadenkreuz und vier gleich großen Sub-Uhren — London (oben links), Tokio (oben rechts), New York (unten links),
+  Frankfurt (unten rechts); in der Mitte ein Medaillon mit UTC-Zeit.
+* **Mechanik:** echte Ortszeit je Zeitzone (sekundengenau, im Browser — Streamlit lädt dafür nichts neu); der rote
+  Sekundenzeiger springt im Sekundentakt und federt kurz nach, Minuten- und Stundenzeiger mit Leuchtspitzen.
+* **Je Sub-Uhr:** Status-Pille OPEN / CLOSED / LUNCH (Tokio-Mittagspause) mit leuchtendem Statusring, Countdown
+  („closes in 45m“ / „opens in 1h 31m“), Stadt + Flagge, Tagesänderung des Leitindex (FTSE 100, Nikkei 225,
+  S&P 500 + Nasdaq, DAX) in Grün/Rot — echte Yahoo-Werte, alle 60 s aktualisiert ohne Neuladen der Uhr; fehlt ein
+  Wert, steht „n/a“.
+* **Überlappungen:** Fußzeile meldet z. B. „London × New York overlap“; darunter eine Session-Zeitleiste des Tages in
+  Berliner Zeit mit markierter Überlappung und roter Jetzt-Linie.
+* **Hintergrund:** dunkle Glasfläche mit Zonen-Glows (Mitternachtsblau London/New York, Indigo Tokio, Petrol
+  Frankfurt), feiner Guilloché-Rosette und langsamem Lichtschimmer.
+* **Klapp-Leiste „Global Trading Clocks“** (▾ zu / ▴ offen) mit eigenem Zustand `show_world_clock` — unabhängig von
+  Indicators / Why this grade, reiner Klick-Knopf (keine Tastatur auf dem iPad).
+* Reguläre Handelszeiten (LSE 08:00–16:30, TSE 09:00–11:30 / 12:30–15:30, NYSE 09:30–16:00, Xetra 09:00–17:30,
+  jeweils Ortszeit); Börsenfeiertage werden nicht berücksichtigt (steht klein unter der Uhr).
 
 ## Neu in v5.35 (Deutsch) — Flüssiges Verschieben & Zoomen, Abstände, Buffett-Zitat
 

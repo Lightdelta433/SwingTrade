@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.35"
+CHART_VERSION = "5.36"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.35"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.36"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1189,6 +1189,470 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
     except Exception:
         return None
 
+
+
+# ======================================================================
+# v5.36 — Markets: mechanische 4-in-1 Weltzeituhr (London · Tokio · New York · Frankfurt)
+# ======================================================================
+#   Eigene Komponente (declare_component, Datei im temporären Ordner, Name mit Inhalts-Hash → nie veralteter
+#   Browser-Cache). Die Zeiger laufen komplett im Browser (Sekundenzeiger springt mechanisch mit kurzem Nachfedern);
+#   Streamlit liefert nur die Index-Tagesänderungen (FTSE 100, Nikkei 225, S&P 500, Nasdaq, DAX) — neue Werte kommen
+#   per streamlit:render ohne Neuladen des iframes. Öffnungsstatus inkl. Tokio-Mittagspause und Überlappungen,
+#   Session-Zeitleiste in Berliner Zeit. Reguläre Handelszeiten, Börsenfeiertage nicht berücksichtigt.
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet"
+ href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-system,sans-serif;color:#E6E9EE;
+ -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box}
+/* v5.36 — Umgebung: dunkle Glasfläche, vier Zonen-Glows (London / New York Mitternachtsblau, Tokio Indigo,
+   Frankfurt Petrol), feine Guilloché-Rosette und ein langsamer Lichtschimmer */
+.wrap{position:relative;overflow:hidden;border-radius:16px;padding:18px 16px 14px;background:#06080C;
+ border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
+.amb{position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(62% 52% at 0% 0%,rgba(40,66,128,.34),transparent 72%),
+  radial-gradient(62% 52% at 100% 0%,rgba(76,54,170,.30),transparent 72%),
+  radial-gradient(62% 52% at 0% 100%,rgba(22,56,120,.34),transparent 72%),
+  radial-gradient(62% 52% at 100% 100%,rgba(12,98,106,.30),transparent 72%)}
+.guil{position:absolute;left:50%;top:44%;width:150%;aspect-ratio:1/1;transform:translate(-50%,-50%);opacity:.9;
+ animation:spin 260s linear infinite}
+.sheen{position:absolute;left:50%;top:44%;width:170%;aspect-ratio:1/1;transform:translate(-50%,-50%);
+ background:conic-gradient(from 0deg,transparent 0 38%,rgba(255,255,255,.045) 46%,transparent 54%,transparent 88%,
+ rgba(120,170,255,.035) 94%,transparent 100%);animation:spin 26s linear infinite}
+@keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px}
+.case{position:relative;width:min(100%,640px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
+ background:conic-gradient(from 200deg,#4a525e,#c9cfd8 7%,#7d8693 15%,#3a414c 27%,#aab2be 39%,#5d6672 51%,
+ #d7dce3 61%,#6a7380 73%,#2f353e 86%,#9aa3af 94%,#4a525e);
+ box-shadow:0 28px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.28)}
+.case::before{content:"";position:absolute;inset:0;border-radius:50%;
+ background:repeating-conic-gradient(rgba(255,255,255,.05) 0 .4deg,rgba(0,0,0,.05) .4deg .8deg);mix-blend-mode:overlay}
+.dial{position:absolute;inset:2.3%;border-radius:50%;
+ background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.06),transparent 58%),
+  repeating-linear-gradient(45deg,#0c0e12 0 3px,#14171c 3px 6px),
+  repeating-linear-gradient(-45deg,rgba(0,0,0,.35) 0 3px,transparent 3px 6px);
+ background-blend-mode:normal,normal,multiply;
+ box-shadow:inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
+#sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#sv text{font-family:Inter,system-ui,sans-serif}
+#sv .lbl{paint-order:stroke;stroke:#0d1015;stroke-width:7px;stroke-linejoin:round}
+.foot{width:min(100%,640px);display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;
+ background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);
+ font-size:12.5px;line-height:1.4;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.foot .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#22AB94;box-shadow:0 0 10px #22AB94}
+.foot .dot.off{background:#5B6270;box-shadow:none}
+.foot b{font-weight:600}
+.foot .mut{color:#9AA3B2}
+.tl{width:min(100%,640px);display:flex;flex-direction:column;gap:5px;padding:2px 2px 0}
+.tl .hd{display:flex;justify-content:space-between;font-size:11px;color:#9AA3B2;letter-spacing:.02em}
+.tl .row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px}
+.tl .nm{font-size:11.5px;color:#C4CAD4;white-space:nowrap}
+.tl .tr{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.045);overflow:hidden}
+.tl .bar{position:absolute;top:0;bottom:0;border-radius:6px;opacity:.55}
+.tl .bar.on{opacity:1;box-shadow:0 0 10px currentColor}
+.tl .axis{position:relative;height:14px;margin-left:82px;font:500 10px 'JetBrains Mono',ui-monospace,monospace;color:#7F8896}
+.tl .axis span{position:absolute;transform:translateX(-50%)}
+.tl .stack{position:relative}
+.tl .now{position:absolute;top:-2px;bottom:-2px;width:2px;background:#FF5A5F;box-shadow:0 0 8px #FF5A5F;border-radius:1px}
+.tl .ovl{position:absolute;top:-2px;bottom:-2px;background:rgba(245,181,68,.10);border-left:1px dashed rgba(245,181,68,.55);
+ border-right:1px dashed rgba(245,181,68,.55)}
+.note{font-size:10.5px;color:#7F8896;text-align:center}
+@media (prefers-reduced-motion:reduce){.guil,.sheen{animation:none}}
+</style></head><body>
+<div class="wrap" id="wrap">
+ <div class="amb">
+  <svg class="guil" viewBox="-200 -200 400 400" aria-hidden="true" id="guil"></svg>
+  <div class="sheen"></div>
+ </div>
+ <div class="inner">
+  <div class="case" role="img" aria-label="World clock: London, Tokyo, New York, Frankfurt">
+   <div class="dial"></div>
+   <svg id="sv" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
+  </div>
+  <div class="foot" id="foot"><span class="dot off"></span><span>…</span></div>
+  <div class="tl" id="tl"></div>
+  <div class="note" id="note">Index moves live from Yahoo Finance · regular trading hours, exchange holidays not included</div>
+ </div>
+</div>
+<script>
+(function(){
+  var NS = "http://www.w3.org/2000/svg";
+  var GREEN = "#22AB94", RED = "#F7525F", AMBER = "#F5B544", GREY = "#5B6270";
+  // Börsen: reguläre Handelszeiten in Ortszeit (Minuten seit Mitternacht), Tokio mit Mittagspause
+  var C = [
+    {id: "LON", name: "London", flag: "🇬🇧", tz: "Europe/London", s: [[480, 990]],
+     ix: [["^FTSE", "FTSE 100"]], x: 296, y: 296, col: "#6C9BF5"},
+    {id: "TYO", name: "Tokyo", flag: "🇯🇵", tz: "Asia/Tokyo", s: [[540, 690], [750, 930]],
+     ix: [["^N225", "Nikkei 225"]], x: 704, y: 296, col: "#A08CFF"},
+    {id: "NYC", name: "New York", flag: "🇺🇸", tz: "America/New_York", s: [[570, 960]],
+     ix: [["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"]], x: 296, y: 704, col: "#45B5F0"},
+    {id: "FRA", name: "Frankfurt", flag: "🇩🇪", tz: "Europe/Berlin", s: [[540, 1050]],
+     ix: [["^GDAXI", "DAX"]], x: 704, y: 704, col: "#2EC4B6"}
+  ];
+  var R = 170;                                   // Radius der Sub-Zifferblätter (viewBox 1000)
+  var Q = {}, reduce = false;
+  try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+
+  function el(tag, attrs, parent, text){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+  function pt(cx, cy, r, deg){ var a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+
+  // ---------- Guilloché-Rosette im Hintergrund
+  (function(){
+    var g = document.getElementById("guil");
+    for (var i = 0; i < 48; i++) el("ellipse", {cx: 0, cy: 0, rx: 190, ry: 70, fill: "none",
+      stroke: "rgba(255,255,255,.028)", "stroke-width": .6, transform: "rotate(" + (i * 7.5) + ")"}, g);
+    for (var j = 1; j <= 9; j++) el("circle", {cx: 0, cy: 0, r: j * 22, fill: "none",
+      stroke: "rgba(140,180,255,.03)", "stroke-width": .5}, g);
+  })();
+
+  // ---------- Hauptgehäuse
+  var sv = document.getElementById("sv");
+  var defs = el("defs", {}, sv);
+  defs.innerHTML =
+    '<radialGradient id="face" cx="50%" cy="40%" r="62%"><stop offset="0" stop-color="#1d222a"/>' +
+    '<stop offset=".7" stop-color="#11141a"/><stop offset="1" stop-color="#080a0d"/></radialGradient>' +
+    '<linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfd5dd"/>' +
+    '<stop offset=".35" stop-color="#5d6672"/><stop offset=".6" stop-color="#e3e7ec"/>' +
+    '<stop offset="1" stop-color="#3b424c"/></linearGradient>' +
+    '<radialGradient id="cap" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#f3f5f8"/><stop offset=".55" stop-color="#9aa3af"/>' +
+    '<stop offset="1" stop-color="#3b424c"/></radialGradient>' +
+    '<linearGradient id="hand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f99a6"/>' +
+    '<stop offset=".5" stop-color="#f1f4f7"/>' +
+    '<stop offset="1" stop-color="#9aa3af"/></linearGradient>' +
+    '<linearGradient id="xh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9fb2cc" stop-opacity="0"/>' +
+    '<stop offset=".5" stop-color="#9fb2cc" stop-opacity=".45"/><stop offset="1" stop-color="#9fb2cc" stop-opacity="0"/></linearGradient>' +
+    '<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/>' +
+    '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+    '<filter id="lume" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/>' +
+    '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
+
+  // Rehaut / Minutenring des Hauptzifferblatts
+  for (var i = 0; i < 120; i++) {
+    var big = i % 10 === 0, mid = i % 2 === 0;
+    var a = pt(500, 500, 474, i * 3), b = pt(500, 500, big ? 446 : mid ? 458 : 464, i * 3);
+    el("line", {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: big ? "#dfe4ea" : "rgba(200,208,220,.38)",
+      "stroke-width": big ? 3.2 : 1.1, "stroke-linecap": "round"}, sv);
+  }
+  // Fadenkreuz
+  el("rect", {x: 40, y: 499, width: 920, height: 2, fill: "url(#xh)"}, sv);
+  el("rect", {x: 40, y: 499, width: 920, height: 2, fill: "url(#xh)", transform: "rotate(90 500 500)"}, sv);
+  for (var k = -3; k <= 3; k++) { if (!k) continue;
+    el("line", {x1: 500 + k * 22, y1: 492, x2: 500 + k * 22, y2: 508, stroke: "rgba(159,178,204,.35)", "stroke-width": 1}, sv);
+    el("line", {x1: 492, y1: 500 + k * 22, x2: 508, y2: 500 + k * 22, stroke: "rgba(159,178,204,.35)", "stroke-width": 1}, sv); }
+  // Markenzug oben / unten
+  el("text", {x: 500, y: 112, "text-anchor": "middle", "font-size": 22, "font-weight": 700, "letter-spacing": 7,
+    fill: "#dfe4ea"}, sv, "PULSE");
+  el("text", {x: 500, y: 140, "text-anchor": "middle", "font-size": 13, "letter-spacing": 4, fill: "#8d96a5"}, sv,
+    "GLOBAL SESSIONS");
+  el("text", {x: 500, y: 892, "text-anchor": "middle", "font-size": 13, "letter-spacing": 4, fill: "#8d96a5"}, sv,
+    "WORLD TIME · AUTOMATIC");
+
+  // Sub-Zifferblätter (Totalisatoren)
+  C.forEach(function(c){
+    var g = el("g", {}, sv);
+    c.ring = el("circle", {cx: c.x, cy: c.y, r: R + 10, fill: "none", stroke: GREY, "stroke-width": 3.5,
+      "stroke-opacity": .5}, g);
+    el("circle", {cx: c.x, cy: c.y, r: R + 3, fill: "url(#ring)"}, g);               // polierter Rand
+    el("circle", {cx: c.x, cy: c.y, r: R, fill: "url(#face)"}, g);
+    for (var j = 1; j <= 15; j++) el("circle", {cx: c.x, cy: c.y, r: j * 10.5, fill: "none",
+      stroke: "rgba(255,255,255,.035)", "stroke-width": .8}, g);                   // Guilloché-Ringe
+    el("circle", {cx: c.x, cy: c.y, r: R - 2, fill: "none", stroke: "rgba(0,0,0,.7)", "stroke-width": 5}, g);
+    for (var t = 0; t < 60; t++) {
+      var hr = t % 5 === 0, p1 = pt(c.x, c.y, R - 12, t * 6), p2 = pt(c.x, c.y, hr ? R - 34 : R - 22, t * 6);
+      el("line", {x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: hr ? "#e8ecf1" : "rgba(214,221,230,.42)",
+        "stroke-width": hr ? (t === 0 ? 6 : 4.2) : 1.4, "stroke-linecap": "round"}, g);
+      if (hr) { var p3 = pt(c.x, c.y, R - 30, t * 6);
+        el("circle", {cx: p3[0], cy: p3[1], r: 2.2, fill: "#c9f7e4", filter: "url(#lume)"}, g); }
+    }
+    // Status-Pille, Countdown, Stadt, Index-Performance
+    // Zeiger-Ebene zuerst, Beschriftung darüber (mit dunklem Rand) — Stadt und Prozentwerte bleiben immer lesbar
+    var gh = el("g", {}, g);
+    c.pill = el("rect", {x: c.x - 52, y: c.y - 118, width: 104, height: 28, rx: 14, fill: "#171b22",
+      stroke: GREY, "stroke-width": 1.2}, g);
+    c.pillT = el("text", {x: c.x, y: c.y - 98, "text-anchor": "middle", "font-size": 17, "font-weight": 700,
+      "letter-spacing": 2.5, fill: "#9aa3b2"}, g, "—");
+    c.cd = el("text", {x: c.x, y: c.y - 64, "text-anchor": "middle", "font-size": 20, fill: "#9aa3b2", "class": "lbl"}, g, "");
+    c.tm = el("text", {x: c.x, y: c.y - 39, "text-anchor": "middle", "font-size": 19, fill: "#8d96a5", "class": "lbl",
+      "font-family": "JetBrains Mono, ui-monospace, monospace"}, g, "");
+    el("text", {x: c.x, y: c.y + 40, "text-anchor": "middle", "font-size": 31, "font-weight": 600, fill: "#eef1f5",
+      "class": "lbl"}, g, c.flag + " " + c.name);
+    c.pf = [];
+    c.ix.forEach(function(ix, n){
+      var t2 = el("text", {x: c.x, y: c.y + 75 + n * 27, "text-anchor": "middle", "font-size": n ? 21 : 23,
+        fill: "#c4cad4", "class": "lbl"}, g);
+      el("tspan", {fill: "#9aa3b2"}, t2, ix[1] + " ");
+      var val = el("tspan", {"font-weight": 700, fill: "#9aa3b2", "font-family": "JetBrains Mono, ui-monospace, monospace"}, t2, "…");
+      c.pf.push({sym: ix[0], val: val});
+    });
+    g = gh;
+    // Zeiger
+    c.hH = el("g", {}, g);
+    el("path", {d: "M -8 14 L -5 -" + (R * .5) + " L 0 -" + (R * .5 + 12) + " L 5 -" + (R * .5) + " L 8 14 Z",
+      fill: "url(#hand)", stroke: "#2b3038", "stroke-width": 1}, c.hH);
+    el("path", {d: "M -2.4 -18 L -2 -" + (R * .5 - 4) + " L 2 -" + (R * .5 - 4) + " L 2.4 -18 Z", fill: "#c9f7e4",
+      filter: "url(#lume)"}, c.hH);
+    c.hM = el("g", {}, g);
+    el("path", {d: "M -6 16 L -3.6 -" + (R * .8) + " L 0 -" + (R * .8 + 12) + " L 3.6 -" + (R * .8) + " L 6 16 Z",
+      fill: "url(#hand)", stroke: "#2b3038", "stroke-width": 1}, c.hM);
+    el("path", {d: "M -1.8 -22 L -1.5 -" + (R * .8 - 4) + " L 1.5 -" + (R * .8 - 4) + " L 1.8 -22 Z", fill: "#c9f7e4",
+      filter: "url(#lume)"}, c.hM);
+    c.hS = el("g", {}, g);
+    el("line", {x1: 0, y1: 34, x2: 0, y2: -(R * .88), stroke: "#FF4B4B", "stroke-width": 2.4, "stroke-linecap": "round"}, c.hS);
+    el("circle", {cx: 0, cy: 30, r: 7, fill: "#FF4B4B"}, c.hS);
+    el("circle", {cx: 0, cy: -(R * .74), r: 4.2, fill: "#ffd2d2", filter: "url(#lume)"}, c.hS);
+    el("circle", {cx: c.x, cy: c.y, r: 10, fill: "url(#cap)", stroke: "#2b3038", "stroke-width": 1}, g);
+    el("circle", {cx: c.x, cy: c.y, r: 3.4, fill: "#FF4B4B"}, g);
+  });
+  // Zentrum: Medaillon mit Weltzeit (UTC)
+  el("circle", {cx: 500, cy: 500, r: 66, fill: "url(#face)", stroke: "url(#ring)", "stroke-width": 3}, sv);
+  el("text", {x: 500, y: 488, "text-anchor": "middle", "font-size": 13, "letter-spacing": 3, fill: "#8d96a5"}, sv, "UTC");
+  var utcT = el("text", {x: 500, y: 516, "text-anchor": "middle", "font-size": 22, "font-weight": 600, fill: "#eef1f5",
+    "font-family": "JetBrains Mono, ui-monospace, monospace"}, sv, "--:--");
+
+  // ---------- Zeit je Zeitzone
+  var FMT = {};
+  function parts(tz, d){
+    var f = FMT[tz] || (FMT[tz] = new Intl.DateTimeFormat("en-GB", {timeZone: tz, hourCycle: "h23", weekday: "short",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"}));
+    var o = {};
+    f.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
+    var h = +o.hour % 24;
+    return {wd: o.weekday, y: +o.year, mo: +o.month, d: +o.day, h: h, m: +o.minute, s: +o.second,
+      off: (Date.UTC(+o.year, +o.month - 1, +o.day, h, +o.minute, +o.second) - Math.floor(d.getTime() / 1000) * 1000) / 60000};
+  }
+  var WD = {Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0};
+  function fmtDur(min){ min = Math.max(0, Math.round(min)); var h = Math.floor(min / 60), m = min % 60;
+    if (h >= 24) return Math.floor(h / 24) + "d " + (h % 24) + "h";
+    return h ? h + "h " + (m < 10 ? "0" : "") + m + "m" : m + "m"; }
+  function status(c, p){
+    var wd = WD[p.wd], now = p.h * 60 + p.m + p.s / 60, work = wd >= 1 && wd <= 5;
+    if (work) {
+      for (var i = 0; i < c.s.length; i++) {
+        var a = c.s[i][0], b = c.s[i][1];
+        if (now >= a && now < b) {
+          var last = i === c.s.length - 1;
+          return {st: "OPEN", txt: (last ? "closes in " : "lunch in ") + fmtDur(b - now), open: true};
+        }
+      }
+      if (c.s.length > 1 && now >= c.s[0][1] && now < c.s[1][0])
+        return {st: "LUNCH", txt: "reopens in " + fmtDur(c.s[1][0] - now), open: false, lunch: true};
+    }
+    // nächste Eröffnung (heute später oder nächster Werktag)
+    for (var dd = 0; dd < 8; dd++) {
+      var w = (wd + dd) % 7;
+      if (w < 1 || w > 5) continue;
+      var st0 = c.s[0][0];
+      if (dd === 0 && now >= st0) continue;
+      return {st: "CLOSED", txt: "opens in " + fmtDur(dd * 1440 + st0 - now), open: false, wait: dd * 1440 + st0 - now};
+    }
+    return {st: "CLOSED", txt: "", open: false};
+  }
+
+  // ---------- Session-Zeitleiste (Berliner Zeit)
+  var tl = document.getElementById("tl");
+  tl.innerHTML = '<div class="hd"><span>Sessions today · Berlin time</span><span id="tlx"></span></div>';
+  var stack = document.createElement("div"); stack.className = "stack"; tl.appendChild(stack);
+  C.forEach(function(c){
+    var row = document.createElement("div"); row.className = "row";
+    row.innerHTML = '<span class="nm">' + c.flag + " " + c.name + '</span><div class="tr"></div>';
+    stack.appendChild(row); c.track = row.lastChild;
+  });
+  var ov = document.createElement("div"); ov.className = "ovl"; stack.appendChild(ov);
+  var nowL = document.createElement("div"); nowL.className = "now"; stack.appendChild(nowL);
+  var axis = document.createElement("div"); axis.className = "axis"; tl.appendChild(axis);
+  for (var hh = 0; hh <= 24; hh += 3) { var sp = document.createElement("span");
+    sp.style.left = (hh / 24 * 100) + "%"; sp.textContent = (hh < 10 ? "0" : "") + hh; axis.appendChild(sp); }
+  function berlinSpans(c, P){
+    var out = [];
+    c.s.forEach(function(seg){
+      var a = seg[0] - P[c.id].off + P.FRA.off, b = seg[1] - P[c.id].off + P.FRA.off;
+      for (var sh = -1440; sh <= 1440; sh += 1440) {
+        var x = Math.max(0, a + sh), y = Math.min(1440, b + sh);
+        if (y > x) out.push([x, y]);
+      }
+    });
+    return out;
+  }
+  var tlKey = "";
+  function drawTimeline(P, S){
+    var key = C.map(function(c){ return P[c.id].off + (S[c.id].open ? "o" : "c"); }).join("|");
+    var trackL = 82;
+    if (key !== tlKey) {
+      tlKey = key;
+      C.forEach(function(c){
+        c.track.innerHTML = "";
+        berlinSpans(c, P).forEach(function(sp){
+          var b = document.createElement("div"); b.className = "bar" + (S[c.id].open ? " on" : "");
+          b.style.left = (sp[0] / 1440 * 100) + "%"; b.style.width = ((sp[1] - sp[0]) / 1440 * 100) + "%";
+          b.style.background = c.col; b.style.color = c.col; c.track.appendChild(b);
+        });
+      });
+      var L = berlinSpans(C[0], P)[0], N = berlinSpans(C[2], P)[0];
+      if (L && N && Math.min(L[1], N[1]) > Math.max(L[0], N[0])) {
+        var x0 = Math.max(L[0], N[0]), x1 = Math.min(L[1], N[1]);
+        ov.style.display = "block";
+        ov.style.left = "calc(" + trackL + "px + (100% - " + trackL + "px) * " + (x0 / 1440) + ")";
+        ov.style.width = "calc((100% - " + trackL + "px) * " + ((x1 - x0) / 1440) + ")";
+        ov.title = "London × New York overlap";
+      } else ov.style.display = "none";
+    }
+    var bm = P.FRA.h * 60 + P.FRA.m + P.FRA.s / 60;
+    nowL.style.left = "calc(" + trackL + "px + (100% - " + trackL + "px) * " + (bm / 1440) + " - 1px)";
+    document.getElementById("tlx").textContent = (P.FRA.h < 10 ? "0" : "") + P.FRA.h + ":" + (P.FRA.m < 10 ? "0" : "") + P.FRA.m;
+  }
+
+  // ---------- Fußzeile: wer ist offen, Überlappung, nächste Eröffnung
+  var foot = document.getElementById("foot");
+  function drawFoot(S){
+    var open = C.filter(function(c){ return S[c.id].open; });
+    var html;
+    if (S.LON.open && S.NYC.open) {
+      html = '<b>London × New York overlap</b> <span class="mut">· highest liquidity of the day · London ' +
+        S.LON.txt + "</span>";
+    } else if (open.length) {
+      html = "<b>Open now: " + open.map(function(c){ return c.name; }).join(", ") + "</b>";
+      if (S.LON.open && S.FRA.open) html += ' <span class="mut">· European session</span>';
+      var nx = C.filter(function(c){ return !S[c.id].open && S[c.id].wait != null; })
+        .sort(function(a, b){ return S[a.id].wait - S[b.id].wait; })[0];
+      if (nx) html += ' <span class="mut">· next: ' + nx.name + " " + S[nx.id].txt + "</span>";
+    } else {
+      var n2 = C.filter(function(c){ return S[c.id].wait != null; })
+        .sort(function(a, b){ return S[a.id].wait - S[b.id].wait; })[0];
+      html = "<b>All four exchanges closed</b>" + (S.TYO.lunch ? ' <span class="mut">· Tokyo lunch break</span>' : "") +
+        (n2 ? ' <span class="mut">· next: ' + n2.name + " " + S[n2.id].txt + "</span>" : "");
+    }
+    foot.innerHTML = '<span class="dot' + (open.length ? "" : " off") + '"></span><span>' + html + "</span>";
+  }
+
+  // ---------- Indexwerte (von Streamlit, Yahoo Finance)
+  function drawQuotes(){
+    C.forEach(function(c){
+      c.pf.forEach(function(p){
+        var q = Q[p.sym];
+        if (q && isFinite(q.chg)) {
+          p.val.textContent = (q.chg > 0 ? "+" : q.chg < 0 ? "−" : "") + Math.abs(q.chg).toFixed(2) + "%";
+          p.val.setAttribute("fill", q.chg > 0 ? GREEN : q.chg < 0 ? RED : "#c4cad4");
+        } else { p.val.textContent = "n/a"; p.val.setAttribute("fill", "#7f8896"); }
+      });
+    });
+  }
+
+  // ---------- Uhrwerk: Sekundenzeiger springt mechanisch (kurzes Nachfedern), Minuten- und Stundenzeiger gleiten
+  function tick(t){
+    if (reduce) return t < .12 ? 0 : 1;
+    var d = .17;
+    if (t >= d + .14) return 1;
+    if (t < d) { var p = t / d, c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
+    var q = (t - d) / .14; return 1 + .018 * Math.sin(q * Math.PI * 2) * (1 - q);
+  }
+  var P = {}, S = {}, lastSec = -1, lastMin = -1, lastBr = 0, settled = false;
+  function rot(g, deg, c){ g.setAttribute("transform", "translate(" + c.x + " " + c.y + ") rotate(" + deg.toFixed(2) + ")"); }
+  function frame(){
+    var now = Date.now(), sec = Math.floor(now / 1000), ms = now - sec * 1000;
+    if (sec !== lastSec) {
+      lastSec = sec;
+      var d = new Date(sec * 1000);
+      C.forEach(function(c){ P[c.id] = parts(c.tz, d); S[c.id] = status(c, P[c.id]); });
+      var u = d.getUTCHours(), um = d.getUTCMinutes();
+      utcT.textContent = (u < 10 ? "0" : "") + u + ":" + (um < 10 ? "0" : "") + um;
+      C.forEach(function(c){
+        var p = P[c.id], s = S[c.id];
+        rot(c.hH, (p.h % 12 + p.m / 60 + p.s / 3600) * 30, c);
+        rot(c.hM, (p.m + p.s / 60) * 6, c);
+        c.tm.textContent = (p.h < 10 ? "0" : "") + p.h + ":" + (p.m < 10 ? "0" : "") + p.m + ":" + (p.s < 10 ? "0" : "") + p.s;
+        var col = s.open ? GREEN : s.lunch ? AMBER : GREY;
+        c.pillT.textContent = s.st; c.pillT.setAttribute("fill", s.open ? "#7ee2cf" : s.lunch ? "#f8d48c" : "#9aa3b2");
+        c.pill.setAttribute("stroke", col);
+        c.pill.setAttribute("fill", s.open ? "#0f2b27" : s.lunch ? "#2d2410" : "#171b22");      // deckend: Zeiger laufen darunter
+        c.ring.setAttribute("stroke", col);
+        c.ring.setAttribute("stroke-opacity", s.open ? 1 : s.lunch ? .85 : .35);
+        c.ring.setAttribute("filter", s.open || s.lunch ? "url(#glow)" : "");
+        c.cd.textContent = s.txt;
+      });
+      var curMin = Math.floor(sec / 60);
+      if (curMin !== lastMin) { lastMin = curMin; drawFoot(S); }
+      drawTimeline(P, S);
+    }
+    if (ms < 420 || reduce) {
+      var e = tick(ms / 1000);
+      C.forEach(function(c){ var p = P[c.id]; rot(c.hS, (p.s - 1 + e) * 6, c); });
+      settled = false;
+    } else if (!settled) {                       // nach dem Nachfedern exakt auf der Sekunde stehen
+      settled = true;
+      C.forEach(function(c){ rot(c.hS, P[c.id].s * 6, c); });
+    }
+    // offene Börsen: Statusring atmet leicht (höchstens ~12× pro Sekunde neu gesetzt — schont den Akku)
+    if (!reduce && now - lastBr > 80) {
+      lastBr = now;
+      var br = .72 + .28 * Math.sin(now / 900);
+      C.forEach(function(c){ if (S[c.id] && S[c.id].open) c.ring.setAttribute("stroke-opacity", br.toFixed(3)); });
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Streamlit-Anbindung (eigene Komponente: neue Werte ohne Neuladen des iframes)
+  function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); } catch (e) {} }
+  var lastH = 0;
+  function fit(){ var h = Math.ceil(document.getElementById("wrap").getBoundingClientRect().height) + 2;
+    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } tlKey = ""; }
+  window.addEventListener("message", function(ev){
+    var d = ev.data || {};
+    if (d.type !== "streamlit:render") return;
+    var a = d.args || {};
+    Q = a.q || {};
+    drawQuotes();
+    fit();
+  });
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById("wrap"));
+  window.__pulseClockSet = function(q){ Q = q || {}; drawQuotes(); };    // für Tests
+  drawQuotes();
+  requestAnimationFrame(frame);
+  send("streamlit:componentReady", {apiVersion: 1});
+  setTimeout(fit, 60);
+})();
+</script></body></html>"""
+
+
+@st.cache_resource(show_spinner=False)
+def _clock_component():
+    try:
+        import hashlib
+        d = os.path.join(tempfile.gettempdir(),
+                         "pulse_clock_" + hashlib.sha1(_CLOCK_HTML.encode("utf-8")).hexdigest()[:10])
+        os.makedirs(d, exist_ok=True)
+        fp = os.path.join(d, "index.html")
+        if not os.path.isfile(fp):
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(_CLOCK_HTML)
+        return components.declare_component("pulse_clock", path=d)
+    except Exception:
+        return None
+
+
+def world_clock(quotes, key="world_clock"):
+    """v5.36: Weltzeituhr. quotes = {'^FTSE': {'chg': 0.85}, …} (nur echte Werte; fehlende zeigt die Uhr als n/a)."""
+    q = {k: {"chg": float(v["chg"])} for k, v in (quotes or {}).items()
+         if isinstance(v, dict) and v.get("chg") is not None and np.isfinite(v["chg"])}
+    comp = _clock_component()
+    if comp is not None:
+        try:
+            comp(key=key, default=None, q=q)
+            return
+        except Exception:
+            pass
+    # Rückfall: statisches iframe (Zeiger laufen trotzdem; neue Indexwerte erst beim nächsten Neuladen)
+    html = _CLOCK_HTML.replace("</body>", "<script>window.__pulseClockSet(" + json.dumps(q) + ")</script></body>")
+    components.html(html, height=780)
 
 
 # ======================================================================
