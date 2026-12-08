@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.37"
+APP_VERSION = "5.38"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1990,10 +1990,14 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
  background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.03))}
 .st-key-wc_tog button:focus,.st-key-wc_tog button:focus-visible,.st-key-wc_tog button:active{outline:none;
  box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.st-key-wc_tog button p{font-size:13px;margin:0;text-align:left;white-space:normal;line-height:1.35}
+.st-key-wc_tog button p{font-size:13px;margin:0;text-align:center;white-space:normal;line-height:1.35}
 .st-key-wc_tog button [data-testid="stIconMaterial"]{font-size:19px;color:#7FB0FF}
-.st-key-wc_tog button::after{content:"▾";margin-left:auto;padding-left:10px;font-size:15px;color:#9AA3B2}
+.st-key-wc_tog button::after{content:"▾";position:absolute;right:16px;top:50%;transform:translateY(-50%);
+ font-size:15px;color:#9AA3B2}
 .st-key-wc_open .st-key-wc_tog button::after{content:"▴"}
+/* v5.38 — Leiste + Uhr: etwas höher, exakt mittig, sauberer Abstand zum Rand (nichts gequetscht) */
+.st-key-wc_tog button{justify-content:center;position:relative;padding:10px 44px}
+.st-key-wc_open,.st-key-wc_closed{margin-top:-6px;margin-bottom:4px}
 /* v5.27 — kompakte Ticker-Suche oben in der Watchlist (normales Suchfeld, Tastatur erlaubt) */
 .st-key-wl_add{margin:2px 0 4px 0}
 .st-key-wl_add [data-baseweb="select"]>div,.st-key-wl_add [role="group"]{min-height:34px;border-radius:9px}
@@ -3620,7 +3624,7 @@ else:
 #   Mechanische 4-in-1-Weltzeituhr (chart.world_clock): Zeiger laufen im Browser, Streamlit liefert nur die
 #   Index-Tagesänderungen — als Fragment alle 60 s, die Uhr lädt dabei nicht neu. Eigener Klapp-Schalter.
 # ======================================================================
-WC_SYMS = ("^FTSE", "^N225", "^GSPC", "^IXIC", "^GDAXI")
+WC_SYMS = ("^FTSE", "^N225", "^GSPC", "^GDAXI")   # v5.38: genau ein Index je Börse (Nasdaq entfernt)
 
 
 def _toggle_wc():

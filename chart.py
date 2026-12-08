@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.37"
+CHART_VERSION = "5.38"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.37"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.38"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1196,48 +1196,44 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 # ======================================================================
 #   Eigene Komponente (declare_component, Datei im temporären Ordner, Name mit Inhalts-Hash → nie veralteter
 #   Browser-Cache). Die Zeiger laufen komplett im Browser (Sekundenzeiger springt mechanisch mit kurzem Nachfedern);
-#   Streamlit liefert nur die Index-Tagesänderungen (FTSE 100, Nikkei 225, S&P 500, Nasdaq, DAX) — neue Werte kommen
-#   per streamlit:render ohne Neuladen des iframes. Öffnungsstatus inkl. Tokio-Mittagspause und Überlappungen,
-#   Session-Zeitleiste in Berliner Zeit. Reguläre Handelszeiten, Börsenfeiertage nicht berücksichtigt.
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="2">
+#   Streamlit liefert nur die Index-Tagesänderungen (FTSE 100, Nikkei 225, S&P 500, DAX 40) — neue Werte kommen
+#   per streamlit:render ohne Neuladen des iframes. v5.38: Zifferblätter ohne Schrift (Flaggen-Medaille 12 Uhr,
+#   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
+#   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
+#   Overlap-Zeilen (Frankfurt × London, London × New York).
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="3">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
- href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+ href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap">
 <style>
 html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-system,sans-serif;color:#E6E9EE;
  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 *{box-sizing:border-box}
-/* v5.36 — Umgebung: dunkle Glasfläche, vier Zonen-Glows (London / New York Mitternachtsblau, Tokio Indigo,
-   Frankfurt Petrol), feine Guilloché-Rosette und ein langsamer Lichtschimmer */
-.wrap{position:relative;overflow:hidden;border-radius:16px;padding:18px 16px 14px;background:#06080C;
+/* v5.36 / v5.38 — dunkle Glasfläche, Zonen-Glows (London Königsblau, Tokio Indigo, New York Azur, Frankfurt Petrol),
+   Guilloché-Rosette, langsamer Lichtschimmer. Nur transform / opacity animiert (GPU, schont den iPad-Akku). */
+.wrap{position:relative;overflow:hidden;border-radius:18px;padding:18px 20px 18px;background:#06080C;
  border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
 .amb{position:absolute;inset:0;pointer-events:none}
-/* v5.37 (Owner): Zonenfarben deutlich sichtbar und schimmernd — London Königsblau, Tokio Indigo-Violett,
-   New York Azur, Frankfurt Petrol. Nur transform/opacity animiert (läuft auf der GPU, schont den iPad-Akku). */
 .zg{position:absolute;width:95%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);mix-blend-mode:screen;
  will-change:transform,opacity;animation:drift 14s ease-in-out infinite alternate}
-.zg.l{left:6%;top:12%;background:radial-gradient(circle,rgba(77,124,255,.55),rgba(77,124,255,.16) 38%,transparent 66%)}
-.zg.t{left:94%;top:12%;background:radial-gradient(circle,rgba(155,123,255,.52),rgba(155,123,255,.15) 38%,transparent 66%);
+.zg.l{left:6%;top:10%;background:radial-gradient(circle,rgba(77,124,255,.55),rgba(77,124,255,.16) 38%,transparent 66%)}
+.zg.t{left:94%;top:10%;background:radial-gradient(circle,rgba(155,123,255,.52),rgba(155,123,255,.15) 38%,transparent 66%);
  animation-duration:17s;animation-delay:-5s}
-.zg.n{left:6%;top:52%;background:radial-gradient(circle,rgba(47,168,255,.50),rgba(47,168,255,.14) 38%,transparent 66%);
+.zg.n{left:6%;top:42%;background:radial-gradient(circle,rgba(47,168,255,.50),rgba(47,168,255,.14) 38%,transparent 66%);
  animation-duration:19s;animation-delay:-9s}
-.zg.f{left:94%;top:52%;background:radial-gradient(circle,rgba(25,194,174,.50),rgba(25,194,174,.14) 38%,transparent 66%);
+.zg.f{left:94%;top:42%;background:radial-gradient(circle,rgba(25,194,174,.50),rgba(25,194,174,.14) 38%,transparent 66%);
  animation-duration:15s;animation-delay:-3s}
 @keyframes drift{0%{transform:translate(-50%,-50%) scale(.9);opacity:.6}50%{opacity:1}
  100%{transform:translate(-46%,-54%) scale(1.08);opacity:.8}}
-.halos{position:absolute;inset:2.3%;border-radius:50%;overflow:hidden;pointer-events:none}
-.halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
- mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
-@keyframes halo{0%{opacity:.5;transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
-.guil{position:absolute;left:50%;top:44%;width:150%;aspect-ratio:1/1;transform:translate(-50%,-50%);opacity:.9;
+.guil{position:absolute;left:50%;top:34%;width:150%;aspect-ratio:1/1;transform:translate(-50%,-50%);opacity:.9;
  animation:spin 260s linear infinite}
-.sheen{position:absolute;left:50%;top:44%;width:170%;aspect-ratio:1/1;transform:translate(-50%,-50%);
+.sheen{position:absolute;left:50%;top:34%;width:170%;aspect-ratio:1/1;transform:translate(-50%,-50%);
  background:conic-gradient(from 0deg,transparent 0 38%,rgba(255,255,255,.045) 46%,transparent 54%,transparent 88%,
  rgba(120,170,255,.035) 94%,transparent 100%);animation:spin 26s linear infinite}
 @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:12px}
-.case{position:relative;width:min(100%,640px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
+.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
+.case{position:relative;width:min(100%,620px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
  background:conic-gradient(from 200deg,#4a525e,#c9cfd8 7%,#7d8693 15%,#3a414c 27%,#aab2be 39%,#5d6672 51%,
  #d7dce3 61%,#6a7380 73%,#2f353e 86%,#9aa3af 94%,#4a525e);
  box-shadow:0 28px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.28)}
@@ -1249,32 +1245,101 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   repeating-linear-gradient(-45deg,rgba(0,0,0,.35) 0 3px,transparent 3px 6px);
  background-blend-mode:normal,normal,multiply;
  box-shadow:inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
+.halos{position:absolute;inset:2.3%;border-radius:50%;overflow:hidden;pointer-events:none}
+.halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+ mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
+@keyframes halo{0%{opacity:.5;transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
 #sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #sv text{font-family:Inter,system-ui,sans-serif}
-#sv .lbl{paint-order:stroke;stroke:#0d1015;stroke-width:7px;stroke-linejoin:round}
-.foot{width:min(100%,640px);display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;
+/* Info-Karten: je Börse eine, gleiche Anordnung wie die Sub-Uhren */
+.cards{width:min(100%,620px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.card{position:relative;overflow:hidden;border-radius:12px;padding:10px 12px 9px;
+ background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+ background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--z) 20%,transparent),transparent 62%),
+  linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+ border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 2px 0 var(--z)}
+.card .r1{display:flex;align-items:center;gap:7px;min-width:0}
+.card .fl{width:24px;height:16px;border-radius:3px;flex:0 0 auto;box-shadow:0 0 0 1px rgba(255,255,255,.2);overflow:hidden}
+.card .nm{font-weight:600;font-size:13.5px;white-space:nowrap}
+.card .ex{font-size:11px;color:#8D96A5;letter-spacing:.04em;white-space:nowrap}
+.card .tag{display:none;font-size:10px;color:#F8D48C;border:1px solid rgba(245,181,68,.5);border-radius:999px;padding:0 6px;
+ white-space:nowrap;flex:0 0 auto}
+.card .tag.on{display:inline-block}
+.card .pill{margin-left:auto;font-size:10.5px;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;
+ border:1px solid #5B6270;color:#9AA3B2;background:#171b22;white-space:nowrap}
+.card .pill.open{border-color:#22AB94;color:#7EE2CF;background:#0f2b27;box-shadow:0 0 10px rgba(34,171,148,.35)}
+.card .pill.lunch,.card .pill.hol{border-color:#F5B544;color:#F8D48C;background:#2d2410}
+.card .r2{display:flex;align-items:baseline;gap:6px;margin-top:7px;min-width:0}
+.card .tm{font:600 13px 'JetBrains Mono',ui-monospace,monospace;color:#EEF1F5;white-space:nowrap}
+.card .tz{font-size:11px;color:#8D96A5;white-space:nowrap}
+.card .cd{margin-left:auto;white-space:nowrap;color:#C4CAD4;font-size:11.5px;font-variant-numeric:tabular-nums}
+.card .r3{display:flex;align-items:baseline;justify-content:space-between;margin-top:7px;padding-top:6px;
+ border-top:1px solid rgba(255,255,255,.07);font-size:12px}
+.card .ix{color:#9AA3B2}
+.card .pv{font:700 13.5px 'JetBrains Mono',ui-monospace,monospace;color:#9AA3B2}
+.foot{width:min(100%,620px);display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;
  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);
- font-size:12.5px;line-height:1.4;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.foot .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#22AB94;box-shadow:0 0 10px #22AB94}
-.foot .dot.off{background:#5B6270;box-shadow:none}
+ font-size:12.5px;line-height:1.45}
+.foot .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#5B6270}
+.foot .dot.on{background:#22AB94;box-shadow:0 0 10px #22AB94}
+.foot .dot.ov{background:#F5B544;box-shadow:0 0 10px #F5B544}
 .foot b{font-weight:600}
 .foot .mut{color:#9AA3B2}
-.tl{width:min(100%,640px);display:flex;flex-direction:column;gap:5px;padding:2px 2px 0}
-.tl .hd{display:flex;justify-content:space-between;font-size:11px;color:#9AA3B2;letter-spacing:.02em}
-.tl .row{display:grid;grid-template-columns:74px minmax(0,1fr);align-items:center;gap:8px}
-.tl .nm{font-size:11.5px;color:#C4CAD4;white-space:nowrap}
-.tl .tr{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.045);overflow:hidden}
-.tl .bar{position:absolute;top:0;bottom:0;border-radius:6px;opacity:.55}
+.tl{width:min(100%,620px);display:flex;flex-direction:column;gap:4px;padding:2px 2px 0}
+.tl .hd{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#9AA3B2;margin-bottom:2px}
+.tl .row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:8px}
+.tl .nm{font-size:11.5px;color:#C4CAD4;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.tl .nm svg{width:16px;height:11px;border-radius:2px;overflow:hidden;flex:0 0 auto}
+.tl .row.ov .nm{color:#F8D48C;font-weight:600}
+.tl .tr{position:relative;height:11px;border-radius:6px;background:rgba(255,255,255,.045);overflow:hidden}
+.tl .bar{position:absolute;top:0;bottom:0;border-radius:6px;opacity:.5}
 .tl .bar.on{opacity:1;box-shadow:0 0 10px currentColor}
-.tl .axis{position:relative;height:14px;margin-left:82px;font:500 10px 'JetBrains Mono',ui-monospace,monospace;color:#7F8896}
+.tl .row.ov .bar{background:repeating-linear-gradient(135deg,#F5B544 0 6px,#d99a2b 6px 12px);opacity:.85}
+.tl .row.ov .bar.on{opacity:1;box-shadow:0 0 12px rgba(245,181,68,.8)}
+.tl .axis{position:relative;height:14px;margin-left:100px;font:500 10px 'JetBrains Mono',ui-monospace,monospace;color:#7F8896}
 .tl .axis span{position:absolute;transform:translateX(-50%)}
-.tl .stack{position:relative}
-.tl .now{position:absolute;top:-2px;bottom:-2px;width:2px;background:#FF5A5F;box-shadow:0 0 8px #FF5A5F;border-radius:1px}
-.tl .ovl{position:absolute;top:-2px;bottom:-2px;background:rgba(245,181,68,.10);border-left:1px dashed rgba(245,181,68,.55);
- border-right:1px dashed rgba(245,181,68,.55)}
-.note{font-size:10.5px;color:#7F8896;text-align:center}
+.tl .stack{position:relative;display:flex;flex-direction:column;gap:4px}
+.tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;background:#FF5A5F;box-shadow:0 0 8px #FF5A5F;border-radius:1px}
+.tl .sep{height:1px;margin:2px 0 1px 100px;background:rgba(255,255,255,.08)}
+.tl .info{font-size:11.5px;color:#C4CAD4;margin-top:4px;line-height:1.5}
+.tl .info b{color:#F8D48C;font-weight:600}
+.note{font-size:10.5px;color:#7F8896;text-align:center;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.guil,.sheen,.zg,.halo{animation:none}}
 </style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <clipPath id="fl-uk-s"><path d="M0,0 v30 h60 v-30 z"/></clipPath>
+  <clipPath id="fl-uk-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath>
+ </defs>
+ <symbol id="fl-uk" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice">
+  <g clip-path="url(#fl-uk-s)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/>
+   <path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/>
+   <path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#fl-uk-t)" stroke="#C8102E" stroke-width="4"/>
+   <path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/>
+   <path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g>
+ </symbol>
+ <symbol id="fl-jp" viewBox="0 0 30 20" preserveAspectRatio="xMidYMid slice">
+  <rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#BC002D"/>
+ </symbol>
+ <symbol id="fl-us" viewBox="0 0 38 20" preserveAspectRatio="xMidYMid slice">
+  <rect width="38" height="20" fill="#B22234"/>
+  <path d="M0,1.54h38v1.54h-38z M0,4.62h38v1.54h-38z M0,7.69h38v1.54h-38z M0,10.77h38v1.54h-38z M0,13.85h38v1.54h-38z
+   M0,16.92h38v1.54h-38z" fill="#fff"/>
+  <rect width="15.2" height="10.77" fill="#3C3B6E"/>
+  <g fill="#fff"><circle cx="1.9" cy="1.6" r=".55"/><circle cx="4.7" cy="1.6" r=".55"/><circle cx="7.6" cy="1.6" r=".55"/>
+   <circle cx="10.4" cy="1.6" r=".55"/><circle cx="13.3" cy="1.6" r=".55"/><circle cx="3.3" cy="3.7" r=".55"/>
+   <circle cx="6.1" cy="3.7" r=".55"/><circle cx="9" cy="3.7" r=".55"/><circle cx="11.8" cy="3.7" r=".55"/>
+   <circle cx="1.9" cy="5.4" r=".55"/><circle cx="4.7" cy="5.4" r=".55"/><circle cx="7.6" cy="5.4" r=".55"/>
+   <circle cx="10.4" cy="5.4" r=".55"/><circle cx="13.3" cy="5.4" r=".55"/><circle cx="3.3" cy="7.3" r=".55"/>
+   <circle cx="6.1" cy="7.3" r=".55"/><circle cx="9" cy="7.3" r=".55"/><circle cx="11.8" cy="7.3" r=".55"/>
+   <circle cx="1.9" cy="9.2" r=".55"/><circle cx="4.7" cy="9.2" r=".55"/><circle cx="7.6" cy="9.2" r=".55"/>
+   <circle cx="10.4" cy="9.2" r=".55"/><circle cx="13.3" cy="9.2" r=".55"/></g>
+ </symbol>
+ <symbol id="fl-de" viewBox="0 0 5 3" preserveAspectRatio="xMidYMid slice">
+  <rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#DD0000"/>
+  <rect y="2" width="5" height="1" fill="#FFCE00"/>
+ </symbol>
+</svg>
 <div class="wrap" id="wrap">
  <div class="amb">
   <div class="zg l"></div><div class="zg t"></div><div class="zg n"></div><div class="zg f"></div>
@@ -1285,39 +1350,76 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   <div class="case" role="img" aria-label="World clock: London, Tokyo, New York, Frankfurt">
    <div class="dial"></div>
    <div class="halos">
-    <div class="halo" style="left:28.6%;top:28.6%;animation-delay:0s;background:radial-gradient(circle closest-side,transparent 0 74%,
-     rgba(77,124,255,.9) 79%,rgba(77,124,255,.45) 86%,rgba(77,124,255,.14) 94%,transparent 100%)"></div>
-    <div class="halo" style="left:71.4%;top:28.6%;animation-delay:-2s;background:radial-gradient(circle closest-side,transparent 0 74%,
-     rgba(155,123,255,.9) 79%,rgba(155,123,255,.45) 86%,rgba(155,123,255,.14) 94%,transparent 100%)"></div>
-    <div class="halo" style="left:28.6%;top:71.4%;animation-delay:-3.5s;background:radial-gradient(circle closest-side,transparent 0 74%,
-     rgba(47,168,255,.9) 79%,rgba(47,168,255,.45) 86%,rgba(47,168,255,.14) 94%,transparent 100%)"></div>
-    <div class="halo" style="left:71.4%;top:71.4%;animation-delay:-1s;background:radial-gradient(circle closest-side,transparent 0 74%,
-     rgba(25,194,174,.9) 79%,rgba(25,194,174,.45) 86%,rgba(25,194,174,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:28.6%;top:28.6%;animation-delay:0s;background:radial-gradient(circle closest-side,
+     transparent 0 74%,rgba(77,124,255,.9) 79%,rgba(77,124,255,.45) 86%,rgba(77,124,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:71.4%;top:28.6%;animation-delay:-2s;background:radial-gradient(circle closest-side,
+     transparent 0 74%,rgba(155,123,255,.9) 79%,rgba(155,123,255,.45) 86%,rgba(155,123,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:28.6%;top:71.4%;animation-delay:-3.5s;background:radial-gradient(circle closest-side,
+     transparent 0 74%,rgba(47,168,255,.9) 79%,rgba(47,168,255,.45) 86%,rgba(47,168,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:71.4%;top:71.4%;animation-delay:-1s;background:radial-gradient(circle closest-side,
+     transparent 0 74%,rgba(25,194,174,.9) 79%,rgba(25,194,174,.45) 86%,rgba(25,194,174,.14) 94%,transparent 100%)"></div>
    </div>
    <svg id="sv" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
   </div>
-  <div class="foot" id="foot"><span class="dot off"></span><span>…</span></div>
+  <div class="cards" id="cards"></div>
+  <div class="foot" id="foot"><span class="dot"></span><span>…</span></div>
   <div class="tl" id="tl"></div>
-  <div class="note" id="note">Index moves live from Yahoo Finance · regular trading hours, exchange holidays not included</div>
+  <div class="note">Regular trading hours (LSE 08:00–16:30, TSE 09:00–11:30 / 12:30–15:30, NYSE 09:30–16:00,
+   Xetra 09:00–17:30, each local time) · official holiday and early-close calendars 2026–2027 · index moves from
+   Yahoo Finance</div>
  </div>
 </div>
 <script>
 (function(){
   var NS = "http://www.w3.org/2000/svg";
   var GREEN = "#22AB94", RED = "#F7525F", AMBER = "#F5B544", GREY = "#5B6270";
-  // Börsen: reguläre Handelszeiten in Ortszeit (Minuten seit Mitternacht), Tokio mit Mittagspause
+  // Börsen: reguläre Handelszeiten in Ortszeit (Minuten seit Mitternacht), Tokio mit Mittagspause. Genau ein Leitindex.
   var C = [
-    {id: "LON", name: "London", flag: "🇬🇧", tz: "Europe/London", s: [[480, 990]],
-     ix: [["^FTSE", "FTSE 100"]], x: 296, y: 296, col: "#4D7CFF", edge: "#101b40"},
-    {id: "TYO", name: "Tokyo", flag: "🇯🇵", tz: "Asia/Tokyo", s: [[540, 690], [750, 930]],
-     ix: [["^N225", "Nikkei 225"]], x: 704, y: 296, col: "#9B7BFF", edge: "#1d1542"},
-    {id: "NYC", name: "New York", flag: "🇺🇸", tz: "America/New_York", s: [[570, 960]],
-     ix: [["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"]], x: 296, y: 704, col: "#2FA8FF", edge: "#08233f"},
-    {id: "FRA", name: "Frankfurt", flag: "🇩🇪", tz: "Europe/Berlin", s: [[540, 1050]],
-     ix: [["^GDAXI", "DAX"]], x: 704, y: 704, col: "#19C2AE", edge: "#06302d"}
+    {id: "LON", name: "London", ex: "LSE", tz: "Europe/London", loc: "en-GB", fl: "fl-uk", s: [[480, 990]],
+     ix: ["^FTSE", "FTSE 100"], x: 296, y: 296, col: "#4D7CFF", edge: "#101b40"},
+    {id: "TYO", name: "Tokyo", ex: "TSE", tz: "Asia/Tokyo", loc: "en-GB", abbr: "JST", fl: "fl-jp", s: [[540, 690], [750, 930]],
+     ix: ["^N225", "Nikkei 225"], x: 704, y: 296, col: "#9B7BFF", edge: "#1d1542"},
+    {id: "NYC", name: "New York", ex: "NYSE", tz: "America/New_York", loc: "en-US", fl: "fl-us", s: [[570, 960]],
+     ix: ["^GSPC", "S&P 500"], x: 296, y: 704, col: "#2FA8FF", edge: "#08233f"},
+    {id: "FRA", name: "Frankfurt", ex: "Xetra", tz: "Europe/Berlin", loc: "en-GB", fl: "fl-de", s: [[540, 1050]],
+     ix: ["^GDAXI", "DAX 40"], x: 704, y: 704, col: "#19C2AE", edge: "#06302d"}
   ];
-  var R = 170;                                   // Radius der Sub-Zifferblätter (viewBox 1000)
-  var Q = {}, reduce = false;
+  var BY = {}; C.forEach(function(c){ BY[c.id] = c; });
+  // Offizielle Feiertags- und Frühschluss-Kalender (NYSE, londonstockexchange.com, Deutsche Börse, JPX) 2026–2027
+  var HOL = {
+    LON: {"2026-01-01": "New Year's Day", "2026-04-03": "Good Friday", "2026-04-06": "Easter Monday",
+      "2026-05-04": "Early May bank holiday", "2026-05-25": "Spring bank holiday", "2026-08-31": "Summer bank holiday",
+      "2026-12-25": "Christmas Day", "2026-12-28": "Boxing Day (substitute)", "2027-01-01": "New Year's Day",
+      "2027-03-26": "Good Friday", "2027-03-29": "Easter Monday", "2027-05-03": "Early May bank holiday",
+      "2027-05-31": "Spring bank holiday", "2027-08-30": "Summer bank holiday", "2027-12-27": "Christmas Day (substitute)",
+      "2027-12-28": "Boxing Day (substitute)"},
+    TYO: {"2026-01-01": "New Year's Day", "2026-01-02": "Market holiday", "2026-01-12": "Coming of Age Day",
+      "2026-02-11": "National Foundation Day", "2026-02-23": "Emperor's Birthday", "2026-03-20": "Vernal Equinox",
+      "2026-04-29": "Showa Day", "2026-05-04": "Greenery Day", "2026-05-05": "Children's Day",
+      "2026-05-06": "Constitution Day (observed)", "2026-07-20": "Marine Day", "2026-08-11": "Mountain Day",
+      "2026-09-21": "Respect for the Aged Day", "2026-09-22": "National holiday", "2026-09-23": "Autumnal Equinox",
+      "2026-10-12": "Sports Day", "2026-11-03": "Culture Day", "2026-11-23": "Labor Thanksgiving Day",
+      "2026-12-31": "Market holiday", "2027-01-01": "New Year's Day", "2027-01-11": "Coming of Age Day",
+      "2027-02-11": "National Foundation Day", "2027-02-23": "Emperor's Birthday", "2027-03-22": "Vernal Equinox (observed)",
+      "2027-04-29": "Showa Day", "2027-05-03": "Constitution Day", "2027-05-04": "Greenery Day",
+      "2027-05-05": "Children's Day", "2027-07-19": "Marine Day", "2027-08-11": "Mountain Day",
+      "2027-09-20": "Respect for the Aged Day", "2027-09-23": "Autumnal Equinox", "2027-10-11": "Sports Day",
+      "2027-11-03": "Culture Day", "2027-11-23": "Labor Thanksgiving Day", "2027-12-31": "Market holiday"},
+    NYC: {"2026-01-01": "New Year's Day", "2026-01-19": "Martin Luther King Jr. Day", "2026-02-16": "Washington's Birthday",
+      "2026-04-03": "Good Friday", "2026-05-25": "Memorial Day", "2026-06-19": "Juneteenth",
+      "2026-07-03": "Independence Day (observed)", "2026-09-07": "Labor Day", "2026-11-26": "Thanksgiving Day",
+      "2026-12-25": "Christmas Day", "2027-01-01": "New Year's Day", "2027-01-18": "Martin Luther King Jr. Day",
+      "2027-02-15": "Washington's Birthday", "2027-03-26": "Good Friday", "2027-05-31": "Memorial Day",
+      "2027-06-18": "Juneteenth (observed)", "2027-07-05": "Independence Day (observed)", "2027-09-06": "Labor Day",
+      "2027-11-25": "Thanksgiving Day", "2027-12-24": "Christmas Day (observed)"},
+    FRA: {"2026-01-01": "New Year's Day", "2026-04-03": "Good Friday", "2026-04-06": "Easter Monday",
+      "2026-05-01": "Labour Day", "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day",
+      "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-03-26": "Good Friday",
+      "2027-03-29": "Easter Monday", "2027-12-24": "Christmas Eve", "2027-12-31": "New Year's Eve"}
+  };
+  var EARLY = {LON: {"2026-12-24": 750, "2026-12-31": 750, "2027-12-24": 750, "2027-12-31": 750},
+    NYC: {"2026-11-27": 780, "2026-12-24": 780, "2027-11-26": 780}};
+  var R = 170, Q = {}, reduce = false;
   try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
 
   function el(tag, attrs, parent, text){
@@ -1328,6 +1430,71 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     return n;
   }
   function pt(cx, cy, r, deg){ var a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+  function z2(n){ return (n < 10 ? "0" : "") + n; }
+
+  // ---------- Zeitzonen (IANA, Sommer-/Winterzeit automatisch über Intl)
+  var WD = {Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6}, FMT = {}, ABF = {};
+  function parts(tz, ms){
+    var f = FMT[tz] || (FMT[tz] = new Intl.DateTimeFormat("en-GB", {timeZone: tz, hourCycle: "h23", weekday: "short",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"}));
+    var o = {};
+    f.formatToParts(new Date(ms)).forEach(function(p){ o[p.type] = p.value; });
+    return {wd: WD[o.weekday], y: +o.year, mo: +o.month, d: +o.day, h: +o.hour % 24, m: +o.minute, s: +o.second};
+  }
+  function offMin(tz, ms){ var p = parts(tz, ms);
+    return (Date.UTC(p.y, p.mo - 1, p.d, p.h, p.m, p.s) - Math.floor(ms / 1000) * 1000) / 60000; }
+  function wallToUtc(tz, y, mo, d, min){          // Ortszeit (Börse) → UTC-Millisekunden, DST-sicher (2 Schritte)
+    var g = Date.UTC(y, mo - 1, d) + min * 60000, t = g - offMin(tz, g) * 60000;
+    return g - offMin(tz, t) * 60000;
+  }
+  function tzName(tz, loc, ms){
+    var f = ABF[tz + loc] || (ABF[tz + loc] = new Intl.DateTimeFormat(loc, {timeZone: tz, timeZoneName: "short"}));
+    var n = ""; f.formatToParts(new Date(ms)).forEach(function(p){ if (p.type === "timeZoneName") n = p.value; });
+    return n;
+  }
+  function ymd(y, mo, d){ return y + "-" + z2(mo) + "-" + z2(d); }
+  function addDays(y, mo, d, n){ var t = new Date(Date.UTC(y, mo - 1, d + n));
+    return {y: t.getUTCFullYear(), mo: t.getUTCMonth() + 1, d: t.getUTCDate(), wd: t.getUTCDay()}; }
+  function segs(c, y, mo, d, wd){                  // Handelsabschnitte eines Börsentags (leer: Wochenende / Feiertag)
+    if (wd < 1 || wd > 5) return {list: [], why: "Weekend"};
+    var k = ymd(y, mo, d), h = HOL[c.id][k];
+    if (h) return {list: [], why: h, hol: true};
+    var L = c.s.map(function(s){ return [s[0], s[1]]; }), e = EARLY[c.id] && EARLY[c.id][k];
+    if (e) L[L.length - 1][1] = e;
+    return {list: L, early: !!e};
+  }
+  function status(c, now){
+    var p = parts(c.tz, now), sg = segs(c, p.y, p.mo, p.d, p.wd), L = sg.list, wall = p.h * 60 + p.m + p.s / 60;
+    var st = {p: p, day: sg};
+    for (var i = 0; i < L.length; i++) {
+      if (wall >= L[i][0] && wall < L[i][1]) {
+        st.code = "OPEN"; st.open = true; st.until = wallToUtc(c.tz, p.y, p.mo, p.d, L[i][1]);
+        st.lbl = i < L.length - 1 ? "Lunch in " : "Closes in "; st.early = sg.early && i === L.length - 1;
+        return st;
+      }
+    }
+    if (L.length > 1 && wall >= L[0][1] && wall < L[1][0]) {
+      st.code = "LUNCH"; st.lunch = true; st.until = wallToUtc(c.tz, p.y, p.mo, p.d, L[1][0]); st.lbl = "Reopens in ";
+      return st;
+    }
+    st.code = sg.hol ? "HOLIDAY" : "CLOSED";
+    st.why = L.length ? (wall < L[0][0] ? "Opens today" : "Closed for the day") : sg.why;
+    for (var dd = 0; dd < 15; dd++) {
+      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd);
+      if (!g.list.length || (dd === 0 && wall >= g.list[0][0])) continue;
+      st.until = wallToUtc(c.tz, t.y, t.mo, t.d, g.list[0][0]); st.lbl = "Opens in ";
+      return st;
+    }
+    return st;
+  }
+  function fmtCd(sec){
+    sec = Math.max(0, Math.floor(sec));
+    var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    if (d) return d + "d " + h + "h " + z2(m) + "m";
+    if (h) return h + "h " + z2(m) + "m " + z2(s) + "s";
+    return m + "m " + z2(s) + "s";
+  }
+  function hm(min){ min = Math.round(min); return z2(Math.floor(min / 60) % 24) + ":" + z2(min % 60); }
 
   // ---------- Guilloché-Rosette im Hintergrund
   (function(){
@@ -1350,79 +1517,49 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     '<radialGradient id="cap" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#f3f5f8"/><stop offset=".55" stop-color="#9aa3af"/>' +
     '<stop offset="1" stop-color="#3b424c"/></radialGradient>' +
     '<linearGradient id="hand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f99a6"/>' +
-    '<stop offset=".5" stop-color="#f1f4f7"/>' +
-    '<stop offset="1" stop-color="#9aa3af"/></linearGradient>' +
+    '<stop offset=".5" stop-color="#f1f4f7"/><stop offset="1" stop-color="#9aa3af"/></linearGradient>' +
     '<linearGradient id="xh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9fb2cc" stop-opacity="0"/>' +
     '<stop offset=".5" stop-color="#9fb2cc" stop-opacity=".45"/><stop offset="1" stop-color="#9fb2cc" stop-opacity="0"/></linearGradient>' +
     '<filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/>' +
     '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
     '<filter id="lume" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/>' +
     '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>';
-
-  // Rehaut / Minutenring des Hauptzifferblatts
   for (var i = 0; i < 120; i++) {
     var big = i % 10 === 0, mid = i % 2 === 0;
     var a = pt(500, 500, 474, i * 3), b = pt(500, 500, big ? 446 : mid ? 458 : 464, i * 3);
     el("line", {x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: big ? "#dfe4ea" : "rgba(200,208,220,.38)",
       "stroke-width": big ? 3.2 : 1.1, "stroke-linecap": "round"}, sv);
   }
-  // Fadenkreuz
   el("rect", {x: 40, y: 499, width: 920, height: 2, fill: "url(#xh)"}, sv);
   el("rect", {x: 40, y: 499, width: 920, height: 2, fill: "url(#xh)", transform: "rotate(90 500 500)"}, sv);
-  for (var k = -3; k <= 3; k++) { if (!k) continue;
-    el("line", {x1: 500 + k * 22, y1: 492, x2: 500 + k * 22, y2: 508, stroke: "rgba(159,178,204,.35)", "stroke-width": 1}, sv);
-    el("line", {x1: 492, y1: 500 + k * 22, x2: 508, y2: 500 + k * 22, stroke: "rgba(159,178,204,.35)", "stroke-width": 1}, sv); }
-  // Markenzug oben / unten
   el("text", {x: 500, y: 112, "text-anchor": "middle", "font-size": 22, "font-weight": 700, "letter-spacing": 7,
     fill: "#dfe4ea"}, sv, "PULSE");
   el("text", {x: 500, y: 140, "text-anchor": "middle", "font-size": 13, "letter-spacing": 4, fill: "#8d96a5"}, sv,
     "GLOBAL SESSIONS");
-  el("text", {x: 500, y: 892, "text-anchor": "middle", "font-size": 13, "letter-spacing": 4, fill: "#8d96a5"}, sv,
-    "WORLD TIME · AUTOMATIC");
 
-  // Sub-Zifferblätter (Totalisatoren)
+  // Sub-Zifferblätter: nur Indizes und Zeiger — keine Schrift im Zeigerbereich (nichts wird durchkreuzt).
+  // Flagge als Medaille auf dem Rand bei 12 Uhr, Indexwert als Plakette bei 6 Uhr — beide außerhalb der Zeigerreichweite.
   C.forEach(function(c){
     var g = el("g", {}, sv);
     c.ring = el("circle", {cx: c.x, cy: c.y, r: R + 10, fill: "none", stroke: GREY, "stroke-width": 3.5,
       "stroke-opacity": .5}, g);
-    el("circle", {cx: c.x, cy: c.y, r: R + 3, fill: "url(#ring)"}, g);               // polierter Rand
-    // v5.37: Zifferblatt zum Rand hin in der Zonenfarbe getönt + feiner farbiger Zonenring
+    el("circle", {cx: c.x, cy: c.y, r: R + 3, fill: "url(#ring)"}, g);
     defs.insertAdjacentHTML("beforeend", '<radialGradient id="face_' + c.id + '" cx="50%" cy="40%" r="62%">' +
       '<stop offset="0" stop-color="#1d222a"/><stop offset=".62" stop-color="#12151b"/>' +
-      '<stop offset="1" stop-color="' + c.edge + '"/></radialGradient>');
+      '<stop offset="1" stop-color="' + c.edge + '"/></radialGradient>' +
+      '<clipPath id="md_' + c.id + '"><circle cx="' + c.x + '" cy="' + (c.y - R - 6) + '" r="20"/></clipPath>');
     el("circle", {cx: c.x, cy: c.y, r: R, fill: "url(#face_" + c.id + ")"}, g);
-    el("circle", {cx: c.x, cy: c.y, r: R - 5, fill: "none", stroke: c.col, "stroke-opacity": .6, "stroke-width": 2.2}, g);
     for (var j = 1; j <= 15; j++) el("circle", {cx: c.x, cy: c.y, r: j * 10.5, fill: "none",
-      stroke: "rgba(255,255,255,.035)", "stroke-width": .8}, g);                   // Guilloché-Ringe
+      stroke: "rgba(255,255,255,.035)", "stroke-width": .8}, g);
     el("circle", {cx: c.x, cy: c.y, r: R - 2, fill: "none", stroke: "rgba(0,0,0,.7)", "stroke-width": 5}, g);
+    el("circle", {cx: c.x, cy: c.y, r: R - 5, fill: "none", stroke: c.col, "stroke-opacity": .6, "stroke-width": 2.2}, g);
     for (var t = 0; t < 60; t++) {
       var hr = t % 5 === 0, p1 = pt(c.x, c.y, R - 12, t * 6), p2 = pt(c.x, c.y, hr ? R - 34 : R - 22, t * 6);
       el("line", {x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], stroke: hr ? "#e8ecf1" : "rgba(214,221,230,.42)",
-        "stroke-width": hr ? (t === 0 ? 6 : 4.2) : 1.4, "stroke-linecap": "round"}, g);
-      if (hr) { var p3 = pt(c.x, c.y, R - 30, t * 6);
+        "stroke-width": hr ? 4.2 : 1.4, "stroke-linecap": "round"}, g);
+      if (hr && t % 15 !== 0) { var p3 = pt(c.x, c.y, R - 30, t * 6);
         el("circle", {cx: p3[0], cy: p3[1], r: 2.2, fill: "#c9f7e4", filter: "url(#lume)"}, g); }
     }
-    // Status-Pille, Countdown, Stadt, Index-Performance
-    // Zeiger-Ebene zuerst, Beschriftung darüber (mit dunklem Rand) — Stadt und Prozentwerte bleiben immer lesbar
-    var gh = el("g", {}, g);
-    c.pill = el("rect", {x: c.x - 52, y: c.y - 118, width: 104, height: 28, rx: 14, fill: "#171b22",
-      stroke: GREY, "stroke-width": 1.2}, g);
-    c.pillT = el("text", {x: c.x, y: c.y - 98, "text-anchor": "middle", "font-size": 17, "font-weight": 700,
-      "letter-spacing": 2.5, fill: "#9aa3b2"}, g, "—");
-    c.cd = el("text", {x: c.x, y: c.y - 64, "text-anchor": "middle", "font-size": 20, fill: "#9aa3b2", "class": "lbl"}, g, "");
-    c.tm = el("text", {x: c.x, y: c.y - 39, "text-anchor": "middle", "font-size": 19, fill: "#8d96a5", "class": "lbl",
-      "font-family": "JetBrains Mono, ui-monospace, monospace"}, g, "");
-    el("text", {x: c.x, y: c.y + 40, "text-anchor": "middle", "font-size": 31, "font-weight": 600, fill: "#eef1f5",
-      "class": "lbl"}, g, c.flag + " " + c.name);
-    c.pf = [];
-    c.ix.forEach(function(ix, n){
-      var t2 = el("text", {x: c.x, y: c.y + 75 + n * 27, "text-anchor": "middle", "font-size": n ? 21 : 23,
-        fill: "#c4cad4", "class": "lbl"}, g);
-      el("tspan", {fill: "#9aa3b2"}, t2, ix[1] + " ");
-      var val = el("tspan", {"font-weight": 700, fill: "#9aa3b2", "font-family": "JetBrains Mono, ui-monospace, monospace"}, t2, "…");
-      c.pf.push({sym: ix[0], val: val});
-    });
-    g = gh;
     // Zeiger
     c.hH = el("g", {}, g);
     el("path", {d: "M -8 14 L -5 -" + (R * .5) + " L 0 -" + (R * .5 + 12) + " L 5 -" + (R * .5) + " L 8 14 Z",
@@ -1430,148 +1567,182 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     el("path", {d: "M -2.4 -18 L -2 -" + (R * .5 - 4) + " L 2 -" + (R * .5 - 4) + " L 2.4 -18 Z", fill: "#c9f7e4",
       filter: "url(#lume)"}, c.hH);
     c.hM = el("g", {}, g);
-    el("path", {d: "M -6 16 L -3.6 -" + (R * .8) + " L 0 -" + (R * .8 + 12) + " L 3.6 -" + (R * .8) + " L 6 16 Z",
+    el("path", {d: "M -6 16 L -3.6 -" + (R * .78) + " L 0 -" + (R * .78 + 12) + " L 3.6 -" + (R * .78) + " L 6 16 Z",
       fill: "url(#hand)", stroke: "#2b3038", "stroke-width": 1}, c.hM);
-    el("path", {d: "M -1.8 -22 L -1.5 -" + (R * .8 - 4) + " L 1.5 -" + (R * .8 - 4) + " L 1.8 -22 Z", fill: "#c9f7e4",
+    el("path", {d: "M -1.8 -22 L -1.5 -" + (R * .78 - 4) + " L 1.5 -" + (R * .78 - 4) + " L 1.8 -22 Z", fill: "#c9f7e4",
       filter: "url(#lume)"}, c.hM);
     c.hS = el("g", {}, g);
-    el("line", {x1: 0, y1: 34, x2: 0, y2: -(R * .88), stroke: "#FF4B4B", "stroke-width": 2.4, "stroke-linecap": "round"}, c.hS);
+    el("line", {x1: 0, y1: 34, x2: 0, y2: -(R * .86), stroke: "#FF4B4B", "stroke-width": 2.4, "stroke-linecap": "round"}, c.hS);
     el("circle", {cx: 0, cy: 30, r: 7, fill: "#FF4B4B"}, c.hS);
-    el("circle", {cx: 0, cy: -(R * .74), r: 4.2, fill: "#ffd2d2", filter: "url(#lume)"}, c.hS);
+    el("circle", {cx: 0, cy: -(R * .72), r: 4.2, fill: "#ffd2d2", filter: "url(#lume)"}, c.hS);
     el("circle", {cx: c.x, cy: c.y, r: 10, fill: "url(#cap)", stroke: "#2b3038", "stroke-width": 1}, g);
     el("circle", {cx: c.x, cy: c.y, r: 3.4, fill: "#FF4B4B"}, g);
+    // Flaggen-Medaille (12 Uhr, auf dem Rand)
+    var my = c.y - R - 6;
+    el("circle", {cx: c.x, cy: my, r: 25, fill: "none", stroke: c.col, "stroke-opacity": .8, "stroke-width": 1.6,
+      filter: "url(#lume)"}, g);
+    el("circle", {cx: c.x, cy: my, r: 23, fill: "#0b0e12"}, g);
+    // Clip an einer Gruppe, nicht am <use> selbst (dessen x/y verschieben sonst auch die Clip-Form)
+    var gm = el("g", {"clip-path": "url(#md_" + c.id + ")"}, g);
+    el("use", {href: "#" + c.fl, x: c.x - 20, y: my - 20, width: 40, height: 40}, gm);
+    el("circle", {cx: c.x, cy: my, r: 21.5, fill: "none", stroke: "url(#ring)", "stroke-width": 3}, g);
+    // Indexwert-Plakette (6 Uhr, auf dem Rand)
+    var py = c.y + R + 6;
+    c.pvBox = el("rect", {x: c.x - 64, y: py - 19, width: 128, height: 38, rx: 19, fill: "#0b0e12", stroke: GREY,
+      "stroke-width": 1.4}, g);
+    c.pvT = el("text", {x: c.x, y: py + 8, "text-anchor": "middle", "font-size": 23, "font-weight": 700, fill: "#9aa3b2",
+      "font-family": "JetBrains Mono, ui-monospace, monospace"}, g, "…");
   });
-  // Zentrum: Medaillon mit Weltzeit (UTC)
-  el("circle", {cx: 500, cy: 500, r: 66, fill: "url(#face)", stroke: "url(#ring)", "stroke-width": 3}, sv);
-  el("text", {x: 500, y: 488, "text-anchor": "middle", "font-size": 13, "letter-spacing": 3, fill: "#8d96a5"}, sv, "UTC");
-  var utcT = el("text", {x: 500, y: 516, "text-anchor": "middle", "font-size": 22, "font-weight": 600, fill: "#eef1f5",
-    "font-family": "JetBrains Mono, ui-monospace, monospace"}, sv, "--:--");
+  // Zentrum: UTC-Referenz mit Sekunden und Datum
+  el("circle", {cx: 500, cy: 500, r: 72, fill: "url(#face)", stroke: "url(#ring)", "stroke-width": 3}, sv);
+  el("text", {x: 500, y: 474, "text-anchor": "middle", "font-size": 13, "letter-spacing": 3, fill: "#8d96a5"}, sv, "UTC");
+  var utcT = el("text", {x: 500, y: 508, "text-anchor": "middle", "font-size": 25, "font-weight": 600, fill: "#eef1f5",
+    "font-family": "JetBrains Mono, ui-monospace, monospace"}, sv, "--:--:--");
+  var utcD = el("text", {x: 500, y: 532, "text-anchor": "middle", "font-size": 12, "letter-spacing": 2, fill: "#8d96a5"}, sv, "");
 
-  // ---------- Zeit je Zeitzone
-  var FMT = {};
-  function parts(tz, d){
-    var f = FMT[tz] || (FMT[tz] = new Intl.DateTimeFormat("en-GB", {timeZone: tz, hourCycle: "h23", weekday: "short",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"}));
-    var o = {};
-    f.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
-    var h = +o.hour % 24;
-    return {wd: o.weekday, y: +o.year, mo: +o.month, d: +o.day, h: h, m: +o.minute, s: +o.second,
-      off: (Date.UTC(+o.year, +o.month - 1, +o.day, h, +o.minute, +o.second) - Math.floor(d.getTime() / 1000) * 1000) / 60000};
-  }
-  var WD = {Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0};
-  function fmtDur(min){ min = Math.max(0, Math.round(min)); var h = Math.floor(min / 60), m = min % 60;
-    if (h >= 24) return Math.floor(h / 24) + "d " + (h % 24) + "h";
-    return h ? h + "h " + (m < 10 ? "0" : "") + m + "m" : m + "m"; }
-  function status(c, p){
-    var wd = WD[p.wd], now = p.h * 60 + p.m + p.s / 60, work = wd >= 1 && wd <= 5;
-    if (work) {
-      for (var i = 0; i < c.s.length; i++) {
-        var a = c.s[i][0], b = c.s[i][1];
-        if (now >= a && now < b) {
-          var last = i === c.s.length - 1;
-          return {st: "OPEN", txt: (last ? "closes in " : "lunch in ") + fmtDur(b - now), open: true};
-        }
-      }
-      if (c.s.length > 1 && now >= c.s[0][1] && now < c.s[1][0])
-        return {st: "LUNCH", txt: "reopens in " + fmtDur(c.s[1][0] - now), open: false, lunch: true};
-    }
-    // nächste Eröffnung (heute später oder nächster Werktag)
-    for (var dd = 0; dd < 8; dd++) {
-      var w = (wd + dd) % 7;
-      if (w < 1 || w > 5) continue;
-      var st0 = c.s[0][0];
-      if (dd === 0 && now >= st0) continue;
-      return {st: "CLOSED", txt: "opens in " + fmtDur(dd * 1440 + st0 - now), open: false, wait: dd * 1440 + st0 - now};
-    }
-    return {st: "CLOSED", txt: "", open: false};
-  }
-
-  // ---------- Session-Zeitleiste (Berliner Zeit)
-  var tl = document.getElementById("tl");
-  tl.innerHTML = '<div class="hd"><span>Sessions today · Berlin time</span><span id="tlx"></span></div>';
-  var stack = document.createElement("div"); stack.className = "stack"; tl.appendChild(stack);
+  // ---------- Info-Karten (gleiche Anordnung wie die Uhren: London | Tokio / New York | Frankfurt)
+  var cards = document.getElementById("cards");
   C.forEach(function(c){
-    var row = document.createElement("div"); row.className = "row";
-    row.innerHTML = '<span class="nm">' + c.flag + " " + c.name + '</span><div class="tr"></div>';
-    stack.appendChild(row); c.track = row.lastChild;
+    var d = document.createElement("div");
+    d.className = "card"; d.style.setProperty("--z", c.col);
+    d.innerHTML = '<div class="r1"><svg class="fl" viewBox="0 0 30 20" aria-hidden="true"><use href="#' + c.fl +
+      '" width="30" height="20"/></svg><span class="nm">' + c.name + '</span><span class="ex">' + c.ex +
+      '</span><span class="tag">½ day</span><span class="pill">—</span></div>' +
+      '<div class="r2"><span class="tm">--:--:--</span><span class="tz"></span><span class="cd"></span></div>' +
+      '<div class="r3"><span class="ix">' + c.ix[1] + '</span><span class="pv">…</span></div>';
+    cards.appendChild(d);
+    c.k = {card: d, pill: d.querySelector(".pill"), tag: d.querySelector(".tag"), tm: d.querySelector(".tm"),
+      tz: d.querySelector(".tz"), cd: d.querySelector(".cd"), pv: d.querySelector(".pv")};
   });
-  var ov = document.createElement("div"); ov.className = "ovl"; stack.appendChild(ov);
+
+  // ---------- Session-Zeitleiste in der Ortszeit des Nutzers, mit Überlappungs-Zeilen
+  var UTZ = "Europe/Berlin";
+  try { UTZ = Intl.DateTimeFormat().resolvedOptions().timeZone || UTZ; } catch (e) {}
+  var tl = document.getElementById("tl");
+  tl.innerHTML = '<div class="hd"><span id="tlh">Sessions today</span><span id="tlx"></span></div>';
+  var stack = document.createElement("div"); stack.className = "stack"; tl.appendChild(stack);
+  function addRow(label, flag, ov){
+    var row = document.createElement("div"); row.className = "row" + (ov ? " ov" : "");
+    row.innerHTML = '<span class="nm">' + (flag ? '<svg viewBox="0 0 30 20" aria-hidden="true"><use href="#' + flag +
+      '" width="30" height="20"/></svg>' : "") + label + '</span><div class="tr"></div>';
+    stack.appendChild(row); return row.lastChild;
+  }
+  C.forEach(function(c){ c.track = addRow(c.name, c.fl, false); });
+  var sep = document.createElement("div"); sep.className = "sep"; stack.appendChild(sep);
+  var OV = [{a: "FRA", b: "LON", name: "Frankfurt × London", short: "FRA × LDN"},
+            {a: "LON", b: "NYC", name: "London × New York", short: "LDN × NY"}];
+  OV.forEach(function(o){ o.track = addRow(o.short, null, true); });
   var nowL = document.createElement("div"); nowL.className = "now"; stack.appendChild(nowL);
   var axis = document.createElement("div"); axis.className = "axis"; tl.appendChild(axis);
   for (var hh = 0; hh <= 24; hh += 3) { var sp = document.createElement("span");
-    sp.style.left = (hh / 24 * 100) + "%"; sp.textContent = (hh < 10 ? "0" : "") + hh; axis.appendChild(sp); }
-  function berlinSpans(c, P){
-    var out = [];
-    c.s.forEach(function(seg){
-      var a = seg[0] - P[c.id].off + P.FRA.off, b = seg[1] - P[c.id].off + P.FRA.off;
-      for (var sh = -1440; sh <= 1440; sh += 1440) {
-        var x = Math.max(0, a + sh), y = Math.min(1440, b + sh);
-        if (y > x) out.push([x, y]);
-      }
-    });
+    sp.style.left = (hh / 24 * 100) + "%"; sp.textContent = z2(hh); axis.appendChild(sp); }
+  var info = document.createElement("div"); info.className = "info"; tl.appendChild(info);
+  var TRK = 100;                                   // Breite der Namensspalte + Abstand (px)
+  function localMidnight(ms){ var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function spansLocal(c, now){
+    var p = parts(c.tz, now), mid = localMidnight(now), out = [];
+    for (var dd = -1; dd <= 1; dd++) {
+      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd);
+      g.list.forEach(function(s){
+        var a = (wallToUtc(c.tz, t.y, t.mo, t.d, s[0]) - mid) / 60000, b = (wallToUtc(c.tz, t.y, t.mo, t.d, s[1]) - mid) / 60000;
+        a = Math.max(0, a); b = Math.min(1440, b);
+        if (b > a) out.push([a, b]);
+      });
+    }
     return out;
   }
-  var tlKey = "";
-  function drawTimeline(P, S){
-    var key = C.map(function(c){ return P[c.id].off + (S[c.id].open ? "o" : "c"); }).join("|");
-    var trackL = 82;
-    if (key !== tlKey) {
-      tlKey = key;
-      C.forEach(function(c){
-        c.track.innerHTML = "";
-        berlinSpans(c, P).forEach(function(sp){
-          var b = document.createElement("div"); b.className = "bar" + (S[c.id].open ? " on" : "");
-          b.style.left = (sp[0] / 1440 * 100) + "%"; b.style.width = ((sp[1] - sp[0]) / 1440 * 100) + "%";
-          b.style.background = c.col; b.style.color = c.col; c.track.appendChild(b);
-        });
+  function inter(A, B){ var o = []; A.forEach(function(a){ B.forEach(function(b){
+    var x = Math.max(a[0], b[0]), y = Math.min(a[1], b[1]); if (y > x) o.push([x, y]); }); }); return o; }
+  function paint(track, spans, on, col){
+    track.innerHTML = "";
+    spans.forEach(function(sp){
+      var b = document.createElement("div"); b.className = "bar" + (on ? " on" : "");
+      b.style.left = (sp[0] / 1440 * 100) + "%"; b.style.width = ((sp[1] - sp[0]) / 1440 * 100) + "%";
+      if (col) { b.style.background = col; b.style.color = col; }
+      track.appendChild(b);
+    });
+  }
+  var tlKey = "", SP = {};
+  function drawTimeline(now, S){
+    var dkey = new Date(now).toDateString() + C.map(function(c){ return S[c.id].code; }).join("");
+    if (dkey !== tlKey) {
+      tlKey = dkey;
+      C.forEach(function(c){ SP[c.id] = spansLocal(c, now); paint(c.track, SP[c.id], S[c.id].open, c.col); });
+      var parts_ = [];
+      OV.forEach(function(o){
+        o.sp = inter(SP[o.a], SP[o.b]);
+        paint(o.track, o.sp, S[o.a].open && S[o.b].open, null);
+        if (o.sp.length) parts_.push("<b>" + o.name + "</b> " + o.sp.map(function(s){ return hm(s[0]) + "–" + hm(s[1]); }).join(", "));
       });
-      var L = berlinSpans(C[0], P)[0], N = berlinSpans(C[2], P)[0];
-      if (L && N && Math.min(L[1], N[1]) > Math.max(L[0], N[0])) {
-        var x0 = Math.max(L[0], N[0]), x1 = Math.min(L[1], N[1]);
-        ov.style.display = "block";
-        ov.style.left = "calc(" + trackL + "px + (100% - " + trackL + "px) * " + (x0 / 1440) + ")";
-        ov.style.width = "calc((100% - " + trackL + "px) * " + ((x1 - x0) / 1440) + ")";
-        ov.title = "London × New York overlap";
-      } else ov.style.display = "none";
+      info.innerHTML = parts_.length ? "Overlaps today: " + parts_.join(" · ") :
+        "No overlaps today — at least one of the exchanges is closed.";
+      document.getElementById("tlh").textContent = "Sessions today · your time (" + UTZ.replace("_", " ") + ", " +
+        tzName(UTZ, "en-GB", now) + ")";
     }
-    var bm = P.FRA.h * 60 + P.FRA.m + P.FRA.s / 60;
-    nowL.style.left = "calc(" + trackL + "px + (100% - " + trackL + "px) * " + (bm / 1440) + " - 1px)";
-    document.getElementById("tlx").textContent = (P.FRA.h < 10 ? "0" : "") + P.FRA.h + ":" + (P.FRA.m < 10 ? "0" : "") + P.FRA.m;
+    var lp = parts(UTZ, now), lm = lp.h * 60 + lp.m + lp.s / 60;
+    nowL.style.left = "calc(" + TRK + "px + (100% - " + TRK + "px) * " + (lm / 1440) + " - 1px)";
+    document.getElementById("tlx").textContent = z2(lp.h) + ":" + z2(lp.m) + ":" + z2(lp.s);
   }
 
-  // ---------- Fußzeile: wer ist offen, Überlappung, nächste Eröffnung
+  // ---------- Statuszeile: aktive Sessions, laufender Overlap, nächste Eröffnung (live, sekundengenau)
   var foot = document.getElementById("foot");
-  function drawFoot(S){
-    var open = C.filter(function(c){ return S[c.id].open; });
-    var html;
+  function drawFoot(now, S){
+    var open = C.filter(function(c){ return S[c.id].open; }), html, dot = open.length ? "on" : "";
+    var left = function(c){ return fmtCd((S[c.id].until - now) / 1000); };
+    var nextOpen = C.filter(function(c){ return !S[c.id].open && S[c.id].until; })
+      .sort(function(a, b){ return S[a.id].until - S[b.id].until; })[0];
+    // gleiche Eröffnungszeit (z. B. London + Frankfurt 08:00 UTC) → in einer Angabe zusammenfassen
+    var same = nextOpen ? C.filter(function(c){ return !S[c.id].open && S[c.id].until &&
+      Math.abs(S[c.id].until - S[nextOpen.id].until) < 1000; }) : [];
+    var nx = nextOpen ? ' <span class="mut">· next: ' + same.map(function(c){ return c.name; }).join(" & ") + " " +
+      (same.length > 1 ? "open in " : S[nextOpen.id].lbl.toLowerCase()) + left(nextOpen) + "</span>" : "";
     if (S.LON.open && S.NYC.open) {
-      html = '<b>London × New York overlap</b> <span class="mut">· highest liquidity of the day · London ' +
-        S.LON.txt + "</span>";
+      var end = Math.min(S.LON.until, S.NYC.until);
+      html = "<b>London × New York overlap</b> <span class=\"mut\">· most liquid window of the day · ends in " +
+        fmtCd((end - now) / 1000) + (S.FRA.open ? " · Frankfurt also open" : "") + "</span>";
+      dot = "ov";
+    } else if (S.FRA.open && S.LON.open) {
+      html = "<b>Frankfurt × London overlap</b> <span class=\"mut\">· European main session</span>" +
+        (S.NYC.until && !S.NYC.open ? ' <span class="mut">· New York opens in ' + left(BY.NYC) + "</span>" : nx);
+      dot = "ov";
     } else if (open.length) {
-      html = "<b>Open now: " + open.map(function(c){ return c.name; }).join(", ") + "</b>";
-      if (S.LON.open && S.FRA.open) html += ' <span class="mut">· European session</span>';
-      var nx = C.filter(function(c){ return !S[c.id].open && S[c.id].wait != null; })
-        .sort(function(a, b){ return S[a.id].wait - S[b.id].wait; })[0];
-      if (nx) html += ' <span class="mut">· next: ' + nx.name + " " + S[nx.id].txt + "</span>";
+      html = "<b>Open now: " + open.map(function(c){ return c.name; }).join(", ") + "</b> <span class=\"mut\">· " +
+        open[0].name + " " + S[open[0].id].lbl.toLowerCase() + left(open[0]) + "</span>" + nx;
     } else {
-      var n2 = C.filter(function(c){ return S[c.id].wait != null; })
-        .sort(function(a, b){ return S[a.id].wait - S[b.id].wait; })[0];
-      html = "<b>All four exchanges closed</b>" + (S.TYO.lunch ? ' <span class="mut">· Tokyo lunch break</span>' : "") +
-        (n2 ? ' <span class="mut">· next: ' + n2.name + " " + S[n2.id].txt + "</span>" : "");
+      html = "<b>All four exchanges closed</b>" + (S.TYO.lunch ? ' <span class="mut">· Tokyo lunch break</span>' : "") + nx;
     }
-    foot.innerHTML = '<span class="dot' + (open.length ? "" : " off") + '"></span><span>' + html + "</span>";
+    var hol = C.filter(function(c){ return S[c.id].code === "HOLIDAY"; });
+    if (hol.length) html += ' <span class="mut">· holiday: ' + hol.map(function(c){ return c.name + " (" + S[c.id].why + ")"; })
+      .join(", ") + "</span>";
+    foot.innerHTML = '<span class="dot ' + dot + '"></span><span>' + html + "</span>";
   }
 
-  // ---------- Indexwerte (von Streamlit, Yahoo Finance)
+  // ---------- Karten + Ringe
+  function drawCards(now, S){
+    C.forEach(function(c){
+      var s = S[c.id], k = c.k, p = s.p;
+      k.tm.textContent = z2(p.h) + ":" + z2(p.m) + ":" + z2(p.s);
+      k.tz.textContent = c.abbr || tzName(c.tz, c.loc, now);
+      k.cd.textContent = s.until ? s.lbl + fmtCd((s.until - now) / 1000) : (s.why || "");
+      k.pill.textContent = s.code;
+      k.pill.className = "pill" + (s.open ? " open" : s.lunch ? " lunch" : s.code === "HOLIDAY" ? " hol" : "");
+      k.card.title = s.why ? c.name + ": " + s.why : "";
+      k.tag.className = "tag" + (s.day.early ? " on" : "");
+      var col = s.open ? GREEN : s.lunch ? AMBER : GREY;
+      c.ring.setAttribute("stroke", col);
+      c.ring.setAttribute("stroke-opacity", s.open ? 1 : s.lunch ? .85 : .35);
+      c.ring.setAttribute("filter", s.open || s.lunch ? "url(#glow)" : "");
+    });
+  }
+  // ---------- Indexwerte (von Streamlit, Yahoo Finance) — genau ein Leitindex je Börse
   function drawQuotes(){
     C.forEach(function(c){
-      c.pf.forEach(function(p){
-        var q = Q[p.sym];
-        if (q && isFinite(q.chg)) {
-          p.val.textContent = (q.chg > 0 ? "+" : q.chg < 0 ? "−" : "") + Math.abs(q.chg).toFixed(2) + "%";
-          p.val.setAttribute("fill", q.chg > 0 ? GREEN : q.chg < 0 ? RED : "#c4cad4");
-        } else { p.val.textContent = "n/a"; p.val.setAttribute("fill", "#7f8896"); }
-      });
+      var q = Q[c.ix[0]], ok = q && isFinite(q.chg);
+      var txt = ok ? (q.chg > 0 ? "+" : q.chg < 0 ? "−" : "") + Math.abs(q.chg).toFixed(2) + "%" : "n/a";
+      var col = !ok ? "#7f8896" : q.chg > 0 ? GREEN : q.chg < 0 ? RED : "#c4cad4";
+      c.pvT.textContent = txt; c.pvT.setAttribute("fill", col);
+      c.pvBox.setAttribute("stroke", ok ? col : GREY); c.pvBox.setAttribute("stroke-opacity", ok ? .75 : .5);
+      c.k.pv.textContent = txt; c.k.pv.style.color = col;
     });
   }
 
@@ -1583,44 +1754,35 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     if (t < d) { var p = t / d, c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
     var q = (t - d) / .14; return 1 + .018 * Math.sin(q * Math.PI * 2) * (1 - q);
   }
-  var P = {}, S = {}, lastSec = -1, lastMin = -1, lastBr = 0, settled = false;
+  var S = {}, lastSec = -1, lastBr = 0, settled = false;
+  var DN = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], MN = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG",
+    "SEP", "OCT", "NOV", "DEC"];
   function rot(g, deg, c){ g.setAttribute("transform", "translate(" + c.x + " " + c.y + ") rotate(" + deg.toFixed(2) + ")"); }
   function frame(){
     var now = Date.now(), sec = Math.floor(now / 1000), ms = now - sec * 1000;
     if (sec !== lastSec) {
       lastSec = sec;
-      var d = new Date(sec * 1000);
-      C.forEach(function(c){ P[c.id] = parts(c.tz, d); S[c.id] = status(c, P[c.id]); });
-      var u = d.getUTCHours(), um = d.getUTCMinutes();
-      utcT.textContent = (u < 10 ? "0" : "") + u + ":" + (um < 10 ? "0" : "") + um;
+      var t0 = sec * 1000;
+      C.forEach(function(c){ S[c.id] = status(c, t0); });
+      var d = new Date(t0);
+      utcT.textContent = z2(d.getUTCHours()) + ":" + z2(d.getUTCMinutes()) + ":" + z2(d.getUTCSeconds());
+      utcD.textContent = DN[d.getUTCDay()] + " " + z2(d.getUTCDate()) + " " + MN[d.getUTCMonth()];
       C.forEach(function(c){
-        var p = P[c.id], s = S[c.id];
+        var p = S[c.id].p;
         rot(c.hH, (p.h % 12 + p.m / 60 + p.s / 3600) * 30, c);
         rot(c.hM, (p.m + p.s / 60) * 6, c);
-        c.tm.textContent = (p.h < 10 ? "0" : "") + p.h + ":" + (p.m < 10 ? "0" : "") + p.m + ":" + (p.s < 10 ? "0" : "") + p.s;
-        var col = s.open ? GREEN : s.lunch ? AMBER : GREY;
-        c.pillT.textContent = s.st; c.pillT.setAttribute("fill", s.open ? "#7ee2cf" : s.lunch ? "#f8d48c" : "#9aa3b2");
-        c.pill.setAttribute("stroke", col);
-        c.pill.setAttribute("fill", s.open ? "#0f2b27" : s.lunch ? "#2d2410" : "#171b22");      // deckend: Zeiger laufen darunter
-        c.ring.setAttribute("stroke", col);
-        c.ring.setAttribute("stroke-opacity", s.open ? 1 : s.lunch ? .85 : .35);
-        c.ring.setAttribute("filter", s.open || s.lunch ? "url(#glow)" : "");
-        c.cd.textContent = s.txt;
       });
-      var curMin = Math.floor(sec / 60);
-      if (curMin !== lastMin) { lastMin = curMin; drawFoot(S); }
-      drawTimeline(P, S);
+      drawCards(t0, S); drawFoot(t0, S); drawTimeline(t0, S);
     }
     if (ms < 420 || reduce) {
       var e = tick(ms / 1000);
-      C.forEach(function(c){ var p = P[c.id]; rot(c.hS, (p.s - 1 + e) * 6, c); });
+      C.forEach(function(c){ rot(c.hS, (S[c.id].p.s - 1 + e) * 6, c); });
       settled = false;
-    } else if (!settled) {                       // nach dem Nachfedern exakt auf der Sekunde stehen
+    } else if (!settled) {
       settled = true;
-      C.forEach(function(c){ rot(c.hS, P[c.id].s * 6, c); });
+      C.forEach(function(c){ rot(c.hS, S[c.id].p.s * 6, c); });
     }
-    // offene Börsen: Statusring atmet leicht (höchstens ~12× pro Sekunde neu gesetzt — schont den Akku)
-    if (!reduce && now - lastBr > 80) {
+    if (!reduce && now - lastBr > 80) {             // offene Börsen: Statusring atmet leicht
       lastBr = now;
       var br = .72 + .28 * Math.sin(now / 900);
       C.forEach(function(c){ if (S[c.id] && S[c.id].open) c.ring.setAttribute("stroke-opacity", br.toFixed(3)); });
@@ -1632,18 +1794,16 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); } catch (e) {} }
   var lastH = 0;
   function fit(){ var h = Math.ceil(document.getElementById("wrap").getBoundingClientRect().height) + 2;
-    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } tlKey = ""; }
+    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } }
   window.addEventListener("message", function(ev){
     var d = ev.data || {};
     if (d.type !== "streamlit:render") return;
-    var a = d.args || {};
-    Q = a.q || {};
-    drawQuotes();
-    fit();
+    Q = (d.args || {}).q || {};
+    drawQuotes(); fit();
   });
   window.addEventListener("resize", fit);
   if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById("wrap"));
-  window.__pulseClockSet = function(q){ Q = q || {}; drawQuotes(); };    // für Tests
+  window.__pulseClockSet = function(q){ Q = q || {}; drawQuotes(); };    // für Tests / Rückfall ohne Komponente
   drawQuotes();
   requestAnimationFrame(frame);
   send("streamlit:componentReady", {apiVersion: 1});

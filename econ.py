@@ -41,7 +41,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları boş kalır
     mc = None
 
-ECON_VERSION = "5.37"
+ECON_VERSION = "5.38"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"

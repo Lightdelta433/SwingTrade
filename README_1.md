@@ -1,4 +1,24 @@
-# Pulse — Market Dashboard (Streamlit) · v5.37 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.38 · Backtest Lab v1.3
+
+## Neu in v5.38 (Deutsch) — Weltzeituhr perfektioniert: Zeiten, Overlaps, Clean-Design
+
+**Dateien:** `chart.py` (Uhr, Meta `pulse-clock` 3), `app.py` (Indexliste, Leiste mittig), übrige Module nur
+Versionsnummer, `pulse_chart/index.html` (Meta 5.38), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Kollisionsfreie Zifferblätter: auf den Sub-Uhren nur noch Striche und Zeiger. Flagge (als SVG, keine Emojis) als
+  Medaille über 12 Uhr, Indexwert als Plakette unter 6 Uhr — beide außerhalb der Zeigerreichweite.
+* Genau ein Index je Börse: FTSE 100, Nikkei 225, S&P 500, DAX 40 (Nasdaq entfernt).
+* Zeiten über IANA-Zeitzonen inkl. Sommer-/Winterzeit (GMT/BST, EST/EDT, CET/CEST, JST); in der Mitte UTC-Referenz
+  mit Datum.
+* Info-Karten je Börse: Ortszeit + Zeitzone, Status OPEN / LUNCH / CLOSED / HOLIDAY und sekundengenauer Countdown
+  („Closes in“ / „Opens in“ / „Reopens in“), der Wochenenden und Feiertage überspringt.
+* Offizielle Feiertags- und Frühschluss-Kalender 2026–2027 (NYSE, LSE, JPX, Xetra), z. B. Heiligabend: LSE schließt
+  12:30, NYSE 13:00 („½ day“), Xetra geschlossen.
+* Zeitleiste in deiner Ortszeit mit eigenen Overlap-Zeilen „FRA × LDN“ und „LDN × NY“ (gold), Jetzt-Linie und
+  Infozeile „Overlaps today“.
+* Dynamische Statuszeile: laufende Überschneidung mit Restzeit, offene Börsen, nächster Start.
+* Klapp-Leiste „Global Trading Clocks“ exakt mittig, Block etwas höher, mehr Innenabstand — nichts klebt am Rand.
+  Reiner Klick-Knopf, keine Tastatur auf dem iPad.
 
 ## Neu in v5.37 (Deutsch) — Weltzeituhr: sichtbare, schimmernde Zonenfarben
 

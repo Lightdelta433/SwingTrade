@@ -149,6 +149,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   zone colours London #4D7CFF, Tokyo #9B7BFF, New York #2FA8FF, Frankfurt #19C2AE — breathing halo per sub-dial
   (`.halos` clipped to the dial, `radial-gradient(circle closest-side …)`), stronger drifting corner glows (`.zg`),
   zone-tinted faces (`face_<id>`) and a thin zone ring; only transform / opacity are animated.
+  v5.38 (owner): sub-dials carry only ticks and hands — SVG flag medal above 12 and value plate below 6 sit outside
+  the hands' reach; never put text on a dial again. Exactly one index per exchange: `WC_SYMS` = ^FTSE ^N225 ^GSPC
+  ^GDAXI (Nasdaq removed). Times via IANA zones (`wallToUtc`, DST-safe), UTC reference in the centre. Info cards
+  (`.cards`): local time + zone, OPEN / LUNCH / CLOSED / HOLIDAY, live countdown that skips weekends and holidays.
+  `HOL` / `EARLY` hold the official 2026–2027 holiday and early-close calendars (NYSE, LSE, JPX, Xetra) — extend them
+  for 2028. Timeline in the viewer's local time with overlap rows FRA × LDN and LDN × NY plus an info line. Toggle bar
+  centred (arrow absolutely positioned), block `margin-top:-6px`.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
