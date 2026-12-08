@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.36"
+CHART_VERSION = "5.37"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.36"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.37"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1199,7 +1199,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Streamlit liefert nur die Index-Tagesänderungen (FTSE 100, Nikkei 225, S&P 500, Nasdaq, DAX) — neue Werte kommen
 #   per streamlit:render ohne Neuladen des iframes. Öffnungsstatus inkl. Tokio-Mittagspause und Überlappungen,
 #   Session-Zeitleiste in Berliner Zeit. Reguläre Handelszeiten, Börsenfeiertage nicht berücksichtigt.
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="1">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="2">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1212,11 +1212,24 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
    Frankfurt Petrol), feine Guilloché-Rosette und ein langsamer Lichtschimmer */
 .wrap{position:relative;overflow:hidden;border-radius:16px;padding:18px 16px 14px;background:#06080C;
  border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
-.amb{position:absolute;inset:0;pointer-events:none;
- background:radial-gradient(62% 52% at 0% 0%,rgba(40,66,128,.34),transparent 72%),
-  radial-gradient(62% 52% at 100% 0%,rgba(76,54,170,.30),transparent 72%),
-  radial-gradient(62% 52% at 0% 100%,rgba(22,56,120,.34),transparent 72%),
-  radial-gradient(62% 52% at 100% 100%,rgba(12,98,106,.30),transparent 72%)}
+.amb{position:absolute;inset:0;pointer-events:none}
+/* v5.37 (Owner): Zonenfarben deutlich sichtbar und schimmernd — London Königsblau, Tokio Indigo-Violett,
+   New York Azur, Frankfurt Petrol. Nur transform/opacity animiert (läuft auf der GPU, schont den iPad-Akku). */
+.zg{position:absolute;width:95%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);mix-blend-mode:screen;
+ will-change:transform,opacity;animation:drift 14s ease-in-out infinite alternate}
+.zg.l{left:6%;top:12%;background:radial-gradient(circle,rgba(77,124,255,.55),rgba(77,124,255,.16) 38%,transparent 66%)}
+.zg.t{left:94%;top:12%;background:radial-gradient(circle,rgba(155,123,255,.52),rgba(155,123,255,.15) 38%,transparent 66%);
+ animation-duration:17s;animation-delay:-5s}
+.zg.n{left:6%;top:52%;background:radial-gradient(circle,rgba(47,168,255,.50),rgba(47,168,255,.14) 38%,transparent 66%);
+ animation-duration:19s;animation-delay:-9s}
+.zg.f{left:94%;top:52%;background:radial-gradient(circle,rgba(25,194,174,.50),rgba(25,194,174,.14) 38%,transparent 66%);
+ animation-duration:15s;animation-delay:-3s}
+@keyframes drift{0%{transform:translate(-50%,-50%) scale(.9);opacity:.6}50%{opacity:1}
+ 100%{transform:translate(-46%,-54%) scale(1.08);opacity:.8}}
+.halos{position:absolute;inset:2.3%;border-radius:50%;overflow:hidden;pointer-events:none}
+.halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+ mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
+@keyframes halo{0%{opacity:.5;transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
 .guil{position:absolute;left:50%;top:44%;width:150%;aspect-ratio:1/1;transform:translate(-50%,-50%);opacity:.9;
  animation:spin 260s linear infinite}
 .sheen{position:absolute;left:50%;top:44%;width:170%;aspect-ratio:1/1;transform:translate(-50%,-50%);
@@ -1260,16 +1273,27 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 .tl .ovl{position:absolute;top:-2px;bottom:-2px;background:rgba(245,181,68,.10);border-left:1px dashed rgba(245,181,68,.55);
  border-right:1px dashed rgba(245,181,68,.55)}
 .note{font-size:10.5px;color:#7F8896;text-align:center}
-@media (prefers-reduced-motion:reduce){.guil,.sheen{animation:none}}
+@media (prefers-reduced-motion:reduce){.guil,.sheen,.zg,.halo{animation:none}}
 </style></head><body>
 <div class="wrap" id="wrap">
  <div class="amb">
+  <div class="zg l"></div><div class="zg t"></div><div class="zg n"></div><div class="zg f"></div>
   <svg class="guil" viewBox="-200 -200 400 400" aria-hidden="true" id="guil"></svg>
   <div class="sheen"></div>
  </div>
  <div class="inner">
   <div class="case" role="img" aria-label="World clock: London, Tokyo, New York, Frankfurt">
    <div class="dial"></div>
+   <div class="halos">
+    <div class="halo" style="left:28.6%;top:28.6%;animation-delay:0s;background:radial-gradient(circle closest-side,transparent 0 74%,
+     rgba(77,124,255,.9) 79%,rgba(77,124,255,.45) 86%,rgba(77,124,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:71.4%;top:28.6%;animation-delay:-2s;background:radial-gradient(circle closest-side,transparent 0 74%,
+     rgba(155,123,255,.9) 79%,rgba(155,123,255,.45) 86%,rgba(155,123,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:28.6%;top:71.4%;animation-delay:-3.5s;background:radial-gradient(circle closest-side,transparent 0 74%,
+     rgba(47,168,255,.9) 79%,rgba(47,168,255,.45) 86%,rgba(47,168,255,.14) 94%,transparent 100%)"></div>
+    <div class="halo" style="left:71.4%;top:71.4%;animation-delay:-1s;background:radial-gradient(circle closest-side,transparent 0 74%,
+     rgba(25,194,174,.9) 79%,rgba(25,194,174,.45) 86%,rgba(25,194,174,.14) 94%,transparent 100%)"></div>
+   </div>
    <svg id="sv" viewBox="0 0 1000 1000" aria-hidden="true"></svg>
   </div>
   <div class="foot" id="foot"><span class="dot off"></span><span>…</span></div>
@@ -1284,13 +1308,13 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   // Börsen: reguläre Handelszeiten in Ortszeit (Minuten seit Mitternacht), Tokio mit Mittagspause
   var C = [
     {id: "LON", name: "London", flag: "🇬🇧", tz: "Europe/London", s: [[480, 990]],
-     ix: [["^FTSE", "FTSE 100"]], x: 296, y: 296, col: "#6C9BF5"},
+     ix: [["^FTSE", "FTSE 100"]], x: 296, y: 296, col: "#4D7CFF", edge: "#101b40"},
     {id: "TYO", name: "Tokyo", flag: "🇯🇵", tz: "Asia/Tokyo", s: [[540, 690], [750, 930]],
-     ix: [["^N225", "Nikkei 225"]], x: 704, y: 296, col: "#A08CFF"},
+     ix: [["^N225", "Nikkei 225"]], x: 704, y: 296, col: "#9B7BFF", edge: "#1d1542"},
     {id: "NYC", name: "New York", flag: "🇺🇸", tz: "America/New_York", s: [[570, 960]],
-     ix: [["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"]], x: 296, y: 704, col: "#45B5F0"},
+     ix: [["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"]], x: 296, y: 704, col: "#2FA8FF", edge: "#08233f"},
     {id: "FRA", name: "Frankfurt", flag: "🇩🇪", tz: "Europe/Berlin", s: [[540, 1050]],
-     ix: [["^GDAXI", "DAX"]], x: 704, y: 704, col: "#2EC4B6"}
+     ix: [["^GDAXI", "DAX"]], x: 704, y: 704, col: "#19C2AE", edge: "#06302d"}
   ];
   var R = 170;                                   // Radius der Sub-Zifferblätter (viewBox 1000)
   var Q = {}, reduce = false;
@@ -1362,7 +1386,12 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     c.ring = el("circle", {cx: c.x, cy: c.y, r: R + 10, fill: "none", stroke: GREY, "stroke-width": 3.5,
       "stroke-opacity": .5}, g);
     el("circle", {cx: c.x, cy: c.y, r: R + 3, fill: "url(#ring)"}, g);               // polierter Rand
-    el("circle", {cx: c.x, cy: c.y, r: R, fill: "url(#face)"}, g);
+    // v5.37: Zifferblatt zum Rand hin in der Zonenfarbe getönt + feiner farbiger Zonenring
+    defs.insertAdjacentHTML("beforeend", '<radialGradient id="face_' + c.id + '" cx="50%" cy="40%" r="62%">' +
+      '<stop offset="0" stop-color="#1d222a"/><stop offset=".62" stop-color="#12151b"/>' +
+      '<stop offset="1" stop-color="' + c.edge + '"/></radialGradient>');
+    el("circle", {cx: c.x, cy: c.y, r: R, fill: "url(#face_" + c.id + ")"}, g);
+    el("circle", {cx: c.x, cy: c.y, r: R - 5, fill: "none", stroke: c.col, "stroke-opacity": .6, "stroke-width": 2.2}, g);
     for (var j = 1; j <= 15; j++) el("circle", {cx: c.x, cy: c.y, r: j * 10.5, fill: "none",
       stroke: "rgba(255,255,255,.035)", "stroke-width": .8}, g);                   // Guilloché-Ringe
     el("circle", {cx: c.x, cy: c.y, r: R - 2, fill: "none", stroke: "rgba(0,0,0,.7)", "stroke-width": 5}, g);

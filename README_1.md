@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.36 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.37 · Backtest Lab v1.3
+
+## Neu in v5.37 (Deutsch) — Weltzeituhr: sichtbare, schimmernde Zonenfarben
+
+**Dateien:** `chart.py` (Uhr, Meta `pulse-clock` 2), übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.37), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Jede Börse hat jetzt eine klar erkennbare Zonenfarbe: London Königsblau, Tokio Indigo-Violett, New York Azur,
+  Frankfurt Petrol.
+* Um jede Sub-Uhr liegt ein leuchtender Lichtschein in ihrer Farbe, der langsam „atmet“ (jede Zone in einem anderen
+  Takt); die Ecken-Glows im Hintergrund sind kräftiger und wandern sanft.
+* Zifferblätter zum Rand hin in der Zonenfarbe getönt, dazu ein feiner farbiger Zonenring; die Session-Zeitleiste
+  nutzt dieselben Farben.
+* Nur Transformation/Deckkraft animiert (läuft auf der Grafikkarte, schont den iPad-Akku); bei „Bewegung reduzieren“
+  steht alles still.
 
 ## Neu in v5.36 (Deutsch) — Mechanische 4-in-1-Weltzeituhr („Global Trading Clocks“)
 
