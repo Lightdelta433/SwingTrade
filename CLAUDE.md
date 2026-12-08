@@ -145,7 +145,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   index day changes (`WC_SYMS` ^FTSE ^N225 ^GSPC ^IXIC ^GDAXI via `md.get_quotes`, real values only, else "n/a") from
   the fragment `world_clock_live` (run_every 60 s) — new args never reload the iframe. Toggle bar: `st.button` key
   `wc_tog` in container `wc_open` / `wc_closed`, state `ss["show_world_clock"]` (default open), arrow ▾ / ▴ via CSS.
-  No pre-market / after-hours states on the clock (v5.27 rule).
+  No pre-market / after-hours states on the clock (v5.27 rule). v5.37 (owner: colours must be clearly visible):
+  zone colours London #4D7CFF, Tokyo #9B7BFF, New York #2FA8FF, Frankfurt #19C2AE — breathing halo per sub-dial
+  (`.halos` clipped to the dial, `radial-gradient(circle closest-side …)`), stronger drifting corner glows (`.zg`),
+  zone-tinted faces (`face_<id>`) and a thin zone ring; only transform / opacity are animated.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
