@@ -1,4 +1,15 @@
-# Pulse — Market Dashboard (Streamlit) · v5.38 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.39 · Backtest Lab v1.3
+
+## Neu in v5.39 (Deutsch) — Weltzeituhr ohne Balken-Zeitleiste
+
+**Dateien:** `chart.py` (Uhr, Meta `pulse-clock` 4), `app.py` und übrige Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.39), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Die Session-Zeitleiste mit den Balken (London, Tokyo, New York, Frankfurt, FRA × LDN, LDN × NY) samt Kopfzeile
+  und Stundenachse ist entfernt.
+* Uhr, Hintergrund, die vier Börsen-Karten, Statuszeile, „Overlaps today …“ und der Hinweis darunter bleiben
+  unverändert; „Overlaps today“ sitzt jetzt mit gleichmäßigem Abstand direkt unter der Statuszeile, bündig mit
+  deren Text.
 
 ## Neu in v5.38 (Deutsch) — Weltzeituhr perfektioniert: Zeiten, Overlaps, Clean-Design
 
