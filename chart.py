@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.40"
+CHART_VERSION = "5.41"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.40"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.41"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1774,18 +1774,23 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 </script></body></html>"""
 
 
+# v5.41: Hash des HTML im Komponenten-Namen UND als Cache-Schlüssel — sonst liefert st.cache_resource nach einem
+#   Update die alte Komponente und Browser zeigen die alte Uhr (gleiche URL /component/…pulse_clock/index.html).
+import hashlib as _hl
+_CLOCK_H = _hl.sha1(_CLOCK_HTML.encode("utf-8")).hexdigest()[:10]
+
+
 @st.cache_resource(show_spinner=False)
-def _clock_component():
+def _clock_component(h=None):
+    h = h or _CLOCK_H
     try:
-        import hashlib
-        d = os.path.join(tempfile.gettempdir(),
-                         "pulse_clock_" + hashlib.sha1(_CLOCK_HTML.encode("utf-8")).hexdigest()[:10])
+        d = os.path.join(tempfile.gettempdir(), "pulse_clock_" + h)
         os.makedirs(d, exist_ok=True)
         fp = os.path.join(d, "index.html")
         if not os.path.isfile(fp):
             with open(fp, "w", encoding="utf-8") as f:
                 f.write(_CLOCK_HTML)
-        return components.declare_component("pulse_clock", path=d)
+        return components.declare_component("pulse_clock_" + h, path=d)
     except Exception:
         return None
 
@@ -1794,7 +1799,7 @@ def world_clock(quotes, key="world_clock"):
     """v5.36: Weltzeituhr. quotes = {'^FTSE': {'chg': 0.85}, …} (nur echte Werte; fehlende zeigt die Uhr als n/a)."""
     q = {k: {"chg": float(v["chg"])} for k, v in (quotes or {}).items()
          if isinstance(v, dict) and v.get("chg") is not None and np.isfinite(v["chg"])}
-    comp = _clock_component()
+    comp = _clock_component(_CLOCK_H)
     if comp is not None:
         try:
             comp(key=key, default=None, q=q)

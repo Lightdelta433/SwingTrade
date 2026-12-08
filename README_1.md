@@ -1,4 +1,14 @@
-# Pulse — Market Dashboard (Streamlit) · v5.40 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.41 · Backtest Lab v1.3
+
+## Neu in v5.41 (Deutsch) — Weltzeituhr aktualisiert sich nach Updates wieder
+
+**Dateien:** `chart.py` (`_clock_component`), übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.41), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Fehler behoben: Nach einem Update zeigte die laufende App weiter die alte Uhr, egal wie oft man neu lud
+  (`st.cache_resource` lieferte die alte Komponente). Jetzt steckt der Inhalts-Hash im Komponenten-Namen und im
+  Cache-Schlüssel — neue Uhr-Versionen erscheinen ohne Reboot. Damit werden v5.39 (ohne Balken-Zeitleiste) und
+  v5.40 (Bronze-Lünette, Städtenamen) sichtbar.
 
 ## Neu in v5.40 (Deutsch) — Weltzeituhr: Vintage-Lünette in Bronze/Champagner-Gold
 
