@@ -1,4 +1,9 @@
-# Pulse — Market Dashboard (Streamlit) · v5.42 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.3
+
+## Neu in v5.43 (Deutsch) — rechte Spalte scrollt wieder normal
+
+* Auf Wunsch zurückgenommen: Indicators + Watchlist bleiben nicht mehr neben der Uhr stehen, beide Spalten scrollen
+  wieder synchron mit der Seite (Leerraum rechts neben der Uhr ist gewollt). Alles andere aus v5.42 bleibt.
 
 ## Neu in v5.42 (Deutsch) — Weltzeituhr: größer, mittig, Gold-Akzente, rechte Spalte läuft mit
 
