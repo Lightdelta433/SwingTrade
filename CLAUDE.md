@@ -163,6 +163,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   upper part of each sub-dial — nothing else.
   v5.41: `_clock_component(h)` is cached per content hash (`_CLOCK_H`) and declared as `pulse_clock_<hash>` — keep
   both, otherwise `st.cache_resource` serves the old component after an update and the live app shows the old clock.
+  v5.42 (owner): clock larger (`.wrap` padding 16px 10px, `.case` / cards max 720 px, equal 16 px top / bottom /
+  gap); toggle bar full column width, text centred, no extra margins; city names gold `#D9B877` (dial watermark
+  fill-opacity .45, bar via `.st-key-wc_tog button p span`). Markets right column is wrapped in
+  `st.container(key="mk_right")`; its `stLayoutWrapper` is sticky (top 4.25rem, max-height 100vh − 5rem, scrolls
+  inside) so Indicators + Watchlist stay beside the clock.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.

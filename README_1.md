@@ -1,4 +1,17 @@
-# Pulse — Market Dashboard (Streamlit) · v5.41 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.42 · Backtest Lab v1.3
+
+## Neu in v5.42 (Deutsch) — Weltzeituhr: größer, mittig, Gold-Akzente, rechte Spalte läuft mit
+
+**Dateien:** `app.py` (Leiste, rechte Spalte), `chart.py` (Uhr, Meta `pulse-clock` 6), übrige Module nur
+Versionsnummer, `pulse_chart/index.html` (Meta 5.42), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Uhr größer: Rand links/rechts im Uhr-Container von 20 auf 10 px, Höchstbreite 720 px (Karten wachsen mit);
+  oben und unten je 16 px, gleicher Abstand zwischen Uhr und Karten.
+* Leiste „Global Trading Clocks“ über die ganze Spaltenbreite, Text exakt mittig, gleicher Abstand zu Top Movers
+  und Uhr.
+* Städtenamen in Gold: im Zifferblatt (dezent, Deckkraft 0,45) und in der Leiste.
+* Rechter Leerraum: Indicators + Watchlist bleiben beim Scrollen neben der Uhr stehen (sticky); ist die Spalte
+  höher als der Bildschirm, scrollt sie innen.
 
 ## Neu in v5.41 (Deutsch) — Weltzeituhr aktualisiert sich nach Updates wieder
 
