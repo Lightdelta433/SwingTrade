@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.41"
+CHART_VERSION = "5.42"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.41"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.42"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="5">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="6">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1212,7 +1212,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 *{box-sizing:border-box}
 /* v5.36 / v5.38 — dunkle Glasfläche, Zonen-Glows (London Königsblau, Tokio Indigo, New York Azur, Frankfurt Petrol),
    Guilloché-Rosette, langsamer Lichtschimmer. Nur transform / opacity animiert (GPU, schont den iPad-Akku). */
-.wrap{position:relative;overflow:hidden;border-radius:18px;padding:18px 20px 18px;background:#06080C;
+.wrap{position:relative;overflow:hidden;border-radius:18px;padding:16px 10px 16px;background:#06080C;
  border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
 .amb{position:absolute;inset:0;pointer-events:none}
 .zg{position:absolute;width:95%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);mix-blend-mode:screen;
@@ -1232,8 +1232,8 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
  background:conic-gradient(from 0deg,transparent 0 38%,rgba(255,255,255,.045) 46%,transparent 54%,transparent 88%,
  rgba(120,170,255,.035) 94%,transparent 100%);animation:spin 26s linear infinite}
 @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
-.case{position:relative;width:min(100%,620px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
+.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px}
+.case{position:relative;width:min(100%,720px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
  background:radial-gradient(circle at 30% 20%,rgba(255,238,196,.42),transparent 40%),
   radial-gradient(circle at 74% 84%,rgba(12,6,0,.5),transparent 46%),
   repeating-conic-gradient(rgba(255,234,186,.2) 0 .9deg,rgba(38,20,4,.34) .9deg 1.8deg),
@@ -1257,7 +1257,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 #sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #sv text{font-family:Inter,system-ui,sans-serif}
 /* Info-Karten: je Börse eine, gleiche Anordnung wie die Sub-Uhren */
-.cards{width:min(100%,620px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cards{width:min(100%,720px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .card{position:relative;overflow:hidden;border-radius:12px;padding:10px 12px 9px;
  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
  background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--z) 20%,transparent),transparent 62%),
@@ -1282,7 +1282,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
  border-top:1px solid rgba(255,255,255,.07);font-size:12px}
 .card .ix{color:#9AA3B2}
 .card .pv{font:700 13.5px 'JetBrains Mono',ui-monospace,monospace;color:#9AA3B2}
-.foot{width:min(100%,620px);display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;
+.foot{width:min(100%,720px);display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;
  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);
  font-size:12.5px;line-height:1.45}
 .foot .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#5B6270}
@@ -1290,7 +1290,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 .foot .dot.ov{background:#F5B544;box-shadow:0 0 10px #F5B544}
 .foot b{font-weight:600}
 .foot .mut{color:#9AA3B2}
-.tl{width:min(100%,620px);padding:0 12px;box-sizing:border-box}
+.tl{width:min(100%,720px);padding:0 12px;box-sizing:border-box}
 .tl .info{font-size:11.5px;color:#C4CAD4;margin:0;line-height:1.5}
 .tl .info b{color:#F8D48C;font-weight:600}
 .note{font-size:10.5px;color:#7F8896;text-align:center;line-height:1.5}
@@ -1552,7 +1552,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     }
     // v5.40: dezenter Städtename als Wasserzeichen — liegt unter den Zeigern, die einfach darüber laufen
     el("text", {x: c.x, y: c.y - 70, "text-anchor": "middle", "font-size": 15, "font-weight": 600,
-      "letter-spacing": 4, fill: "#e8ecf1", "fill-opacity": .32}, g, c.name.toUpperCase());
+      "letter-spacing": 4, fill: "#D9B877", "fill-opacity": .45}, g, c.name.toUpperCase());
     // Zeiger
     c.hH = el("g", {}, g);
     el("path", {d: "M -8 14 L -5 -" + (R * .5) + " L 0 -" + (R * .5 + 12) + " L 5 -" + (R * .5) + " L 8 14 Z",

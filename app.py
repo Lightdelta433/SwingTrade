@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.41"
+APP_VERSION = "5.42"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1997,7 +1997,17 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .st-key-wc_open .st-key-wc_tog button::after{content:"▴"}
 /* v5.38 — Leiste + Uhr: etwas höher, exakt mittig, sauberer Abstand zum Rand (nichts gequetscht) */
 .st-key-wc_tog button{justify-content:center;position:relative;padding:10px 44px}
-.st-key-wc_open,.st-key-wc_closed{margin-top:-6px;margin-bottom:4px}
+/* v5.42 — Leiste über die ganze Spaltenbreite (Text exakt mittig), gleicher Abstand zu Top Movers und Uhr /
+   Earnings Calendar; Städtenamen in Gold passend zur Lünette */
+.st-key-wc_open,.st-key-wc_closed{margin:0}
+.st-key-wc_tog,.st-key-wc_tog [data-testid="stButton"]{width:100% !important}
+.st-key-wc_tog button p span{color:#D9B877 !important;letter-spacing:.02em}
+/* v5.42 — rechte Spalte (Indicators + Watchlist) läuft beim Scrollen neben der Uhr mit: kein „vergessener“ Leerraum */
+/*   (sticky sitzt auf dem stLayoutWrapper — der ist so hoch wie der Inhalt, die Spalte darüber so hoch wie die Zeile;
+     ist der Inhalt höher als der Bildschirm, scrollt er innen statt unten abgeschnitten zu werden) */
+[data-testid="stColumn"]:has(.st-key-mk_right){align-self:stretch}
+[data-testid="stLayoutWrapper"]:has(> .st-key-mk_right){position:sticky;top:4.25rem;z-index:2;
+ max-height:calc(100vh - 5rem);overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
 /* v5.27 — kompakte Ticker-Suche oben in der Watchlist (normales Suchfeld, Tastatur erlaubt) */
 .st-key-wl_add{margin:2px 0 4px 0}
 .st-key-wl_add [data-baseweb="select"]>div,.st-key-wl_add [role="group"]{min-height:34px;border-radius:9px}
@@ -3839,7 +3849,7 @@ def render_piyasalar():
         with st.container(border=True):
             movers_live()
         render_world_clock_block()      # v5.36: Weltzeituhr in der freien Fläche unter den Top Movers
-    with right:
+    with right, st.container(key="mk_right"):     # v5.42: klebt beim Scrollen neben der Uhr (CSS sticky)
         if daily is not None:
             with st.container(border=True):
                 render_tech(tf_df if tf_df is not None and len(tf_df) >= 30 else daily,
