@@ -200,6 +200,42 @@ def get_source():
     return CachedYahoo()
 
 
+@st.cache_data(ttl=6 * 3600, max_entries=3, show_spinner=False)   # 15 dk × 10 yıl ≈ 350 bin mum — az sayıda tut
+def _intraday(tickers, start, end, tf):
+    src = D.IntradaySource()
+    return src.load(list(tickers), start, end, tf), dict(src.used)
+
+
+class CachedIntraday:
+    """v1.6: gün içi mumlar (Bitstamp → Binance → Yahoo), 6 saat önbellekte — aynı gün tekrar indirilmez."""
+    name = "intraday"
+
+    def __init__(self):
+        self.used = {}
+
+    def load(self, tickers, start, end, tf, progress=None):
+        if progress:
+            progress(0.05, f"{D.TF_LABEL.get(tf, tf).capitalize()} candles for {len(tickers)} symbol(s) — the first "
+                           "download can take a minute")
+        out, used = _intraday(tuple(sorted(set(tickers))), str(pd.Timestamp(start).normalize().date()),
+                              str(pd.Timestamp(end).date()), tf)
+        self.used.update(used)
+        if progress:
+            progress(1.0, f"Candles loaded ({', '.join(f'{k}: {v}' for k, v in used.items()) or 'none'})")
+        return out
+
+    def label(self):
+        srcs = sorted(set(self.used.values()))
+        return " + ".join(srcs) if srcs else "none"
+
+
+def get_intraday():
+    p = os.environ.get("BTLAB_INTRA_PICKLE")
+    if p and os.path.exists(p):
+        return D.PickleIntraday(p)
+    return CachedIntraday()
+
+
 def gate():
     want = _secret("btlab").get("password_sha256", "")
     if not want or ss.get("bt_auth"):
@@ -332,6 +368,15 @@ def form(ledger):
                            "'Volatility target per position' (25 % p.a., 90 days, max. 2×, daily resize, 20 % band), "
                            "costs 0.10 %. The paper trades at the signal close; here at the next open (00:00 UTC for "
                            "crypto, the same moment).")
+            if c["strategy"] == "cloud_bo":
+                st.caption("Cloud breakout (Senkou A / B): after one or more closes inside the cloud, a close above it "
+                           "goes long and a close below it goes short — at the next candle's open. 'Through only' trades "
+                           "just the moves that cross the whole cloud. Optional stage 1 buys a part when a close comes "
+                           "back into the cloud. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
+                           "Yahoo only as the last fallback. Regime filters and volatility use the previous daily close.")
+                if not C.is_crypto(c):
+                    st.warning("Intraday candles for stocks come only from Yahoo: about 60 days of 15 / 30-minute and "
+                               "about 2 years of 1-hour candles. Use Bitcoin / crypto or the 1-day candles.")
             if c["strategy"] == "donch_atr":
                 st.caption("Poluri (2026): close beyond the N-day channel, with the EMA trend and only while the ATR is at "
                            "least ratio × its average. Stop k × ATR from entry, trailing stop close − k × ATR, reversal on "
@@ -590,7 +635,7 @@ def hold_tab(res):
 
 @st.cache_data(ttl=6 * 3600, max_entries=24, show_spinner=False)
 def _chart_payload(run_id, sym, _rec, _trades, version):
-    return CDT.build(_rec, sym, _trades, get_source())
+    return CDT.build(_rec, sym, _trades, get_source(), get_intraday())
 
 
 def chart_tab(rec, tr):
@@ -657,7 +702,9 @@ def show_result(res):
     st.markdown(f'<div class="bt-h">{C.strat_label(c["strategy"])} · {u.get("name", "")}</div>', unsafe_allow_html=True)
     dev_txt = f"{per.get('start')} → {per.get('dev_end')}"
     hold_txt = f" · hold-out {per.get('holdout_start')} → {per.get('end')} (locked)" if per.get("holdout_start") else ""
-    st.markdown(f'<p class="bt-sub">Run {rec["run_id"]} · development period {dev_txt}{hold_txt} · '
+    tf_ = (rec.get("data") or {}).get("timeframe") or "1d"
+    tf_txt = f" · {D.TF_LABEL.get(tf_, tf_)} candles ({rec['data'].get('source', '')})" if tf_ != "1d" else ""
+    st.markdown(f'<p class="bt-sub">Run {rec["run_id"]} · development period {dev_txt}{hold_txt}{tf_txt} · '
                 f'{len(rec.get("tickers_used") or [])} symbols with data · {rec.get("signals", 0):,} signals · '
                 f'data {rec["data"]["fingerprint"]} · engine {rec.get("engine_version")} · lab {rec.get("btlab_version")}</p>',
                 unsafe_allow_html=True)
@@ -745,7 +792,8 @@ def run_now(cfg, parent):
     def prog(f, s):
         bar.progress(min(1.0, max(0.0, f)), text=s)
     try:
-        out = sim.run(cfg, get_source(), store=get_store(), parent=parent, progress=prog, source_tag="app")
+        out = sim.run(cfg, get_source(), store=get_store(), parent=parent, progress=prog, source_tag="app",
+                      intraday=get_intraday())
     except Exception as ex:
         bar.empty()
         st.error(f"The backtest stopped: {type(ex).__name__}: {ex}")

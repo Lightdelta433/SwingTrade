@@ -6,11 +6,13 @@ exits / filters) ve aynı veri aralığıyla yeniden hesaplanır; geleceğe bakm
 hold-out kilitli kalır. Çizim: assets/trade_chart.html (TradingView Lightweight Charts v5, Apache 2.0, dosyada)."""
 import json
 import os
+import re
 
 import numpy as np
 import pandas as pd
 
 from . import config as C
+from . import data as D
 from . import exits as ext
 from . import filters as flt
 from . import sim
@@ -23,6 +25,7 @@ COL = {"blue": "#5B9CF6", "amber": "#F5B544", "violet": "#A78BFA", "sky": "#4FC3
        "green": "#2EBD85", "red": "#F6465D", "gray": "#6B7280", "mag": "#E879F9", "teal": "#2DD4BF"}
 SKIP_TXT = "Skipped — not in the index that day or no valid trade plan"
 MAIN_H, PANE_H, STRIP_H = 430, 120, 64
+MAX_BARS = 6000            # v1.6: gün içi grafikte en fazla bu kadar mum (geliştirme döneminin sonu)
 
 
 def _fin(x):
@@ -42,11 +45,22 @@ def _s(x):
 
 
 class _Win:
-    """Grafik penceresi: i0 … i1 (mantıksal indeks 0 = i0)."""
+    """Grafik penceresi: i0 … i1 (mantıksal indeks 0 = i0). Gün içi (v1.6): zaman = UNIX saniye (UTC), etiket ayrı."""
 
-    def __init__(self, dates, i0, i1, nd):
-        self.i0, self.i1, self.nd = i0, i1, nd
-        self.times = [str(d.date()) for d in dates[i0:i1 + 1]]
+    def __init__(self, dates, i0, i1, nd, intr=False):
+        self.i0, self.i1, self.nd, self.intr = i0, i1, nd, intr
+        if intr:
+            self.times = [int(d.timestamp()) for d in dates[i0:i1 + 1]]
+            self.tlab = [d.strftime("%Y-%m-%d %H:%M") for d in dates[i0:i1 + 1]]
+        else:
+            self.times = [str(d.date()) for d in dates[i0:i1 + 1]]
+            self.tlab = None
+
+    def lab(self, j):
+        k = self.li(j)
+        if 0 <= k < len(self.times):
+            return self.tlab[k] if self.intr else self.times[k]
+        return ""
 
     def ser(self, arr, nd=None):
         nd = self.nd if nd is None else nd
@@ -127,7 +141,7 @@ def _indicators(key, G, P, W, fl):
                               {"id": "atr_r", "name": "ATR ratio", "type": "line", "color": COL["violet"],
                                "data": W.ser(ratio, 3)}],
                           "levels": [{"value": float(P["atr_ratio"]), "color": COL["amber"], "label": "min."}]})
-    elif key == "ichimoku":
+    elif key in ("ichimoku", "cloud_bo"):
         ic = G.ichi
         tag = f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
         line("ten", f"Tenkan {P['tenkan']}", ic["ten"], COL["sky"])
@@ -223,8 +237,16 @@ def _shapes(key, G, P, i, W, tid):
     return out
 
 
-def build(rec, sym, trades, source):
-    """→ payload (dict) für assets/trade_chart.html. trades: DataFrame der Entwicklungs-Trades dieses Laufs."""
+def _bar_ts(date_s, time_s):
+    """'2024-03-01' + '08:00 UTC (open)' → Timestamp des Mums (gün içi işlem kayıtları, v1.6)."""
+    m = re.match(r"\s*(\d{1,2}):(\d{2})", _s(time_s))
+    ts = pd.Timestamp(_s(date_s))
+    return ts + pd.Timedelta(hours=int(m.group(1)), minutes=int(m.group(2))) if m else ts
+
+
+def build(rec, sym, trades, source, intraday=None):
+    """→ payload (dict) für assets/trade_chart.html. trades: DataFrame der Entwicklungs-Trades dieses Laufs.
+    intraday: gün içi kaynak (v1.6, Cloud breakout) — yoksa Bitstamp / Binance / Yahoo."""
     cfg = C.normalize(rec["cfg"])
     key = cfg["strategy"]
     fl = cfg["filters"]
@@ -242,6 +264,16 @@ def build(rec, sym, trades, source):
     df = data.get(sym)
     if df is None or len(df) < 60:
         raise ValueError(f"No price data for {sym}")
+    P = stg.strat_params(key, sym, cfg["params"])
+    tf = stg.timeframe(key, cfg["params"])
+    intr = tf != "1d"
+    if intr:                                # v1.6: sinyal / işlem mumları gün içi
+        isrc = intraday if intraday is not None else D.IntradaySource()
+        wb = sim.warm_bars(key, P)
+        iwarm = (start - pd.Timedelta(seconds=D.TF_SEC[tf] * wb * 1.2)).normalize()
+        df = isrc.load([sym], iwarm, end, tf).get(sym)
+        if df is None or len(df) < wb + 50:
+            raise ValueError(f"No {D.TF_LABEL[tf]} candles for {sym}")
     idx_df = data.get(idx_sym)
     if idx_df is None:
         idx_df = data.get("SPY") if data.get("SPY") is not None else df
@@ -250,7 +282,6 @@ def build(rec, sym, trades, source):
                         vix3m_df=data.get("^VIX3M") if fl["vix_term"] != "off" and not crypto else None)
     ctx = {"ai_regime": market.ai_regime}
     ctx_tag = "" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}"
-    P = stg.strat_params(key, sym, cfg["params"])
     i0 = int(df.index.searchsorted(start))
     hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
     cap = int(df.index.searchsorted(hold_start)) - 1
@@ -263,9 +294,19 @@ def build(rec, sym, trades, source):
     if i1 <= i0:
         raise ValueError(f"No bars for {sym} in the development period")
     dates = df.index
+    i_all = i0
+    if intr and i1 - i0 + 1 > MAX_BARS:     # gün içi: yalnız son MAX_BARS mum (tarayıcı ve veri boyutu)
+        i0 = i1 - MAX_BARS + 1
     nd = _decimals(G.c[i0:i1 + 1])
-    W = _Win(dates, i0, i1, nd)
+    W = _Win(dates, i0, i1, nd, intr)
     names = _labels()
+    ms_c = {}
+
+    def mstate(ts):                         # gün içi: bir önceki günlük kapanışın rejimi (koşudaki gibi)
+        dd = sim.mday(ts) if intr else ts
+        if dd not in ms_c:
+            ms_c[dd] = market.state(dd)
+        return ms_c[dd]
 
     candles = [{"time": W.times[k], "open": _r(G.o[j], nd), "high": _r(G.h[j], nd), "low": _r(G.l[j], nd),
                 "close": _r(G.c[j], nd)} for k, j in enumerate(range(i0, i1 + 1))]
@@ -278,7 +319,7 @@ def build(rec, sym, trades, source):
     tt = trades[trades["ticker"] == sym].sort_values("entry_date") if len(trades) else trades
     out_tr, shapes, sig_dates, in_trade, mism = [], [], set(), set(), 0
     for k, row in enumerate(tt.itertuples(index=False)):
-        ed = pd.Timestamp(row.entry_date)
+        ed = _bar_ts(row.entry_date, row.entry_time) if intr else pd.Timestamp(row.entry_date)
         ei = int(dates.searchsorted(ed))
         if ei >= len(dates) or dates[ei] != ed or ei - 1 < i0:
             continue
@@ -298,22 +339,23 @@ def build(rec, sym, trades, source):
                     stops = [{"i": W.li(j), "v": _r(v, nd)} for j, v in tr_.get("stops", []) if _fin(v)]
         if parts is None:
             mism += 1
-            xd = pd.Timestamp(row.exit_date)
+            xd = _bar_ts(row.exit_date, row.exit_time) if intr else pd.Timestamp(row.exit_date)
             xi = int(dates.searchsorted(xd))
             parts = [(min(xi, i1), float(row.exit_price), 1.0, "Exit", False, None)]
             tr_ = {}
         xi = parts[-1][0]
-        in_trade.update(range(i + 1, xi))
+        in_trade.update(range(i + 1, xi - (1 if parts[-1][3] in ext.RESUME else 0)))
         win = _fin(row.pnl) and float(row.pnl) > 0
         out_tr.append({
             "id": len(out_tr), "side": row.side, "setup": _s(row.setup), "i1": W.li(ei), "i2": W.li(xi),
-            "t1": str(row.entry_date), "t2": str(row.exit_date), "sig": _s(row.signal_date) or W.times[W.li(i)],
+            "t1": W.lab(ei) or str(row.entry_date), "t2": W.lab(xi) or str(row.exit_date),
+            "sig": _s(row.signal_date) or W.lab(i),
             "entry": _r(row.entry_price, nd), "exit": _r(row.exit_price, nd), "stop0": _r(row.stop, nd),
             "tp1": _r(tr_.get("tp1"), nd), "tp2": _r(tr_.get("tp2"), nd), "full": _r(tr_.get("full"), nd),
             "parts": [{"i": W.li(j), "p": _r(px, nd), "q": round(float(q), 3), "why": why, "gap": bool(gap)}
                       for (j, px, q, why, gap, _lvl) in parts],
             "stops": stops, "r": _r(row.r_mult, 2), "pct": _r(row.pnl_pct, 2),
-            "days": int(row.days) if _fin(row.days) else 0, "win": bool(win),
+            "days": (_r(row.days, 2) if intr else int(row.days)) if _fin(row.days) else 0, "win": bool(win),
             "er": _s(row.entry_reason), "xr": _s(row.exit_reason), "mae": _r(row.mae_pct, 1),
             "mfe": _r(row.mfe_pct, 1),
             "reg": " · ".join(_s(x) for x in (row.reg_trend, row.reg_vol, row.reg_stock) if _s(x)),
@@ -334,7 +376,7 @@ def build(rec, sym, trades, source):
             continue
         a_i = G.atr_at(i)
         gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0
-        ok, why, _nd = flt.allow(fl, sg["long"], market.state(dates[i]), _stock_state(G, fl, i), gap_atr, crypto)
+        ok, why, _nd = flt.allow(fl, sg["long"], mstate(dates[i]), _stock_state(G, fl, i), gap_atr, crypto)
         blocked.append({"i": W.li(i), "side": "Long" if sg["long"] else "Short", "kind": "filter" if not ok else "skip",
                         "why": names.get(why, why) if not ok else SKIP_TXT, "setup": sg.get("kind") or "",
                         "er": sg.get("reason") or ""})
@@ -346,7 +388,7 @@ def build(rec, sym, trades, source):
     vlab = "BTC vola" if crypto else ("VIX" if market.vol_name == "VIX" else "index vola")
     for j in range(i0, i1 + 1):
         d = dates[j]
-        ms = market.state(d)
+        ms = mstate(d)
         v_ = ms.get("vix")
         mkt.append(f"{ms['trend']} (SMA200) · {vlab} {v_:.1f} ({ms['vol']})" if _fin(v_) else f"{ms['trend']} (SMA200)")
         if active or key == "ai":
@@ -367,6 +409,11 @@ def build(rec, sym, trades, source):
         notes.append("The gap filter is checked at the entry open only, so it is not part of the daily strip.")
     if mism:
         notes.append(f"{mism} trade(s) could not be re-traced exactly (data changed since the run) — drawn from the log.")
+    if intr and i0 > i_all:
+        notes.append(f"Showing the last {MAX_BARS:,} {D.TF_LABEL[tf]} candles of the development period "
+                     f"(from {W.tlab[0]}); earlier trades are in the trade log.")
+    if intr:
+        notes.append("Times are UTC; a candle's time is its open. Regime filters use the previous daily close.")
 
     n_ = len(out_tr)
     wins = sum(1 for t in out_tr if t["win"])
@@ -382,15 +429,19 @@ def build(rec, sym, trades, source):
     elif key == "crypto_trend":
         tag = (" · ensemble of 9 lookbacks (channel lines: 20 days)" if P.get("lookbacks") == "paper"
                else f" · {int(P['n'])}-day closing channel")
+    elif key == "cloud_bo":
+        tag = (f" · {P['tenkan']}/{P['kijun']}/{P['senkou']} · {stg.TF_NAME.get(tf, tf)} candles"
+               + (f" · stage 1 {P['stage1']} %" if int(P.get("stage1", 0)) > 0 else ""))
     payload = {
-        "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times,
+        "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times, "tlab": W.tlab,
+        "bpy": int(365 * 86400 / D.TF_SEC[tf]) if intr else 252,
         "candles": candles, "volume": volume, "vol_pane": key == "flag", "overlays": ov, "bands": bands,
         "panes": panes, "trades": out_tr, "blocked": blocked, "shapes": shapes, "mkt": mkt,
         "strip": strip if strip else None, "sides": sides, "active": [names.get(k, k) for k in active],
         "notes": notes,
         "summary": {"n": n_, "wins": wins, "avg_r": float(np.mean(rs)) if rs else None,
                     "sum_r": float(np.sum(rs)) if rs else None, "blocked": nb},
-        "period": f"{W.times[0]} → {W.times[-1]}",
+        "period": f"{W.lab(i0)} → {W.lab(i1)}",
         "layout": {"main": MAIN_H, "pane": PANE_H, "strip": STRIP_H},
     }
     return payload

@@ -52,11 +52,31 @@ def norm_ppf(p):
         (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1)
 
 
+def _live(o_t, t):
+    """v1.6: gün içi — aynı gün içinde önce kapanmış pozisyon yeni girişte sermaye tutmaz (aynı sembolde işlemler
+    sırayla gelir; günlük takvimde aynı güne düşseler de üst üste binmezler)."""
+    xe, eb = o_t.get("_xend"), t.get("_ebar")
+    return xe is None or eb is None or xe > eb
+
+
+def _gross(open_, wt, tr):
+    """Brüt ağırlık: günlük işlemler toplanır; gün içi işlemlerde sembol başına en büyüğü (sıralı işlemler)."""
+    tot, mx = 0.0, {}
+    for o in open_:
+        t = tr(o)
+        if t.get("_ebar") is None:
+            tot += wt(o)
+        else:
+            mx[t["ticker"]] = max(mx.get(t["ticker"], 0.0), wt(o))
+    return tot + sum(mx.values())
+
+
 def daily_book(trades, cal):
     """İşlemler → günlük P/L ve ayrılmış sermaye (gün başı) — all / long / short."""
     pos = {d: k for k, d in enumerate(cal)}
     n = len(cal)
     book = {f"{w}_{s}": np.zeros(n) for w in ("pnl", "base") for s in ("long", "short")}
+    ibase = {}                          # v1.6: gün içi — (sembol, yön, gün) başına en büyük ayrılmış sermaye
     for t in trades:
         s = "long" if t["side"] == "Long" else "short"
         pnl, base = book["pnl_" + s], book["base_" + s]
@@ -70,22 +90,31 @@ def daily_book(trades, cal):
         costs = {}
         for d, amt in t["_costs"]:
             costs[d] = costs.get(d, 0.0) + amt
-        remaining = 1.0
+        remaining = float(t.get("_held0", 1.0))      # v1.6: kademeli giriş — aşama 1'de yalnız bu pay alınır
+        reserved = remaining < 1.0 - 1e-9              # kalan pay eklenene kadar slotun tamamı ayrılmış (nakit bekler)
         for d, close in t["_path"]:
             k = pos.get(d)
-            day_base = q * remaining * prev / frac_inv
+            day_base = q * (1.0 if reserved else remaining) * prev / frac_inv
             p_ = -costs.get(d, 0.0)
             for px, fr in exits.get(d, ()):
                 p_ += sgn * q * fr * (px - prev)
-                remaining -= fr
+                remaining -= fr                         # fr < 0 = ekleme (aşama 2)
+                if fr < 0:
+                    reserved = False
             if remaining > 1e-9:
                 p_ += sgn * q * remaining * (close - prev)
             prev = close
             if k is not None:
                 pnl[k] += p_
-                base[k] += day_base
+                if t.get("_ebar") is None:
+                    base[k] += day_base
+                else:
+                    kk = (t["ticker"], s, k)
+                    ibase[kk] = max(ibase.get(kk, 0.0), day_base)
             if remaining <= 1e-9:
                 break
+    for (_tk, s, k), b in ibase.items():
+        book["base_" + s][k] += b
     df = pd.DataFrame(book, index=cal)
     df["pnl_all"] = df["pnl_long"] + df["pnl_short"]
     df["base_all"] = df["base_long"] + df["base_short"]
@@ -105,7 +134,7 @@ def _unit_path(t):
     costs = {}
     for d, amt in t["_costs"]:
         costs[d] = costs.get(d, 0.0) + amt
-    out, prev, remaining = {}, e, 1.0
+    out, prev, remaining = {}, e, float(t.get("_held0", 1.0))
     for d, close in t["_path"]:
         p_ = -costs.get(d, 0.0)
         for px, fr in exits.get(d, ()):
@@ -185,13 +214,14 @@ def risk_returns(trades, cal, sz, taken=None):
             w *= t.get("invest_frac", 1.0)
             if ddc:
                 w *= max(floor, 1.0 - (1.0 - eq / peak) / dd_max)
-            used = sum(o[3] for o in open_) / eq if eq > 0 else 1.0
+            live = [o for o in open_ if _live(o[5], t)]
+            used = sum(o[3] for o in live) / eq if eq > 0 else 1.0
             w = max(0.0, min(w, max_gross - used))
             if heat > 0 and sd_pct > 0 and eq > 0:
-                room = heat - sum(o[4] for o in open_) / eq
+                room = heat - sum(o[4] for o in live) / eq
                 w = max(0.0, min(w, room / sd_pct))
             if w > 1e-6:
-                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq, w * eq * sd_pct])
+                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq, w * eq * sd_pct, t])
                 if taken is not None:
                     taken.add(id(t))
         pnl = 0.0
@@ -201,7 +231,7 @@ def risk_returns(trades, cal, sz, taken=None):
             o[3] += o[0] * r_
         new_eq = eq + pnl
         rets[k] = pnl / eq if eq > 0 else 0.0
-        gross[k] = sum(abs(o[3]) for o in open_) / eq * 100.0 if eq > 0 else 0.0
+        gross[k] = _gross(open_, lambda o: abs(o[3]), lambda o: o[5]) / eq * 100.0 if eq > 0 else 0.0
         eq = max(new_eq, 1e-9)
         peak = max(peak, eq)
         open_ = [o for o in open_ if o[2] > d]
@@ -220,7 +250,7 @@ def _ret_path(t):
         exits.setdefault(d, []).append((px, fr))
     for d, amt in t["_costs"]:
         costs[d] = costs.get(d, 0.0) + amt
-    out, prev, held = {}, e, 1.0
+    out, prev, held = {}, e, float(t.get("_held0", 1.0))
     for d, close in t["_path"]:
         base = q * held * prev
         p_ = -costs.get(d, 0.0)
@@ -275,13 +305,13 @@ def vol_returns(trades, cal, sz, taken=None):
                     o[3] = w_new
         for t in by_day.get(d, ()):
             w = w_for(t, d)
-            used = sum(o[3] for o in open_)
+            used = sum(o[3] for o in open_ if _live(o[0], t))
             w = max(0.0, min(w, cap - used))
             if w > 1e-6:
                 open_.append([t, _ret_path(t), t["_exit_ts"], w])
                 if taken is not None:
                     taken.add(id(t))
-        tot = sum(o[3] for o in open_)
+        tot = _gross(open_, lambda o: o[3], lambda o: o[0])
         if tot > cap > 0:            # toplam sınır aşıldıysa hepsi orantılı küçülür
             cost += (tot - cap) * rate
             for o in open_:
@@ -294,7 +324,7 @@ def vol_returns(trades, cal, sz, taken=None):
             r_i, frac = o[1].get(d, (0.0, 0.0))
             o[3] = o[3] * (1.0 + r_i) / (1.0 + r_p) if (1.0 + r_p) > 0 else o[3]
         rets[k] = r_p
-        gross[k] = sum(o[3] for o in open_) * 100.0
+        gross[k] = _gross(open_, lambda o: o[3], lambda o: o[0]) * 100.0
         open_ = [o for o in open_ if o[2] > d]
     return pd.Series(rets, index=cal), pd.Series(gross, index=cal)
 
@@ -358,13 +388,19 @@ def kpis(trades, r, ann=252):
 
 
 def exposure(trades, cal):
-    """Aynı anda açık pozisyon sayısı (en fazla / ortalama) ve en az bir pozisyonun açık olduğu günlerin payı."""
+    """Aynı anda açık pozisyon sayısı (en fazla / ortalama) ve en az bir pozisyonun açık olduğu günlerin payı.
+    v1.6: gün içi işlemler sembol başına bir kez sayılır (aynı gündeki sıralı işlemler üst üste binmez)."""
     pos = {d: k for k, d in enumerate(cal)}
     cnt = np.zeros(len(cal))
+    seen = set()
     for t in trades:
         for d, _c in t["_path"]:
             k = pos.get(d)
             if k is not None:
+                if t.get("_ebar") is not None:
+                    if (t["ticker"], k) in seen:
+                        continue
+                    seen.add((t["ticker"], k))
                 cnt[k] += 1
     return ({"max_open": int(cnt.max()) if len(cnt) else 0, "avg_open": float(cnt.mean()) if len(cnt) else 0.0,
              "days_invested": float((cnt > 0).mean() * 100.0) if len(cnt) else 0.0}, pd.Series(cnt, index=cal))

@@ -29,7 +29,7 @@ def _same(a, b):
     return True
 
 
-def lookahead_signals(key, data, params_for, direction, ctx, i_from_for, picks, n_cut=2, window=120):
+def lookahead_signals(key, data, params_for, direction, ctx, i_from_for, picks, n_cut=2, window=120, unit="days"):
     """picks: test edilecek tickerlar. Döner: {'ok', 'tested', 'mismatch': [..], 'text'}"""
     tested, bad = 0, []
     for sym in picks:
@@ -55,7 +55,7 @@ def lookahead_signals(key, data, params_for, direction, ctx, i_from_for, picks, 
                         break
     ok = not bad
     return {"ok": ok, "tested": tested, "mismatch": bad[:5],
-            "text": (f"Signals identical with truncated data on {tested} test days" if ok else
+            "text": (f"Signals identical with truncated data on {tested} test {unit}" if ok else
                      f"LOOKAHEAD: {len(bad)} signal(s) change when future bars are removed")}
 
 
@@ -100,6 +100,23 @@ def execution(trades, data):
     bad = []
     for t in trades:
         df = data[t["ticker"]]
+        if t.get("_ebar") is not None:          # v1.6: gün içi — mum zaman damgalarıyla
+            eb, sb = t["_ebar"], t["_sbar"]
+            if not eb > sb:
+                bad.append(f"{t['ticker']} {eb}: entry not after the signal candle")
+                continue
+            o = float(df.at[eb, "Open"])
+            if abs(o - t["entry_price"]) > 1e-6 * max(1.0, o):
+                bad.append(f"{t['ticker']} {eb}: entry price is not the candle open")
+            for (b, px, _f) in t["_xbars"]:
+                lo, hi = float(df.at[b, "Low"]), float(df.at[b, "High"])
+                if b < eb:
+                    bad.append(f"{t['ticker']} {b}: exit before entry")
+                if not (lo - 1e-6 * hi <= px <= hi + 1e-6 * hi):
+                    bad.append(f"{t['ticker']} {b}: fill {px:.4f} outside the candle's range")
+            if len(bad) > 20:
+                break
+            continue
         ed, xd = pd.Timestamp(t["entry_date"]), pd.Timestamp(t["exit_date"])
         if not ed > pd.Timestamp(t["signal_date"]):
             bad.append(f"{t['ticker']} {t['entry_date']}: entry not after the signal")
@@ -116,7 +133,8 @@ def execution(trades, data):
         if len(bad) > 20:
             break
     return {"ok": not bad, "issues": bad[:10],
-            "text": "Entries at the next open, exits inside the day's range" if not bad else f"{len(bad)} execution issue(s)"}
+            "text": ("Entries at the next open, exits inside the candle's range" if not bad
+                     else f"{len(bad)} execution issue(s)")}
 
 
 def data_quality(data, end):

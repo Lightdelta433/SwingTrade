@@ -1,4 +1,4 @@
-# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.5.1
+# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.6
 
 ## Neu in v5.44 (Deutsch) — Radar, Quick Inspect, Peers, IPO-Watch, Active Bots
 
@@ -20,6 +20,33 @@ Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.44), `CODEMAP.md`, `
   „IPO & Catalyst Watch“ mit den nächsten wichtigen US-/EU-Terminen aus dem Wirtschaftskalender.
 * Demo: unter „Open positions“ kompakte Active-Bots-Karten (Strategie, Running / Paused, zugeteiltes Kapital =
   Strategie-Anteil × Kontowert, Trefferquote, P/L) mit Link zur Bot-Verwaltung.
+
+## Neu in Backtest Lab v1.6 (Deutsch) — „Cloud breakout“ mit Intraday-Kerzen (15 min · 30 min · 1 h · 4 h)
+
+**Dateien:** `backtest_app.py`, `btlab/__init__.py`, `btlab/config.py`, `btlab/data.py`, `btlab/strategies.py`,
+`btlab/exits.py`, `btlab/sim.py`, `btlab/metrics.py`, `btlab/checks.py`, `btlab/chartdata.py`, `btlab/cli.py`,
+`btlab/assets/trade_chart.html`, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`. Pulse selbst ist unverändert (v5.44).
+
+* Neue Lab-Strategie „Cloud breakout · Senkou A / B (intraday)“ (Ardas Strategie): Nach einem oder mehreren
+  Schlusskursen in der Wolke (Senkou A / B) eröffnet ein Schluss über der Wolke Long, unter der Wolke Short — zum
+  Open der nächsten Kerze. Long und Short.
+* Kerzen wählbar: 15 Minuten, 30 Minuten, 1 Stunde, 4 Stunden (Standard) oder 1 Tag. Wolke 10 / 30 / 60 Kerzen
+  (frei änderbar).
+* Ausbruch wählbar: „Any side“ (Richtung = Seite, auf der der Kurs die Wolke verlässt) oder „Through only“ (nur wenn
+  der Kurs auf der einen Seite hinein- und auf der anderen herausgeht). Dazu „Min. closes inside the cloud“.
+* Gestaffelter Einstieg mit wählbarem Anteil (0–90 %, z. B. 33): Teil 1 beim Schluss zurück in die Wolke, der Rest
+  zum nächsten Open nach dem Ausbruchsschluss; Schluss wieder auf der Eintrittsseite draußen → Teil 1 wird
+  geschlossen. Ein Ausbruch ohne Teil 1 öffnet nur den Rest. 0 = alles beim Ausbruch.
+* Ausstieg wählbar: Schluss jenseits der Kijun (Standard, nur in Trade-Richtung nachgezogen), Stop-Order an der Kijun
+  (wie der Pulse-Ichimoku-Bot), Schluss zurück in der Wolke oder Schluss durch die ganze Wolke. Die übrigen
+  Exit-Optionen des Labs funktionieren weiterhin.
+* Datenquellen für Intraday: Bitstamp (seit 2011) → Binance-Marktdaten (seit 2017) → Yahoo (nur ~60 Tage 15/30 min,
+  ~2 Jahre 1 h). Die genutzte Quelle steht im Run. Regime-Filter, Volatilität und Kalender kommen aus den
+  Tageskerzen des Vortags (kein Blick in die Zukunft). Lookahead-Test und Ausführungsprüfung laufen auf den
+  Intraday-Kerzen.
+* Kennzahlen bleiben Tageswerte; mehrere Trades am selben Tag im selben Symbol zählen nicht doppelt als Kapital.
+* Trade-Chart mit Uhrzeit (UTC), Wolke, Kijun, „Add“-Markierung für Teil 2; bei Intraday die letzten 6 000 Kerzen
+  der Entwicklungsperiode.
 
 ## Neu in Backtest Lab v1.5 (Deutsch) — „Catching Crypto Trends“ als Strategie und Volatilitätsziel als Sizing
 

@@ -21,6 +21,17 @@ ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (
 CT_LOOKBACKS = (5, 10, 20, 30, 60, 90, 150, 250, 360)     # Zarattini, Pagani & Barbon (2025)
 
 
+TF_NAME = {"15m": "15-min", "30m": "30-min", "1h": "1-hour", "4h": "4-hour", "1d": "daily"}
+
+
+def timeframe(key, cfg_params):
+    """v1.6: mum aralığı — yalnız Cloud breakout gün içi mumlarla çalışabilir, diğerleri günlük."""
+    if key == "cloud_bo":
+        tf = str((cfg_params or {}).get("tf", "4h"))
+        return tf if tf in TF_NAME else "4h"
+    return "1d"
+
+
 def variants(key, P):
     """Bir sembol için alt modeller: Crypto trend ensemble = 9 lookback, her biri ayrı alt pozisyon; diğerleri [P]."""
     if key == "crypto_trend":
@@ -33,6 +44,10 @@ def variants(key, P):
 def strat_params(key, sym, cfg_params):
     """engine parametreleri + arayüzde girilen değerler."""
     p = dict(cfg_params or {})
+    if key == "cloud_bo":             # yalnız lab'de: Senkou A / B bulutu, mum sayıları seçilen aralıkta
+        return {"tf": timeframe(key, p), "mode": str(p.get("mode", "any")), "min_in": int(p.get("min_in", 1)),
+                "stage1": int(p.get("stage1", 0)), "exit": str(p.get("exit", "kijun")), "tenkan": int(p.get("tenkan", 10)),
+                "kijun": int(p.get("kijun", 30)), "senkou": int(p.get("senkou", 60))}
     if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
         lb = str(p.get("lookbacks", "paper"))
         return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
@@ -123,7 +138,7 @@ class Gen(_Base):
         self._arrays(df)
         self.key, self.P, self.sym = key, P, sym
         self.side_long = direction in ("both", "long")
-        self.can_short = key in ("donchian2", "ichimoku", "divergence", "donch_atr")
+        self.can_short = key in ("donchian2", "ichimoku", "divergence", "donch_atr", "cloud_bo")
         self.side_short = direction in ("both", "short") and self.can_short
         if key == "donch_atr":           # Poluri (2026): kanal kırılımı + EMA trendi + ATR rejimi
             H, L = df["High"].astype(float), df["Low"].astype(float)
@@ -145,6 +160,9 @@ class Gen(_Base):
             self.ichi = en.ichimoku_series(df, P["tenkan"], P["kijun"], P["senkou"])
             self.ages_l = en.ichi_kumo_ages(self.ichi, False)
             self.ages_s = en.ichi_kumo_ages(self.ichi, True)
+        elif key == "cloud_bo":
+            self.ichi = en.ichimoku_series(df, P["tenkan"], P["kijun"], P["senkou"])
+            self._cloud_prep()
         else:
             self.ichi = None
         self.s = en.donchian_series(df, P["n_trend"], P["n_entry"], P["n_exit"]) if key == "donchian2" else None
@@ -159,6 +177,8 @@ class Gen(_Base):
             return self._donch_atr(i)
         if key == "crypto_trend":
             return self._ctrend(i)
+        if key == "cloud_bo":
+            return self._cloud(i)
         if key == "donchian2":
             s, nx = self.s, P["n_exit"]
             if self.side_long and s["dir"][i] == 1 and s["hi_e"][i] == s["hi_e"][i] and c[i] > s["hi_e"][i]:
@@ -247,6 +267,83 @@ class Gen(_Base):
         return {"long": True, "stop": float(mid), "tp1": None, "tp2": None, "kind": f"N={n_}",
                 "reason": (f"Close {c:.2f} at a new {n_}-day closing high · trailing stop starts at the channel "
                            f"midpoint {mid:.2f}")}
+
+    # ---- v1.6: Cloud breakout (sahibin stratejisi)
+    def _cloud_prep(self):
+        """Bulut (spa / spb bugüne kaydırılmış, geleceğe bakmaz) → her mum için: pos = +1 üstünde, −1 altında, 0 içinde,
+        9 bulut yok; run = içerideki kesintisiz kapanış sayısı; frm = içeri girmeden önceki taraf (+1 / −1, 9 bilinmiyor)."""
+        a_, b_, c = self.ichi["spa"], self.ichi["spb"], self.c
+        ok = np.isfinite(a_) & np.isfinite(b_)
+        self.cl_lo = np.where(ok, np.minimum(a_, b_), np.nan)
+        self.cl_hi = np.where(ok, np.maximum(a_, b_), np.nan)
+        pos = np.full(self.n, 9, dtype=np.int8)
+        with np.errstate(invalid="ignore"):
+            pos[ok & (c > self.cl_hi)] = 1
+            pos[ok & (c < self.cl_lo)] = -1
+            pos[ok & (c >= self.cl_lo) & (c <= self.cl_hi)] = 0
+        run = np.zeros(self.n, dtype=np.int32)
+        frm = np.full(self.n, 9, dtype=np.int8)
+        r, f = 0, 9
+        for j in range(self.n):
+            if pos[j] == 0:
+                if r == 0:
+                    f = int(pos[j - 1]) if j > 0 and pos[j - 1] in (1, -1) else 9
+                r += 1
+                run[j], frm[j] = r, f
+            else:
+                r = 0
+        self.cl_pos, self.cl_run, self.cl_from = pos, run, frm
+
+    def cloud_level(self, j, long_):
+        """Ana çıkışın j. kapanıştaki seviyesi (boyutlama için 0.25 ATR tampon): Kijun (işlem tarafındaysa, yoksa bulutun
+        uzak kenarı) / bulutun yakın kenarı ('inside') / uzak kenarı ('far')."""
+        mode = self.P.get("exit", "kijun")
+        lo, hi, a = self.cl_lo[j], self.cl_hi[j], self.atr_at(j)
+        if mode in ("kijun", "kijun_stop"):
+            k = self.ichi["kij"][j]
+            if long_:
+                return float(k - 0.25 * a) if k == k and k < self.c[j] else float(lo - 0.25 * a)
+            return float(k + 0.25 * a) if k == k and k > self.c[j] else float(hi + 0.25 * a)
+        if mode == "inside":
+            return float(hi - 0.25 * a) if long_ else float(lo + 0.25 * a)
+        return float(lo - 0.25 * a) if long_ else float(hi + 0.25 * a)
+
+    def _cloud(self, i):
+        if i < 1:
+            return None
+        P, c = self.P, self.c[i]
+        p, pp = int(self.cl_pos[i]), int(self.cl_pos[i - 1])
+        f = int(P.get("stage1", 0))
+        lo, hi = self.cl_lo[i], self.cl_hi[i]
+        tag = f"{P['tenkan']}/{P['kijun']}/{P['senkou']} · {TF_NAME.get(P.get('tf'), P.get('tf'))} candles"
+        if p == 0 and pp in (1, -1):                      # aşama 1: buluta girdi → öbür yana geçiş beklentisi
+            lng = pp == -1
+            if f <= 0 or (lng and not self.side_long) or (not lng and not self.side_short):
+                return None
+            a = self.atr_at(i)
+            stop = lo - 0.25 * a if lng else hi + 0.25 * a
+            return {"long": lng, "stop": float(stop), "tp1": None, "tp2": None, "stage": 1, "held0": f / 100.0,
+                    "part": 1.0, "kind": "Stage 1 · into the cloud",
+                    "reason": (f"Close {c:.2f} came back into the cloud from {'below' if lng else 'above'} "
+                               f"({lo:.2f}–{hi:.2f}) · {f} % now, the rest after a close {'above' if lng else 'below'} "
+                               f"the cloud ({tag})")}
+        if p in (1, -1) and pp == 0 and self.cl_run[i - 1] >= int(P.get("min_in", 1)):
+            lng = p == 1
+            frm = int(self.cl_from[i - 1])
+            if P.get("mode") == "through" and frm != -p:
+                return None
+            if (lng and not self.side_long) or (not lng and not self.side_short):
+                return None
+            how = " · through" if frm == -p else (" · rejection" if frm == p else "")
+            part = (100 - f) / 100.0 if f > 0 else 1.0
+            n_in = int(self.cl_run[i - 1])
+            return {"long": lng, "stop": self.cloud_level(i, lng), "tp1": None, "tp2": None, "stage": 2, "held0": 1.0,
+                    "part": part, "kind": ("Breakout" if lng else "Breakdown") + how,
+                    "reason": (f"Close {c:.2f} {'above' if lng else 'below'} the cloud ({lo:.2f}–{hi:.2f}) after "
+                               f"{n_in} close{'s' if n_in != 1 else ''} inside"
+                               + (", entered from " + ("below" if frm == -1 else "above") if frm in (1, -1) else "")
+                               + (f" · {100 - f} % (stage 1 was not open)" if f > 0 else "") + f" ({tag})")}
+        return None
 
     def _donch_atr(self, i):
         P, c = self.P, self.c

@@ -24,11 +24,12 @@ from . import metrics as mt
 from . import regime as rg
 from . import strategies as stg
 from . import universe as unv
-from .data import calendar, fingerprint
+from .data import TF_LABEL, TF_SEC, IntradaySource, calendar, fingerprint
 
 WARMUP_DAYS = 460          # SMA200, 250 günlük kanal, Pattern breakout'un 252 mumluk penceresi
 _GEN_CACHE = {}            # sinyal motoru önbelleği: yalnız filtre / çıkış değişirse sinyaller yeniden hesaplanmaz
 _GEN_MAX = 1500
+_GEN_BIG = 2               # v1.6: gün içi generator'lar büyük (15 dk × 10 yıl ≈ 350 bin mum) — en fazla 2 tanesi önbellekte
 
 
 def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
@@ -39,17 +40,39 @@ def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
     g = _GEN_CACHE.get(k)
     if g is None:
         g = stg.make(key, df, sym, P, direction, ctx, i0)
+        big = [kk for kk, gg in _GEN_CACHE.items() if gg.n > 20000]
+        if g.n > 20000 and len(big) >= _GEN_BIG:
+            _GEN_CACHE.pop(big[0])
         if len(_GEN_CACHE) >= _GEN_MAX:
             _GEN_CACHE.pop(next(iter(_GEN_CACHE)))
         _GEN_CACHE[k] = g
     return g
 
 
+def warm_bars(key, P):
+    """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
+    if key == "cloud_bo":
+        return int(P.get("senkou", 60)) + int(P.get("kijun", 30)) + 250
+    return 460
+
+
+def mday(ts):
+    """Gün içi sinyalin piyasa günü: bir önceki günlük kapanış (rejim / endeks üyeliği / vola — geleceğe bakmaz)."""
+    return pd.Timestamp(ts).normalize() - pd.Timedelta(days=1)
+
+
+def _sig_daily(dfd, n, ann):
+    """Günlük gerçekleşen vola (% p.a.), tarih D'de = D−1 kapanışında bilinen değer (gün içi işlemler için)."""
+    v = pd.Series(_realized_vol(dfd, n, ann) * 100.0, index=dfd.index).shift(1)
+    return v.where(v > 0)
+
+
 def _noop(*_a, **_k):
     pass
 
 
-def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", fetch_universe=True, run_checks=True):
+def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", fetch_universe=True, run_checks=True,
+        intraday=None):
     t_start = time.time()
     prog = progress or _noop
     cfg = C.normalize(cfg)
@@ -65,15 +88,27 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
         (["^VIX3M"] if fl["vix_term"] != "off" and not crypto else [])
     warm = start - pd.Timedelta(days=WARMUP_DAYS)
+    tf = stg.timeframe(key, cfg["params"])                       # v1.6: Cloud breakout gün içi mumlarla
     prog(0.05, f"Prices for {len(tickers)} symbols")
     data = source.load(list(dict.fromkeys(tickers + extra)), warm, end,
-                       progress=lambda f, s: prog(0.05 + 0.35 * f, s))
+                       progress=lambda f, s: prog(0.05 + (0.35 if tf == "1d" else 0.2) * f, s))
     idx_df = data.get(idx_sym) if data.get(idx_sym) is not None else data.get("SPY")
     if idx_df is None:
         raise RuntimeError(f"No price data for the market index {idx_sym}")
     vix_df = None if crypto else data.get("^VIX")
     qqq_df = data.get("QQQ") if key == "ai" else None
     have = [t for t in tickers if t in data and len(data[t]) > 60]
+    intra, isrc, no_intra = None, None, []
+    if tf != "1d" and have:
+        isrc = intraday if intraday is not None else IntradaySource()
+        wb = warm_bars(key, stg.strat_params(key, have[0], cfg["params"]))
+        iwarm = (start - pd.Timedelta(seconds=TF_SEC[tf] * wb * 1.2)).normalize()
+        prog(0.25, f"{TF_LABEL[tf].capitalize()} candles for {len(have)} symbol(s)")
+        intra = isrc.load(have, iwarm, end, tf, progress=lambda f, s: prog(0.25 + 0.15 * f, s))
+        no_intra = [t for t in have if t not in intra or len(intra[t]) < wb + 50]
+        have = [t for t in have if t not in no_intra]
+        if not have:
+            raise RuntimeError(f"No {TF_LABEL[tf]} candles for {', '.join(no_intra[:6])} — no data source answered")
     closes = None
     if len(have) >= 20:
         closes = pd.DataFrame({t: data[t]["Close"] for t in have}).reindex(idx_df.index).ffill(limit=5)
@@ -105,13 +140,19 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     for k, sym in enumerate(have):
         if k % 10 == 0:
             prog(0.40 + 0.40 * k / max(1, len(have)), f"Signals {k} / {len(have)} ({C.strat_label(key)})")
-        df = data[sym]
+        df = data[sym] if intra is None else intra[sym]
         P = stg.strat_params(key, sym, cfg["params"])
         i0 = int(df.index.searchsorted(start))
         if i0 >= len(df) - 1:
             continue
         cap = int(df.index.searchsorted(hold_start)) - 1       # son geliştirme mumu
-        sig = _realized_vol(df, vt_n, ann_v) if vol_model else None
+        tfi = None
+        if intra is not None:                                  # v1.6: gün içi → günlük vola / sıralama girdileri
+            tfi = {"tf": tf, "sec": TF_SEC[tf], "dfd": data[sym],
+                   "sig": _sig_daily(data[sym], vt_n, ann_v) if vol_model else None}
+            sig = None
+        else:
+            sig = _realized_vol(df, vt_n, ann_v) if vol_model else None
         for Pv in stg.variants(key, P):                        # v1.5: ensemble = her lookback ayrı alt pozisyon
             try:
                 G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
@@ -129,7 +170,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     n_sig += 1
                 else:
                     h_sig += 1
-                d = df.index[i]
+                d = df.index[i] if intra is None else mday(df.index[i])
                 if members is not None and not unv.is_member(members, sym, d):
                     bl["not_in_index"] = bl.get("not_in_index", 0) + 1
                     i += 1
@@ -169,10 +210,11 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     continue
                 parts, xi, stop0, sd2 = sim_
                 tr = _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd2, ms, above, gap_atr,
-                            xp_dev if is_dev else xp_all, crypto, market, sig)
+                            xp_dev if is_dev else xp_all, crypto, market, sig, tfi)
                 tr["period"] = "dev" if is_dev else "holdout"
                 trades.append(tr)
-                i = (xi - 1) if parts[-1][3] == "Reverse" else max(xi, i + 1)   # ters sinyal: aynı açılışta yeni giriş
+                # ters sinyal / kapanış esaslı bulut çıkışı: aynı kapanıştaki yeni sinyal aynı açılışta girer
+                i = (xi - 1) if parts[-1][3] in ext.RESUME else max(xi, i + 1)
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
     dev = [t for t in trades if t["period"] == "dev"]
@@ -232,7 +274,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     checks = {}
     if run_checks:
         prog(0.92, "Lookahead test")
-        checks = _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, crypto, qqq_df, vix3m_df)
+        checks = _checks(cfg, key, data if intra is None else intra, have, trades, ctx, start, idx_df, vix_df, closes,
+                         crypto, qqq_df, vix3m_df)
     checks["holdout_seal"] = _seal(dev, equity, hold_start, dev_end, bool(cfg["holdout"]))
     if "lookahead_ok" in checks:
         checks["lookahead_ok"] = bool(checks["lookahead_ok"]) and bool(checks["holdout_seal"]["ok"])
@@ -253,11 +296,17 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         "period": {"start": str(cal[0].date()) if len(cal) else str(start.date()), "end": str(end.date()),
                    "dev_end": str(dev_end.date()),
                    "holdout_start": str(hold_start.date()) if cfg["holdout"] else "", "holdout_pct": cfg["holdout"]},
-        "data": {"source": source.name, "fingerprint": fingerprint(data), "symbols": len(data),
-                 "prices": "Yahoo daily candles, auto_adjust=False (split-adjusted close, like Pulse)"},
+        "data": {"source": source.name if intra is None else f"{source.name} + {isrc.label()} {tf}",
+                 "fingerprint": fingerprint(data), "symbols": len(data), "timeframe": tf,
+                 "prices": ("Yahoo daily candles, auto_adjust=False (split-adjusted close, like Pulse)" if intra is None
+                            else f"{TF_LABEL[tf]} candles from {isrc.label()} for signals, entries and exits (UTC, "
+                                 "time = candle open); Yahoo daily candles for the market regime, volatility and the "
+                                 "calendar"),
+                 "intraday_fingerprint": fingerprint(intra) if intra else "",
+                 "intraday_sources": dict(getattr(isrc, "used", {}) or {}) if intra is not None else {}},
         "metrics": {"dev": res_dev}, "holdout_viewed": False, "holdout_sealed": hold_out is not None,
         "signals": n_sig, "blocked": blocked, "regime": reg, "suggestions": sugg, "checks": checks,
-        "warnings": _warnings(nodata, n_eval, cfg, crypto),
+        "warnings": _warnings(nodata, n_eval, cfg, crypto) + _intra_warn(tf, isrc, intra, no_intra, start),
         "timing": {"total_s": round(time.time() - t_start, 1), "signals_s": round(t_sig, 1)},
     }
     rec["verdict"] = verdict(rec, parent)
@@ -265,6 +314,23 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     if store is not None:
         store.save_run(out)
     prog(1.0, "Done")
+    return out
+
+
+def _intra_warn(tf, isrc, intra, missing, start):
+    """v1.6: gün içi veri uyarıları — eksik semboller, Yahoo'nun kısa geçmişi, geç başlayan veri."""
+    if intra is None:
+        return []
+    out = []
+    if missing:
+        out.append(f"No {TF_LABEL[tf]} candles for {', '.join(missing[:8])} — left out of this run")
+    yh = sorted(t for t, s_ in (getattr(isrc, "used", {}) or {}).items() if s_ == "Yahoo")
+    if yh:
+        out.append(f"{', '.join(yh[:6])}: {TF_LABEL[tf]} candles only from Yahoo (Bitstamp and Binance did not answer) "
+                   "— Yahoo keeps about 60 days of 15 / 30-minute and about 2 years of 1-hour candles")
+    late = [f"{t} from {df.index[0].date()}" for t, df in intra.items() if df.index[0] > start + pd.Timedelta(days=7)]
+    if late:
+        out.append("Shorter history: " + ", ".join(late[:6]))
     return out
 
 
@@ -310,7 +376,10 @@ def _vol_at(sig, j):
 def _rank_inputs(G, i, lng):
     """Sıralama girdileri, yalnız sinyal günü kapanışına kadarki veriyle: 63 günlük momentum (işlem yönünde, %) ve
     göreli hacim (sinyal günü hacmi ÷ önceki 20 günün ortalaması)."""
-    c, v = G.c, G.v
+    return _rank_cv(G.c, G.v, i, lng)
+
+
+def _rank_cv(c, v, i, lng):
     mom = None
     if i >= 63 and c[i - 63] > 0 and c[i] == c[i]:
         mom = (c[i] / c[i - 63] - 1.0) * 100.0 * (1.0 if lng else -1.0)
@@ -322,8 +391,14 @@ def _rank_inputs(G, i, lng):
     return mom, rv
 
 
-def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None):
+def _when(ts, intr):
+    return ts.strftime("%Y-%m-%d %H:%M") if intr else str(ts.date())
+
+
+def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None, tfi=None):
     d = G.dates
+    intr = tfi is not None                       # v1.6: gün içi mumlar — metrikler için her şey güne çevrilir
+    day = (lambda x: x.normalize()) if intr else (lambda x: x)
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
     ei = i + 1
@@ -331,58 +406,94 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     sz = cfg["sizing"]
     qty = float(sz["amount"]) / entry
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
+    inv *= float(sg.get("part", 1.0))            # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar
+    held0 = float(sg.get("held0", 1.0))          # v1.6: aşama 1 → girişte pozisyonun yalnız bu payı alınır
     qty *= inv
     rate = (cfg["costs"]["comm"] + cfg["costs"]["slip"]) / 100.0
-    costs = [(d[ei], rate * qty * entry)]
+    costs = [(day(d[ei]), rate * qty * held0 * entry)]
     gross, xp_sum, q_sum, extra = 0.0, 0.0, 0.0, 0.0
-    pp, txt = [], []
+    notional = qty * held0 * entry
+    pp, txt, xb = [], [], []
     gap_exit, stop_exit = False, False
     for (j, px, q, why, gap, lvl) in parts:
         gross += sgn * qty * q * (px - entry)
-        costs.append((d[j], rate * qty * q * px))
+        costs.append((day(d[j]), rate * qty * abs(q) * px))
+        pp.append((day(d[j]), float(px), float(q)))
+        xb.append((d[j], float(px), float(q)))
+        if q < 0:                                # ekleme (aşama 2)
+            notional += qty * -q * px
+            txt.append(f"Stage 2: +{-q * 100:.0f} % added @ {px:.2f} ({_when(d[j], intr)})")
+            continue
         xp_sum += q * px
         q_sum += q
-        pp.append((d[j], float(px), float(q)))
         w = ext.why_text(G.key, why, cfg["exits"], G.P, lng)
         if why in ("TP1",) and len(parts) > 1:
-            txt.append(f"{w} {q * 100:.0f} % @ {px:.2f} ({d[j].date()})")
+            txt.append(f"{w} {q * 100:.0f} % @ {px:.2f} ({_when(d[j], intr)})")
         else:
             txt.append(w + (" — gap through the stop, filled at the open" if gap else ""))
-        if why in ("SL", "BE", "Trail", "TrailLoss", "TrendStop"):
+        if why in ("SL", "BE", "Trail", "TrailLoss", "TrendStop", "CloudExit", "CloudFail"):
             stop_exit = True
             if gap and lvl is not None:
                 gap_exit = True
                 extra += sgn * qty * q * (px - lvl)
     cost = sum(c_ for _, c_ in costs)
     pnl = gross - cost
-    notional = qty * entry
     last = parts[-1]
-    if last[3] in ("Open", "End"):
-        xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
-    elif last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop"):
-        xt = "00:00 UTC (open)" if crypto else "09:30 (open)"
+    at_open = last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop", "CloudExit", "CloudFail")
+    if intr:
+        b0, b1 = d[xi].strftime("%H:%M"), (d[xi] + pd.Timedelta(seconds=tfi["sec"])).strftime("%H:%M")
+        xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End") else
+              f"{b0} UTC (open)" if at_open else f"{b0}–{b1} UTC (inside the candle)")
+        et = d[ei].strftime("%H:%M UTC (open)")
     else:
-        xt = "intraday"
+        if last[3] in ("Open", "End"):
+            xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
+        elif at_open:
+            xt = "00:00 UTC (open)" if crypto else "09:30 (open)"
+        else:
+            xt = "intraday"
+        et = "00:00 UTC (open)" if crypto else "09:30 (open)"
     hi = float(np.nanmax(G.h[ei:xi + 1]))
     lo = float(np.nanmin(G.l[ei:xi + 1]))
     mfe = (hi / entry - 1) * 100 if lng else (1 - lo / entry) * 100
     mae = (lo / entry - 1) * 100 if lng else (1 - hi / entry) * 100
-    xl = xp_lab.asof(d[i]) if len(xp_lab) and d[i] >= xp_lab.index[0] else "Bull"
-    mom, rv = _rank_inputs(G, i, lng)
+    dm = mday(d[i]) if intr else d[i]
+    xl = xp_lab.asof(dm) if len(xp_lab) and dm >= xp_lab.index[0] else "Bull"
+    if intr:                                     # sıralama girdileri günlük veriden (bir önceki gün kapanışı)
+        dfd = tfi["dfd"]
+        kd = int(dfd.index.searchsorted(day(d[i]))) - 1
+        mom, rv = _rank_cv(dfd["Close"].to_numpy(float), pd.to_numeric(dfd["Volume"], errors="coerce").fillna(0.0)
+                           .to_numpy(float), kd, lng) if kd >= 0 else (None, None)
+    else:
+        mom, rv = _rank_inputs(G, i, lng)
     try:
         atr_i = float(G.atr_at(i))
     except Exception:
         atr_i = 0.0
+    if intr:
+        path = {}
+        for j in range(ei, xi + 1):              # günlük değerleme: her günün (işlem içindeki) son kapanışı
+            path[day(d[j])] = float(G.c[j])
+        path = list(path.items())
+        sgd = tfi.get("sig")
+        v_ = (lambda dd: None if sgd is None or dd not in sgd.index or sgd[dd] != sgd[dd] else round(float(sgd[dd]), 2))
+        vol_e, sig_map = v_(day(d[i])), ({dd: v_(dd) for dd, _ in path} if sgd is not None else None)
+        days = round((d[xi] - d[ei]).total_seconds() / 86400.0, 2)
+    else:
+        path = [(d[j], float(G.c[j])) for j in range(ei, xi + 1)]
+        vol_e = _vol_at(sig, i)
+        sig_map = None if sig is None else {d[j]: _vol_at(sig, j - 1) for j in range(ei, xi + 1)}
+        days = int((d[xi] - d[ei]).days)
     return {
         "ticker": sym, "side": "Long" if lng else "Short", "setup": sg.get("kind") or "",
-        "signal_date": str(d[i].date()),
-        "entry_date": str(d[ei].date()), "entry_time": "00:00 UTC (open)" if crypto else "09:30 (open)",
+        "signal_date": _when(d[i], intr),
+        "entry_date": str(d[ei].date()), "entry_time": et,
         "entry_price": entry, "entry_reason": sg.get("reason") or "",
         "stop": float(stop0), "exit_date": str(d[xi].date()), "exit_time": xt,
         "exit_price": xp_sum / q_sum if q_sum else float(G.c[xi]), "exit_reason": " → ".join(txt),
         "qty": float(qty), "notional": float(notional), "pnl": float(pnl),
         "pnl_pct": float(pnl / notional * 100) if notional else 0.0, "r_mult": float(pnl / (qty * sd)) if sd > 0 else 0.0,
-        "days": int((d[xi] - d[ei]).days), "bars": int(xi - ei + 1), "mae_pct": float(mae), "mfe_pct": float(mfe),
+        "days": days, "bars": int(xi - ei + 1), "mae_pct": float(mae), "mfe_pct": float(mfe),
         "reg_trend": ms["trend"], "reg_expost": xl, "reg_vol": ms["vol"], "vix": ms["vix"],
         "reg_breadth": ms["breadth"], "reg_chop": ms["chop"],
         "reg_stock": "n/a" if above is None else ("above" if above else "below"),
@@ -390,10 +501,11 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "gap_exit": gap_exit, "costs": float(cost), "invest_frac": float(inv),
         "mom_63": None if mom is None else round(float(mom), 2), "rel_vol": None if rv is None else round(rv, 2),
         "taken": True, "_atr": atr_i if atr_i == atr_i else 0.0,
-        "vol_entry": _vol_at(sig, i),
-        "_sig": None if sig is None else {d[j]: _vol_at(sig, j - 1) for j in range(ei, xi + 1)},
-        "_entry_ts": d[ei], "_exit_ts": d[xi], "_parts": pp, "_costs": costs, "_stop_exit": stop_exit, "_sd": float(sd),
-        "_gap_extra": float(extra), "_path": [(d[j], float(G.c[j])) for j in range(ei, xi + 1)],
+        "vol_entry": vol_e, "_sig": sig_map, "_held0": held0,
+        "_entry_ts": day(d[ei]), "_exit_ts": day(d[xi]), "_parts": pp, "_costs": costs, "_stop_exit": stop_exit,
+        "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
+        "_ebar": d[ei] if intr else None, "_sbar": d[i] if intr else None, "_xbars": xb if intr else None,
+        "_xend": d[xi] if intr else None,
     }
 
 
@@ -424,7 +536,7 @@ def _checks(cfg, key, data, have, trades, ctx, start, idx_df, vix_df, closes, cr
         out["lookahead_signals"] = chk.lookahead_signals(
             key, data, lambda s: stg.strat_params(key, s, cfg["params"]), cfg["direction"], ctx,
             lambda df: int(df.index.searchsorted(start)), picks[: (2 if key == "ai" else 4)],
-            window=60 if key == "ai" else 120)
+            window=60 if key == "ai" else 120, unit="days" if stg.timeframe(key, cfg["params"]) == "1d" else "candles")
     except Exception as ex:
         out["lookahead_signals"] = {"ok": False, "text": f"Lookahead test failed to run ({type(ex).__name__}: {ex})"}
     try:

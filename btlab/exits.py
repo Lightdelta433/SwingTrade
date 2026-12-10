@@ -11,6 +11,10 @@ Strateji varsayılanları (Pulse botu v5.14 ile aynı, süre sınırı yok):
   donch_atr  stop = giriş − stop_k × ATR, trailing = kapanış − trail_k × ATR, ters sinyalde çevir (Poluri 2026)
   crypto_trend  yalnız kapanışa göre: kapanış < kanal orta noktası (N günlük en yüksek + en düşük kapanış ÷ 2, yalnız
              yukarı) → sonraki açılışta çık; gün içi stop yok (Zarattini, Pagani & Barbon 2025)
+  cloud_bo   (v1.6) aşama 1: giriş tarafında buluttan dışarı kapanış → sonraki açılışta çık ("CloudFail"); öbür yandan
+             kapanış → kalan pay sonraki açılışta eklenir ("Add", parts içinde negatif oran). Ana çıkış P["exit"]:
+             kijun (kapanış Kijun'un ötesinde; Kijun işlem tarafındayken yalnız lehte taşınır), kijun_stop (mum içi stop),
+             inside (buluta geri kapanış), far (bulutun öbür yanına kapanış) — kapanış esaslılar sonraki açılışta
   diğerleri  TP1'de %40 satış + stop girişe, kalan TP2'de; TP1'den sonra en yüksek − 2 × ATR trailing
 Seçenekler (config.EXIT_SPEC): stop (ATR / % / swing / yok), hedef (R / ATR / % / kısmi / yok), trailing (chandelier,
 kapanış − k·ATR, %, SuperTrend, Parabolic SAR, hareketli ortalama, Donchian kanalı), trailing başlangıcı, break-even,
@@ -103,9 +107,19 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     if key == "crypto_trend" and smode == "strategy" and getattr(G, "t_mid", None) is not None:
         cstop = stop
         stop = -np.inf if lng else np.inf
+    cl = None                                    # v1.6: Cloud breakout — aşama 1 / ekleme / bulut çıkışları
+    if key == "cloud_bo" and getattr(G, "cl_lo", None) is not None:
+        st1 = int(sg.get("stage", 2)) == 1
+        cl = {"st1": st1, "add": (1.0 - float(sg.get("held0", 1.0))) if st1 else 0.0, "run": 1, "add_at": None,
+              "mode": str(P.get("exit", "kijun")), "min": int(P.get("min_in", 1)),
+              "lvl": None if st1 else float(sg["stop"])}
+        if smode == "strategy" and (st1 or cl["mode"] != "kijun_stop"):
+            stop = -np.inf if lng else np.inf     # kapanış esaslı: mum içi stop yok
     if trace is not None:
         trace.update({"tp1": tp1, "tp2": tp2, "full": full, "stops": []})
     qty, done1, be_done, hh, ll = 1.0, False, False, entry, entry
+    if cl is not None:
+        qty = float(sg.get("held0", 1.0))
     trail_on = tstart == "now"
     psar = None
     pending = None
@@ -116,6 +130,9 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if pending is not None:                  # karar önceki kapanışta → bu açılışta çık
             parts.append((j, o[j], qty, pending, False, None))
             return parts, j, stop0, sd
+        if cl is not None and cl["add_at"] == j:   # aşama 2: kırılım kapanışından sonraki açılışta kalan pay
+            parts.append((j, o[j], -cl["add"], "Add", False, None))
+            qty += cl["add"]
         if t_end is not None and dates[j] >= t_end:
             parts.append((j, o[j], qty, "Time", False, None))
             return parts, j, stop0, sd
@@ -129,8 +146,15 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             kj = kij[j - 1]
             if kj == kj:
                 stop = better(stop, kj)
+        if cl is not None and struct and smode == "strategy" and not cl["st1"] and cl["mode"] == "kijun_stop" and j > ei:
+            kj = G.ichi["kij"][j - 1]                # yalnız Kijun işlem tarafındayken, yalnız lehte
+            if kj == kj and ((kj < c[j - 1]) if lng else (kj > c[j - 1])):
+                stop = better(stop, kj)
         if trace is not None:
-            trace["stops"].append((j, stop if cstop is None else cstop))
+            lv_ = stop if cstop is None else cstop
+            if cl is not None and struct:
+                lv_ = _cloud_shown(G, cl, j, lng, stop)
+            trace["stops"].append((j, lv_))
         # stop
         if (l[j] <= stop) if lng else (h[j] >= stop):
             gap = bool(o[j] < stop) if lng else bool(o[j] > stop)
@@ -215,11 +239,59 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                     cstop = better(cstop, float(m_))
             if pending is None and j < end_j and ((c[j] < cstop) if lng else (c[j] > cstop)):
                 pending = "TrendStop"
+        if cl is not None and pending is None and j < end_j:
+            lo_j, hi_j = G.cl_lo[j], G.cl_hi[j]
+            if lo_j == lo_j and hi_j == hi_j:
+                if cl["st1"]:
+                    if lo_j <= c[j] <= hi_j:
+                        cl["run"] += 1
+                    elif (c[j] < lo_j) if lng else (c[j] > hi_j):
+                        pending = "CloudFail"        # giriş tarafına geri döndü → aşama 1 kapanır
+                    else:                            # öbür yandan çıktı → aşama 2
+                        cl["st1"] = False
+                        if cl["run"] >= cl["min"] and cl["add"] > 0:
+                            cl["add_at"] = j + 1
+                        lv0 = G.cloud_level(j, lng)
+                        cl["lvl"] = lv0
+                        if struct and smode == "strategy" and cl["mode"] == "kijun_stop":
+                            stop = better(stop, lv0)
+                elif struct:
+                    m_, ref = cl["mode"], None
+                    if m_ == "kijun":
+                        kj = G.ichi["kij"][j]
+                        if kj == kj and ((kj < c[j]) if lng else (kj > c[j])):
+                            cl["lvl"] = better(cl["lvl"], float(kj))
+                        ref = cl["lvl"]
+                    elif m_ == "inside":
+                        ref = hi_j if lng else lo_j
+                    elif m_ == "far":
+                        ref = lo_j if lng else hi_j
+                    if ref is not None and ((c[j] < ref) if lng else (c[j] > ref)):
+                        pending = "CloudExit"
         if pending is None and rev and opp is not None and j < end_j and opp(j):
             pending = "Reverse"
     parts.append((end_j, c[end_j], qty, "Open" if end_j == n - 1 else "End", False, None))
     return parts, end_j, stop0, sd
 
+
+def _cloud_shown(G, cl, j, lng, stop):
+    """Grafik için j. mumda geçerli çıkış seviyesi (Cloud breakout)."""
+    lo, hi = G.cl_lo[j], G.cl_hi[j]
+    if cl["st1"]:
+        return lo if lng else hi
+    m_ = cl["mode"]
+    if m_ == "kijun":
+        return cl["lvl"]
+    if m_ == "inside":
+        return hi if lng else lo
+    if m_ == "far":
+        return lo if lng else hi
+    return stop
+
+
+CLOUD_WHY = {"kijun": "Close {} the Kijun (trailing) — closed at the next open",
+             "inside": "Close back inside the cloud — closed at the next open",
+             "far": "Close through the far side of the cloud — closed at the next open"}
 
 WHY_TEXT = {
     "SL": "Stop-loss", "BE": "Break-even stop", "Trail": "Trailing stop", "TP1": "TP1", "TP2": "TP2",
@@ -227,7 +299,11 @@ WHY_TEXT = {
     "End": "End of the development period — closed at the close (hold-out starts next day)",
     "Reverse": "Opposite signal — closed at the next open",
     "TrendStop": "Close below the trailing channel midpoint — closed at the next open",
+    "CloudFail": "Stage 1 failed — close back out of the cloud on the entry side, closed at the next open",
+    "CloudExit": "Cloud exit — closed at the next open",
+    "Add": "Stage 2 — the rest added at the next open after the breakout close",
 }
+RESUME = ("Reverse", "CloudFail", "CloudExit")      # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer
 
 
 def _g(x):
@@ -248,6 +324,8 @@ def _trail_name(key, ex, P):
             return f"Trailing stop close − {_g(P.get('trail_k', 2.5))} × ATR({int(P.get('atr_n', 14))})"
         if key == "crypto_trend":
             return f"Channel-midpoint stop ({int(P.get('n', 20))} days, on the close)"
+        if key == "cloud_bo":
+            return "Kijun stop"
         return "Trailing stop 2 × ATR (after TP1)"
     return {"chandelier": f"Chandelier stop {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",
             "atr_close": f"Trailing stop close − {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",
@@ -268,6 +346,7 @@ def why_text(key, why, ex, P=None, long_=True):
         sm = ex.get("stop", "strategy")
         if sm == "strategy":
             return {"donchian2": "Stop-loss (exit-channel low)", "ichimoku": "Stop-loss (Kijun)",
+                    "cloud_bo": "Stop-loss (Kijun or cloud edge)",
                     "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})"}.get(key, "Stop-loss")
         if sm == "atr":
             return f"Stop-loss {_g(ex.get('stop_atr_k'))} × ATR({ex.get('stop_atr_n')})"
@@ -284,6 +363,8 @@ def why_text(key, why, ex, P=None, long_=True):
         return f"{why} {_g(ex.get('part_r') if why == 'TP1' else ex.get('part_r2'))} R"
     if why == "Time":
         return f"Time stop ({ex.get('time')} days)"
+    if why == "CloudExit" and key == "cloud_bo":
+        return CLOUD_WHY.get(P.get("exit", "kijun"), WHY_TEXT["CloudExit"]).format("below" if long_ else "above")
     if why == "MA":
         return (f"Close {'below' if long_ else 'above'} the {str(ex.get('ma_kind', 'ema')).upper()}{ex.get('ma_n')} "
                 "— exit at the next open")

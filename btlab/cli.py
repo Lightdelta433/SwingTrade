@@ -1,7 +1,7 @@
 """Claude için komut satırı (Streamlit gerekmez).
 
   python -m btlab.cli run --strategy donchian2 --universe sp500 --years 5 [--set filters.trend_short=sma200]
-                          [--parent RUN_ID] [--pickle market.pkl] [--store DIR | --github owner/repo]
+                          [--parent RUN_ID] [--pickle market.pkl] [--intra intraday.pkl] [--store DIR | --github owner/repo]
   python -m btlab.cli ledger [--strategy donchian2]
   python -m btlab.cli show RUN_ID
   python -m btlab.cli compare RUN_A RUN_B
@@ -69,6 +69,8 @@ def main(argv=None):
             p.add_argument("--parent")
             p.add_argument("--pickle", default="/home/claude/lab/data/market.pkl")
             p.add_argument("--yahoo", action="store_true")
+            p.add_argument("--intra", help="v1.6: pickle with '<SYM>@<tf>' intraday candles (else Bitstamp / Binance / "
+                                           "Yahoo, live)")
             p.add_argument("--no-checks", action="store_true")
         if name == "ledger":
             p.add_argument("--strategy")
@@ -92,7 +94,7 @@ def main(argv=None):
         src = D.YahooSource() if a.yahoo else D.PickleSource(a.pickle)
         out = sim.run(cfg, src, store=st, parent=parent, source_tag="claude", fetch_universe=a.yahoo,
                       progress=lambda f, s: print(f"  {f * 100:5.1f} %  {s}", file=sys.stderr),
-                      run_checks=not a.no_checks)
+                      run_checks=not a.no_checks, intraday=D.PickleIntraday(a.intra) if a.intra else None)
         r = out["rec"]
         print(json.dumps({"run_id": r["run_id"], "verdict": r["verdict"], "change": [c["text"] for c in r["change"]],
                           "dev": {k: {m: round(v, 3) for m, v in r["metrics"]["dev"][k].items() if isinstance(v, float)}

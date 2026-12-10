@@ -63,6 +63,7 @@ button:hover{border-color:#3B4350;background:#171B21}
   const D = "__PAYLOAD__";
   const LW = window.LightweightCharts;
   const N = D.times.length,
+    TL = D.tlab || D.times,
     UP = "#2EBD85",
     DN = "#F6465D",
     AMB = "#F5B544",
@@ -93,6 +94,10 @@ button:hover{border-color:#3B4350;background:#171B21}
     Time: "Time",
     MA: "MA exit",
     Reverse: "Reverse",
+    TrendStop: "Trend stop",
+    CloudExit: "Cloud exit",
+    CloudFail: "Stage 1 out",
+    Add: "Add",
     Open: "Still open",
     End: "Period end",
     Exit: "Exit",
@@ -114,7 +119,14 @@ button:hover{border-color:#3B4350;background:#171B21}
       horzLine: { color: "rgba(230,232,235,0.28)", width: 1, style: 3, labelBackgroundColor: "#1F2630" },
     },
     rightPriceScale: { borderColor: "#1C2027", scaleMargins: { top: 0.07, bottom: 0.07 } },
-    timeScale: { borderColor: "#1C2027", rightOffset: 6, barSpacing: 7, minBarSpacing: 0.4 },
+    timeScale: {
+      borderColor: "#1C2027",
+      rightOffset: 6,
+      barSpacing: 7,
+      minBarSpacing: 0.4,
+      timeVisible: !!D.tlab,
+      secondsVisible: false,
+    },
   });
   const ts = chart.timeScale();
   const X = i => ts.logicalToCoordinate(i);
@@ -513,6 +525,17 @@ button:hover{border-color:#3B4350;background:#171B21}
         t.parts.forEach((p, k) => {
           if (p.i < 0 || p.i >= N) return;
           const last = k === t.parts.length - 1;
+          if (p.q < 0) {
+            m.push({
+              time: D.times[p.i],
+              position: L ? "belowBar" : "aboveBar",
+              shape: L ? "arrowUp" : "arrowDown",
+              color: L ? UP : DN,
+              size: sel ? 1.4 : 0.9,
+              text: lab ? "Add " + fmt(p.p) : "",
+            });
+            return;
+          }
           m.push({
             time: D.times[p.i],
             position: L ? "aboveBar" : "belowBar",
@@ -675,8 +698,8 @@ button:hover{border-color:#3B4350;background:#171B21}
           " " +
           fmt(p.p) +
           " (" +
-          D.times[p.i] +
-          (p.q < 0.999 ? ", " + Math.round(p.q * 100) + " %" : "") +
+          TL[p.i] +
+          (p.q < 0 ? ", +" + Math.round(-p.q * 100) + " %" : p.q < 0.999 ? ", " + Math.round(p.q * 100) + " %" : "") +
           (p.gap ? ", gap" : "") +
           ")",
       )
@@ -785,7 +808,7 @@ button:hover{border-color:#3B4350;background:#171B21}
     nav();
     ts.fitContent();
   };
-  $("y1").onclick = () => ts.setVisibleLogicalRange({ from: N - 252, to: N + 4 });
+  $("y1").onclick = () => ts.setVisibleLogicalRange({ from: N - (D.bpy || 252), to: N + 4 });
   document.addEventListener("keydown", e => {
     if (e.key === "ArrowLeft") $("prev").click();
     if (e.key === "ArrowRight") $("next").click();
@@ -840,7 +863,7 @@ button:hover{border-color:#3B4350;background:#171B21}
     const ch = pc ? (c.close / pc - 1) * 100 : null;
     let h =
       '<div class="h"><span>' +
-      D.times[i] +
+      TL[i] +
       '</span><span class="' +
       (ch >= 0 ? "ok" : "bad") +
       '">' +

@@ -17,10 +17,12 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "wavetrend": ("WaveTrend", ("long",)),
     "divergence": ("Divergence", ("long", "short")),
     "crypto_trend": ("Crypto trend ensemble (Zarattini 2025)", ("long",)),
+    "cloud_bo": ("Cloud breakout · Senkou A / B (intraday)", ("long", "short")),
 }
-STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "wavetrend", "divergence")
+STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence")
+# Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
-             "wavetrend": "long", "divergence": "both", "crypto_trend": "long"}    # Pulse botundaki yönler; Poluri: long + short
+             "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both"}
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -57,6 +59,13 @@ ICHI_PRESET = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": 
                "20/60/120": "20 / 60 / 120", "custom": "Custom"}
 CT_LOOKBACKS = {"paper": "Ensemble 5 · 10 · 20 · 30 · 60 · 90 · 150 · 250 · 360 (paper)",
                 **{str(k): f"{k} days only" for k in (5, 10, 20, 30, 60, 90, 150, 250, 360)}}
+CLOUD_TF = {"15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "4h": "4 hours", "1d": "1 day"}
+CLOUD_MODE = {"any": "Any side — the close leaves the cloud after being inside (direction = the side it leaves)",
+              "through": "Through only — enters on one side, leaves on the other"}
+CLOUD_EXIT = {"kijun": "Close beyond the Kijun (trailing, only moved in the trade's favour)",
+              "kijun_stop": "Stop order at the Kijun — exits inside the candle (like the Pulse Ichimoku bot)",
+              "inside": "Close back inside the cloud",
+              "far": "Close through the far side of the cloud (= opposite breakout)"}
 
 PARAM_SPEC = {
     "donchian2": [
@@ -118,6 +127,22 @@ PARAM_SPEC = {
         _n("adx_min", "Min. ADX (0 = off)", 0.0, 40.0, 1.0, 0.0),
     ],
     "ai": [_n("min_rr", "Min. reward / risk", 0.5, 5.0, 0.1, 1.5)],
+    "cloud_bo": [          # v1.6: sahibin stratejisi — Senkou A / B bulutuna giriş, bir yana kırılım (gün içi mumlar)
+        _c("tf", "Entry candles", CLOUD_TF, "4h",
+           help="Candles that build the cloud and trigger entries and exits. Crypto from Bitstamp (since 2011), else "
+                "Binance; Yahoo only as the last fallback (15 / 30 minutes about 60 days, 1 hour about 2 years)."),
+        _c("mode", "Breakout", CLOUD_MODE, "any"),
+        _i("min_in", "Min. closes inside the cloud before the breakout", 1, 100, 1, 1),
+        _i("stage1", "Stage 1 · part bought when the price enters the cloud (%)", 0, 90, 5, 0,
+           help="0 = the whole position on the breakout. E.g. 33: a third when a close comes back into the cloud "
+                "(direction: through to the other side), the rest at the next open after the breakout close; a close "
+                "back out on the entry side closes stage 1. A breakout without stage 1 opens only the rest."),
+        _c("exit", "Exit (strategy default)", CLOUD_EXIT, "kijun",
+           help="Close-based exits leave at the next open. Applies while Exits → Trailing stop is 'Strategy default'."),
+        _i("tenkan", "Tenkan (candles)", 2, 300, 1, 10),
+        _i("kijun", "Kijun (candles) — the cloud is shifted forward by this", 2, 600, 1, 30),
+        _i("senkou", "Senkou B (candles)", 4, 1200, 1, 60),
+    ],
 }
 
 # ---------------------------------------------------------------- filtreler
