@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.43"
+DATA_VERSION = "5.44"
 
 try:
     import yfinance as yf
@@ -2302,7 +2302,38 @@ def get_upcoming_ipos():
                 return df
         except Exception:
             pass
-    return _mock_ipos()
+    if _HAS_YF:      # v5.44: Yahoo IPO-Kalender (yfinance Calendars) — antwortet auf Streamlit Cloud, Nasdaq oft nicht
+        try:
+            cal = yf.Calendars(start=today, end=today + pd.Timedelta(days=45)).get_ipo_info_calendar(limit=60)
+            out = []
+            for sym, x in (cal if cal is not None else pd.DataFrame()).iterrows():
+                d = pd.to_datetime(x.get("Date"), errors="coerce", utc=True)
+                if pd.isna(d) or d.tz_convert(None).normalize() < today:
+                    continue
+                pf, pt_, pp = x.get("Price From"), x.get("Price To"), x.get("Price")
+                if pd.notna(pf) and pd.notna(pt_) and float(pf) > 0 and float(pt_) != float(pf):
+                    pr = f"${float(pf):.2f} – ${float(pt_):.2f}"
+                elif pd.notna(pp) and float(pp) > 0:
+                    pr = f"${float(pp):.2f}"
+                elif pd.notna(pf) and float(pf) > 0:
+                    pr = f"${float(pf):.2f}"
+                else:
+                    pr = "—"
+                shv = x.get("Shares")
+                out.append({"Company": str(x.get("Company") or ""), "Symbol": str(sym or ""),
+                            "Exchange": str(x.get("Exchange") or ""), "_d": d,
+                            "Expected Date": d.tz_convert(None).strftime("%b %d, %Y"), "Price Range": pr,
+                            "Shares (M)": round(float(shv) / 1e6, 2) if pd.notna(shv) and float(shv) > 0 else np.nan})
+            if out:
+                df = pd.DataFrame(sorted(out, key=lambda r: r["_d"])[:15]).drop(columns="_d")
+                df.attrs["src"] = "real"
+                return df
+        except Exception:
+            pass
+    # v5.44 (Besitzer): keine Beispiel-IPOs mehr — ohne echte Daten leer (die App zeigt dann „IPO & Catalyst Watch“)
+    df = pd.DataFrame(columns=["Company", "Symbol", "Exchange", "Expected Date", "Price Range", "Shares (M)"])
+    df.attrs["src"] = "none"
+    return df
 
 
 # ======================================================================
@@ -3192,7 +3223,7 @@ import threading as _threading  # noqa: E402
 _VAL_GOOD = {}                       # son başarılı Yahoo çarpanları {sembol: (zaman, alanlar)} — hız sınırına karşı
 _VAL_GOOD_TTL = 2 * 86400
 _PX_BATCH = {"ticks": (), "px": None, "lock": _threading.Lock()}
-_VAL_KEYS = ("market_cap", "pe", "fwd_pe", "peg", "ev_ebitda", "growth", "rev_growth", "net_margin", "ev_sales",
+_VAL_KEYS = ("market_cap", "pe", "fwd_pe", "peg", "ev_ebitda", "growth", "rev_growth", "net_margin", "ev_sales", "ps", "roe",
              "pb", "price", "shares", "ev", "ebitda", "revenue", "net_income", "eps_ttm", "eps_fwd", "name", "currency")
 
 
@@ -3276,6 +3307,9 @@ def _val_from_info(t, info, out):
     out.update({"price": p, "eps_ttm": te, "eps_fwd": fe, "shares": _f("sharesOutstanding"),
                 "ev": _f("enterpriseValue"), "ebitda": _f("ebitda"), "revenue": _f("totalRevenue"),
                 "net_income": _f("netIncomeToCommon"), "pb": _f("priceToBook")})
+    out["ps"] = _f("priceToSalesTrailing12Months")          # v5.44: P/S + ROE für Multiples Comparison
+    roe_ = _f("returnOnEquity")
+    out["roe"] = roe_ * 100 if roe_ == roe_ else nan
     if out["pe"] != out["pe"] and p == p and te == te and te > 0:
         out["pe"] = p / te
     if out["fwd_pe"] != out["fwd_pe"] and p == p and fe == fe and fe > 0:
@@ -3299,7 +3333,7 @@ def _val_from_info(t, info, out):
 def _val_fill(t, out):
     """Eksik alanları hesapla: fiyat + SEC (son 12 ay) + NASDAQ piyasa değeri; ileri EPS yoksa eğilim tahmini."""
     nan = float("nan")
-    want = ("market_cap", "pe", "fwd_pe", "peg", "ev_ebitda", "growth", "rev_growth", "net_margin", "ev_sales")
+    want = ("market_cap", "pe", "fwd_pe", "peg", "ev_ebitda", "growth", "rev_growth", "net_margin", "ev_sales", "ps", "roe")
     if all(_okv(out.get(k)) for k in want):
         return
     if str(out.get("currency") or "USD") not in ("USD", "None"):
@@ -3307,7 +3341,7 @@ def _val_fill(t, out):
     calc, est = out["calc"], out["est"]
 
     sane = {"pe": (0, 1000), "fwd_pe": (0, 1000), "peg": (0, 50), "ev_ebitda": (0, 300), "ev_sales": (0, 200),
-            "net_margin": (-300, 100), "growth": (-95, 500), "rev_growth": (-95, 500)}
+            "net_margin": (-300, 100), "growth": (-95, 500), "rev_growth": (-95, 500), "ps": (0, 500), "roe": (-500, 500)}
 
     def put(k, v, kind="calc"):
         lo, hi = sane.get(k, (-1e18, 1e18))
@@ -3355,6 +3389,11 @@ def _val_fill(t, out):
     ni = out.get("net_income") if _okv(out.get("net_income")) else bv("ni_ttm")
     if _okv(ni) and _okv(rev) and rev > 0:
         put("net_margin", ni / rev * 100)
+    if _okv(mc) and _okv(rev) and rev > 0:          # v5.44: P/S aus Marktwert ÷ Umsatz (12 Monate)
+        put("ps", mc / rev)
+    eq = bv("equity")
+    if _okv(ni) and _okv(eq) and eq > 0:             # v5.44: ROE = Nettogewinn (12 Monate) ÷ Eigenkapital
+        put("roe", ni / eq * 100)
     ann = list(((basis or {}).get("annual") or {}).get("revenue", {}).values())
     if len(ann) >= 2 and ann[-2] and ann[-2] > 0:
         put("rev_growth", (ann[-1] / ann[-2] - 1) * 100)
@@ -3386,7 +3425,7 @@ def get_valuation(t):
     nan = float("nan")
     out = {"ticker": t, "name": company_name(t), "market_cap": nan, "pe": nan, "fwd_pe": nan,
            "peg": nan, "ev_ebitda": nan, "growth": nan, "rev_growth": nan, "net_margin": nan,
-           "ev_sales": nan, "pb": nan, "currency": "USD", "price": nan, "shares": nan, "ev": nan, "ebitda": nan,
+           "ev_sales": nan, "ps": nan, "roe": nan, "pb": nan, "currency": "USD", "price": nan, "shares": nan, "ev": nan, "ebitda": nan,
            "revenue": nan, "net_income": nan, "eps_ttm": nan, "eps_fwd": nan, "calc": [], "est": [],
            "stale": False, "src": "none"}
     info = _info_safe(t)
@@ -3449,7 +3488,10 @@ def _val_alt(t, out):
         nm["peg"] = "neg. growth" if (_okv(g) and g <= 0) else "loss" if (_okv(eps) and eps <= 0) else "n/a"
     if not _okv(out.get("ev_ebitda")) and _okv(out.get("ebitda")) and out["ebitda"] <= 0:
         nm["ev_ebitda"] = "neg. EBITDA"
-    for k in ("pe", "fwd_pe", "ev_ebitda", "growth", "net_margin"):
+    if not _okv(out.get("ps")) and _okv(out.get("ev_sales")):         # v5.44: EV/Umsatz als Ersatz (†)
+        out["ps"] = float(out["ev_sales"])
+        alt.append("ps")
+    for k in ("pe", "fwd_pe", "ev_ebitda", "growth", "net_margin", "ps", "roe"):
         if not _okv(out.get(k)) and k not in nm:
             nm[k] = "n/a"
 
@@ -4195,6 +4237,7 @@ _SEC_INSTANT = {
     "sti": ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
     "ltd": ["LongTermDebtNoncurrent", "LongTermDebt"],
     "std": ["LongTermDebtCurrent", "DebtCurrent", "ShortTermBorrowings", "CommercialPaper"],
+    "equity": ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],   # v5.44
 }
 # v4.2: çeyrek sonu bilanço serileri (her 10-Q / 10-K bilanço tarihi) — Balance Sheet çeyrek görünümü
 _SEC_BS_SERIES = {
@@ -6049,6 +6092,9 @@ def get_latest_basis(t):
             sti = inst.get("sti")
             put("cash", c["val"] + (sti["val"] if sti and sti["end"] == c["end"] else 0.0), f'as of {c["end"]}',
                 f'SEC {c.get("form") or "filing"} balance sheet')
+        if inst.get("equity"):                       # v5.44: für ROE
+            put("equity", inst["equity"]["val"], f'as of {inst["equity"]["end"]}',
+                f'SEC {inst["equity"].get("form") or "filing"} balance sheet')
         debt = [inst[k] for k in ("ltd", "std") if inst.get(k)]
         if debt:
             end = max(x["end"] for x in debt)

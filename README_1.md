@@ -1,4 +1,25 @@
-# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.5.1
+# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.5.1
+
+## Neu in v5.44 (Deutsch) — Radar, Quick Inspect, Peers, IPO-Watch, Active Bots
+
+**Dateien:** `app.py`, `chart.py` (Uhr-Meta 7, neuer Radar), `mock_data.py` (P/S, ROE, Yahoo-IPO-Kalender), übrige
+Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.44), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Weltzeituhr: Mitte zeigt mitteleuropäische Zeit (Europe/Berlin, Label CET bzw. im Sommer CEST) statt UTC.
+* Session & Liquidity Radar rechts neben der ausgeklappten Uhr (unten bündig): Handelsphase, Liquiditätsstufe,
+  die nächsten vier Ereignisse (Eröffnungen, Schlüsse, Overlaps) mit Live-Countdown, heutige Handelszeiten in
+  Ortszeit — gleiche Börsen- und Feiertagslogik wie die Uhr.
+* Top Movers: dritter Umschalter „Volume“ (höchste relative Volumen) und darunter „Quick inspect“ — Ticker per
+  Tippen wählen (keine Tastatur), Vorschau mit Preis, Änderung, rel. Volumen, Größe, Markt; „Open chart“ und
+  „+ Watchlist“.
+* Valuation: Multiples Comparison mit P/E · Fwd P/E · EV/EBITDA · P/S · ROE · Fwd EPS growth; P/S und ROE aus
+  Yahoo, sonst aus SEC (Marktwert ÷ Umsatz, Gewinn ÷ Eigenkapital), P/S notfalls EV/Umsatz (†). Growth / Multiple
+  Map weicht auf Umsatzwachstum × P/S aus, wenn zu wenige EPS-Prognosen da sind. Analyst Ratings & Expectations
+  wird ohne Daten ganz ausgeblendet.
+* Upcoming IPOs: keine Beispiel-IPOs mehr. Neue Quelle Yahoo-IPO-Kalender; ohne bestätigte Termine erscheint
+  „IPO & Catalyst Watch“ mit den nächsten wichtigen US-/EU-Terminen aus dem Wirtschaftskalender.
+* Demo: unter „Open positions“ kompakte Active-Bots-Karten (Strategie, Running / Paused, zugeteiltes Kapital =
+  Strategie-Anteil × Kontowert, Trefferquote, P/L) mit Link zur Bot-Verwaltung.
 
 ## Neu in Backtest Lab v1.5 (Deutsch) — „Catching Crypto Trends“ als Strategie und Volatilitätsziel als Sizing
 

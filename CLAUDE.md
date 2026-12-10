@@ -167,6 +167,22 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   gap); toggle bar full column width, text centred, no extra margins; city names gold `#D9B877` (dial watermark
   fill-opacity .45, bar via `.st-key-wc_tog button p span`). v5.43 (owner): no sticky right column — both Markets
   columns scroll together with the page; the free space right of the clock is accepted.
+  v5.44 (owner): clock centre shows Europe/Berlin time (label from Intl: CET / CEST), not UTC. Session & Liquidity
+  Radar = `chart._RADAR_HTML` / `ch.session_radar()` (own component `pulse_radar_<hash>`); its JS reuses the clock's
+  exchange / holiday / status code via `_SESS_JS` (sliced from `_CLOCK_HTML` between `var C = [` and the Guilloché
+  comment — keep those markers). Rendered in the right Markets column only while the clock is open, in container
+  `mk_radar`, pushed to the column bottom (column stretched, wrapper `margin-top:auto`) — not sticky.
+- Top Movers (v5.44): seg Gainers / Losers / Volume (Volume = both lists merged, sorted by rvol) and `_mv_inspect`
+  (Quick inspect: `st.pills` key `mv_qi_<tab>`, preview card, gold "Open chart" link, `+ Watchlist` → `_mv_add`).
+- Valuation (v5.44): `get_valuation` also has `ps` and `roe` (Yahoo info, else SEC: market cap ÷ revenue TTM, net
+  income TTM ÷ equity — `equity` added to `_SEC_INSTANT` / basis items; P/S fallback EV/sales marked †). Multiples
+  Comparison columns = `_PCOLS`. `peer_scatter` returns `(fig, mode)`; mode "sales" = revenue growth × P/S fallback.
+  `render_analyst_panel` renders nothing when there is no analyst data.
+- IPOs (v5.44, owner): never sample IPOs. Sources Finnhub (key) → Nasdaq → Yahoo `yf.Calendars().get_ipo_info_calendar`;
+  nothing real → empty frame `src="none"` and the app shows `_ipo_watch()` (IPO & Catalyst Watch with the next
+  high-impact USD / EUR events from `md.get_calendar_rows`, real rows only).
+- Demo (v5.44): `_demo_bots_html` under "Open positions" — cards per bot (strategy, Running / Paused, allocated =
+  `cfg.strat_pct` × account equity, win rate and P/L from `bk.bot_stats`); controls stay in `render_bots_section`.
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
