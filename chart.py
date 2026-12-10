@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.43"
+CHART_VERSION = "5.44"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.43"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.44"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="6">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="7">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1586,9 +1586,10 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
     c.pvT = el("text", {x: c.x, y: py + 8, "text-anchor": "middle", "font-size": 23, "font-weight": 700, fill: "#9aa3b2",
       "font-family": "JetBrains Mono, ui-monospace, monospace"}, g, "…");
   });
-  // Zentrum: UTC-Referenz mit Sekunden und Datum
+  // Zentrum: v5.44 (Besitzer) mitteleuropäische Zeit (Europe/Berlin, CET/CEST automatisch) statt UTC
   el("circle", {cx: 500, cy: 500, r: 72, fill: "url(#face)", stroke: "url(#ring)", "stroke-width": 3}, sv);
-  el("text", {x: 500, y: 474, "text-anchor": "middle", "font-size": 13, "letter-spacing": 3, fill: "#8d96a5"}, sv, "UTC");
+  var cetL = el("text", {x: 500, y: 474, "text-anchor": "middle", "font-size": 13, "letter-spacing": 3, fill: "#8d96a5"},
+    sv, "CET");
   var utcT = el("text", {x: 500, y: 508, "text-anchor": "middle", "font-size": 25, "font-weight": 600, fill: "#eef1f5",
     "font-family": "JetBrains Mono, ui-monospace, monospace"}, sv, "--:--:--");
   var utcD = el("text", {x: 500, y: 532, "text-anchor": "middle", "font-size": 12, "letter-spacing": 2, fill: "#8d96a5"}, sv, "");
@@ -1726,9 +1727,10 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
       lastSec = sec;
       var t0 = sec * 1000;
       C.forEach(function(c){ S[c.id] = status(c, t0); });
-      var d = new Date(t0);
-      utcT.textContent = z2(d.getUTCHours()) + ":" + z2(d.getUTCMinutes()) + ":" + z2(d.getUTCSeconds());
-      utcD.textContent = DN[d.getUTCDay()] + " " + z2(d.getUTCDate()) + " " + MN[d.getUTCMonth()];
+      var b = parts("Europe/Berlin", t0);
+      utcT.textContent = z2(b.h) + ":" + z2(b.m) + ":" + z2(b.s);
+      utcD.textContent = DN[b.wd] + " " + z2(b.d) + " " + MN[b.mo - 1];
+      cetL.textContent = tzName("Europe/Berlin", "en-GB", t0) || "CET";
       C.forEach(function(c){
         var p = S[c.id].p;
         rot(c.hH, (p.h % 12 + p.m / 60 + p.s / 3600) * 30, c);
@@ -1810,6 +1812,195 @@ def world_clock(quotes, key="world_clock"):
     html = _CLOCK_HTML.replace("</body>", "<script>window.__pulseClockSet(" + json.dumps(q) + ")</script></body>")
     components.html(html, height=780)
 
+
+
+# ======================================================================
+# v5.44 — Session & Liquidity Radar (Markets, rechte Spalte neben der ausgeklappten Uhr)
+# ======================================================================
+#   Nutzt dieselben Börsen-, Feiertags- und Statusfunktionen wie die Uhr (aus _CLOCK_HTML herausgeschnitten, damit es
+#   nur eine Quelle gibt). Alles live im Browser: Handelsphase, Liquiditätsstufe, nächste Ereignisse mit Countdown,
+#   heutige Handelszeiten in mitteleuropäischer Zeit.
+_SESS_JS = _CLOCK_HTML[_CLOCK_HTML.index("  var C = ["):_CLOCK_HTML.index("  // ---------- Guilloché")]
+_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="1">
+<style>
+html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,"Source Sans 3",system-ui,sans-serif;
+ color:#E6E9EE;-webkit-font-smoothing:antialiased}
+.rd{border-radius:16px;padding:14px 14px 10px;background:linear-gradient(180deg,#0d1016,#07090d);
+ border:1px solid rgba(217,184,119,.24);box-shadow:inset 0 1px 0 rgba(255,236,190,.06)}
+.hd{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+ color:#D9B877;white-space:nowrap}
+.hd .tt{overflow:hidden;text-overflow:ellipsis}
+.hd .dot{width:7px;height:7px;border-radius:50%;background:#D9B877;box-shadow:0 0 8px rgba(217,184,119,.8)}
+.hd .clk{margin-left:auto;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#8d96a5;letter-spacing:0;
+ text-transform:none}
+.ph{margin-top:10px;font-size:15px;font-weight:600;line-height:1.3}
+.ph small{display:block;font-size:11.5px;font-weight:400;color:#9AA3B2;margin-top:3px}
+.lq{display:flex;align-items:center;gap:9px;margin-top:10px}
+.lq .bars{display:flex;gap:3px}
+.lq .bars i{width:15px;height:6px;border-radius:2px;background:#232833;transition:background .4s}
+.lq .lv{font-size:11.5px;color:#C4CAD4}
+.sec{margin-top:13px;margin-bottom:2px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6E7787}
+.ev{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12.5px}
+.ev:last-child{border-bottom:0}
+.k{width:7px;height:7px;border-radius:50%;flex:none}
+.ev .t{color:#8d96a5;font:500 11px "JetBrains Mono",ui-monospace,monospace;min-width:40px;white-space:nowrap}
+.ev .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .n.ov{color:#D9B877}
+.ev .c{font:600 11.5px "JetBrains Mono",ui-monospace,monospace;color:#E6E9EE;white-space:nowrap}
+.ss{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:12px;margin-top:6px}
+.ss .h{font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#C4CAD4;text-align:right}
+.ss .x{color:#6E7787}
+.ft{margin-top:9px;font-size:10.5px;color:#5E6676}
+</style></head><body>
+<div class="rd">
+  <div class="hd"><span class="dot"></span><span class="tt">Session &amp; Liquidity Radar</span><span class="clk" id="clk"></span></div>
+  <div class="ph" id="ph"></div>
+  <div class="lq"><span class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="lv" id="lv"></span></div>
+  <div class="sec">Next up</div><div id="evs"></div>
+  <div class="sec" id="ssh">Today</div><div class="ss" id="ss"></div>
+  <div class="ft">Regular hours · official holiday calendars · times in your local time</div>
+</div>
+<script>
+(function(){
+  var NS = "http://www.w3.org/2000/svg";
+__SESS_JS__
+  var LTZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "Europe/Berlin";
+  var DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var BY = {}; C.forEach(function(c){ BY[c.id] = c; });
+  var LC = ["#3a4252", "#5B8DEF", "#2FA8FF", "#19C2AE", "#D9B877", "#F5B544"];
+  function spans(c, now, days){                 // Handelsabschnitte (UTC) ab heute (Börsendatum) für n Tage
+    var p = parts(c.tz, now), out = [];
+    for (var dd = -1; dd < days; dd++) {
+      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd);
+      g.list.forEach(function(L, i){
+        out.push({a: wallToUtc(c.tz, t.y, t.mo, t.d, L[0]), b: wallToUtc(c.tz, t.y, t.mo, t.d, L[1]), i: i, n: g.list.length});
+      });
+    }
+    return out;
+  }
+  function dayHull(c, now, days){               // pro Börsentag erster Beginn – letztes Ende (für Overlaps)
+    var p = parts(c.tz, now), out = [];
+    for (var dd = -1; dd < days; dd++) {
+      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd), L = g.list;
+      if (L.length) out.push({a: wallToUtc(c.tz, t.y, t.mo, t.d, L[0][0]),
+        b: wallToUtc(c.tz, t.y, t.mo, t.d, L[L.length - 1][1])});
+    }
+    return out;
+  }
+  function lt(ms, now){                          // Uhrzeit in Nutzer-Ortszeit, anderer Tag mit Wochentag
+    var p = parts(LTZ, ms), q = parts(LTZ, now);
+    return (p.d !== q.d ? DN[p.wd] + " " : "") + z2(p.h) + ":" + z2(p.m);
+  }
+  var OVS = [{a: "FRA", b: "LON", n: "FRA × LDN"}, {a: "LON", b: "NYC", n: "LDN × NY"}];
+  function events(now){
+    var E = [];
+    C.forEach(function(c){
+      spans(c, now, 4).forEach(function(s){
+        E.push({t: s.a, n: c.name + (s.i > 0 ? " reopens" : " opens"), col: c.col});
+        E.push({t: s.b, n: c.name + (s.i < s.n - 1 ? " lunch break" : " closes"), col: c.col});
+      });
+    });
+    OVS.forEach(function(o){
+      var A = dayHull(BY[o.a], now, 4), B = dayHull(BY[o.b], now, 4);
+      A.forEach(function(x){ B.forEach(function(y){
+        var a = Math.max(x.a, y.a), b = Math.min(x.b, y.b);
+        if (b > a) { E.push({t: a, n: o.n + " overlap begins", ov: true}); E.push({t: b, n: o.n + " overlap ends", ov: true}); }
+      }); });
+    });
+    E = E.filter(function(e){ return e.t > now; }).sort(function(x, y){ return x.t - y.t; });
+    var seen = {}, out = [];
+    for (var i = 0; i < E.length && out.length < 4; i++) {
+      var k = E[i].t + E[i].n; if (seen[k]) continue; seen[k] = 1; out.push(E[i]);
+    }
+    return out;
+  }
+  function phase(S){
+    var o = function(id){ return S[id].open; };
+    if (o("LON") && o("NYC")) return ["London × New York overlap", "Peak liquidity — deepest order books of the day", 5];
+    var w = (o("NYC") ? 3 : 0) + (o("LON") ? 2 : 0) + (o("FRA") ? 1.5 : 0) + (o("TYO") ? 1.2 : 0) + (S.TYO.lunch ? .4 : 0);
+    var lv = w <= 0 ? 0 : w <= 1.3 ? 1 : w <= 2.6 ? 2 : w <= 3.6 ? 3 : 4;
+    if (o("FRA") && o("LON")) return ["European session", "Frankfurt and London trading together", lv];
+    if (o("NYC")) return ["US session", "New York only — Europe has closed", lv];
+    if (o("LON") || o("FRA")) return ["European session", (o("LON") ? "London" : "Frankfurt") + " trading", lv];
+    if (o("TYO")) return ["Asian session", "Tokyo trading", lv];
+    if (S.TYO.lunch) return ["Asian session", "Tokyo lunch break", lv];
+    var wk = C.every(function(c){ return (S[c.id].why || "") === "Weekend"; });
+    return [wk ? "Weekend" : "Between sessions", "Thin liquidity until the next open", 0];
+  }
+  var LVN = ["Thin", "Low", "Moderate", "Elevated", "High", "Peak"];
+  var $ = function(id){ return document.getElementById(id); };
+  var cache = {ev: "", ss: ""};
+  function tick(){
+    var now = Math.floor(Date.now() / 1000) * 1000, S = {};
+    C.forEach(function(c){ S[c.id] = status(c, now); });
+    var lp = parts(LTZ, now);
+    $("clk").textContent = z2(lp.h) + ":" + z2(lp.m) + ":" + z2(lp.s);
+    var ph = phase(S);
+    $("ph").innerHTML = ph[0] + "<small>" + ph[1] + "</small>";
+    var bs = $("bars").children;
+    for (var i = 0; i < 5; i++) bs[i].style.background = i < ph[2] ? LC[ph[2]] : "#232833";
+    $("lv").textContent = LVN[ph[2]] + " liquidity";
+    var E = events(now);
+    $("evs").innerHTML = E.map(function(e){
+      return '<div class="ev"><span class="k" style="background:' + (e.ov ? "#D9B877" : e.col) + '"></span>' +
+        '<span class="t">' + lt(e.t, now) + '</span><span class="n' + (e.ov ? " ov" : "") + '">' + e.n + '</span>' +
+        '<span class="c">' + fmtCd((e.t - now) / 1000) + '</span></div>';
+    }).join("") || '<div class="ev"><span class="n">No session in the next days</span></div>';
+    var rows = C.map(function(c){
+      var st = S[c.id], d = st.day, p = st.p, txt;
+      if (!d.list.length) txt = '<span class="x">' + (d.hol ? "Holiday" : "Weekend") + '</span>';
+      else txt = d.list.map(function(L){
+        return lt(wallToUtc(c.tz, p.y, p.mo, p.d, L[0]), now).replace(/^\w+ /, "") + "–" +
+          lt(wallToUtc(c.tz, p.y, p.mo, p.d, L[1]), now).replace(/^\w+ /, "");
+      }).join(" · ");
+      var dot = st.open ? "#22AB94" : st.lunch ? "#F5B544" : "#3a4252";
+      return '<span class="k" style="background:' + dot + '"></span><span>' + c.name + '</span><span class="h">' + txt +
+        '</span>';
+    }).join("");
+    if (rows !== cache.ss) { cache.ss = rows; $("ss").innerHTML = rows; }
+    $("ssh").textContent = "Today's sessions · " + (tzName(LTZ, "en-GB", now) || "local time");
+    fit();
+  }
+  function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); }
+    catch (e) {} }
+  var lastH = 0;
+  function fit(){ var h = Math.ceil(document.body.scrollHeight) + 2;
+    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } }
+  window.addEventListener("message", function(ev){ var d = ev.data || {};
+    if (d.type === "streamlit:render") fit(); });
+  send("streamlit:componentReady", {apiVersion: 1});
+  tick(); setInterval(tick, 1000);
+  window.addEventListener("resize", fit);
+})();
+</script></body></html>""".replace("__SESS_JS__", _SESS_JS)
+_RADAR_H = _hl.sha1(_RADAR_HTML.encode("utf-8")).hexdigest()[:10]
+
+
+@st.cache_resource(show_spinner=False)
+def _radar_component(h=None):
+    h = h or _RADAR_H
+    try:
+        d = os.path.join(tempfile.gettempdir(), "pulse_radar_" + h)
+        os.makedirs(d, exist_ok=True)
+        fp = os.path.join(d, "index.html")
+        if not os.path.isfile(fp):
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(_RADAR_HTML)
+        return components.declare_component("pulse_radar_" + h, path=d)
+    except Exception:
+        return None
+
+
+def session_radar(key="session_radar"):
+    """v5.44: Session & Liquidity Radar (läuft komplett im Browser, Python schickt nichts)."""
+    comp = _radar_component(_RADAR_H)
+    if comp is not None:
+        try:
+            comp(key=key, default=None)
+            return
+        except Exception:
+            pass
+    components.html(_RADAR_HTML, height=470)
 
 # ======================================================================
 # v5.13 — Long Term: Halbleiter-Chart (Kurs vs. Forward EPS) und Short-Interest-Chart (3 Tabs)
