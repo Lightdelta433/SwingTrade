@@ -192,7 +192,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.6)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.6.1)
 - v1.6: lab-only strategy `cloud_bo` (owner's Senkou A / B cloud breakout, long + short) on intraday candles. Param
   `tf` (15m / 30m / 1h / 4h default / 1d, `strategies.timeframe`); `sim.run(..., intraday=)` loads them via
   `data.IntradaySource` (Bitstamp → Binance `data-api.binance.vision` → Yahoo, chunked + parallel; `used` / `label()`;
@@ -206,6 +206,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Exits `P["exit"]`: kijun (close-based, ratchets only while the Kijun is on the trade side), kijun_stop (intraday
   stop), inside, far (`CloudExit`). `exits.RESUME`: after these close-based exits the loop resumes at the decision
   bar. Chart: intraday window = last `chartdata.MAX_BARS` candles, UNIX times + `tlab` labels.
+- v1.6.1 (owner): `cloud_bo` uses TradingView's Ichimoku inputs — Conversion / Base / Leading Span B Length and
+  Lagging Span (params `tenkan` 9, `kijun` 26, `senkou` 52, `lag` 26; `strategies.ichimoku_tv`: cloud shifted `lag` − 1
+  candles like TradingView; `chikou` only for the chart). engine.ichimoku_series (Pulse bot) is unchanged. Stop-loss
+  (`stop_line` near = broken edge / far / off, `stop_pct` default 1 %, `stop_trail` on = follows the line, only in the
+  trade's favour; `Gen.cloud_stop`, stage 1 uses its entry-side edge) is a stop order while Exits → Stop-loss is
+  "Strategy default"; exit `none` = stop only. `config._compat`: v1.6 records get `lag` = kijun + 1 and
+  `stop_line` off, so they reproduce.
 - v1.5: lab-only strategy `crypto_trend` (Zarattini, Pagani & Barbon 2025, long only): entry when the close equals the
   N-day closing high, exit on the first close below the ratcheting closing-channel midpoint (`exits.simulate`: `cstop`,
   reason `TrendStop`, exit at the next open; no intraday stop). Param `lookbacks` = `paper` (ensemble of

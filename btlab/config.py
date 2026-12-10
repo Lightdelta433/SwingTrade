@@ -65,7 +65,11 @@ CLOUD_MODE = {"any": "Any side — the close leaves the cloud after being inside
 CLOUD_EXIT = {"kijun": "Close beyond the Kijun (trailing, only moved in the trade's favour)",
               "kijun_stop": "Stop order at the Kijun — exits inside the candle (like the Pulse Ichimoku bot)",
               "inside": "Close back inside the cloud",
-              "far": "Close through the far side of the cloud (= opposite breakout)"}
+              "far": "Close through the far side of the cloud (= opposite breakout)",
+              "none": "None — only the stop-loss below"}
+CLOUD_STOP = {"near": "X % beyond the cloud edge the price broke through (long: below the top of the cloud)",
+              "far": "X % beyond the other side of the cloud (long: below the bottom of the cloud)",
+              "off": "Off — no cloud stop"}
 
 PARAM_SPEC = {
     "donchian2": [
@@ -139,9 +143,21 @@ PARAM_SPEC = {
                 "back out on the entry side closes stage 1. A breakout without stage 1 opens only the rest."),
         _c("exit", "Exit (strategy default)", CLOUD_EXIT, "kijun",
            help="Close-based exits leave at the next open. Applies while Exits → Trailing stop is 'Strategy default'."),
-        _i("tenkan", "Tenkan (candles)", 2, 300, 1, 10),
-        _i("kijun", "Kijun (candles) — the cloud is shifted forward by this", 2, 600, 1, 30),
-        _i("senkou", "Senkou B (candles)", 4, 1200, 1, 60),
+        # v1.6.1 (sahip): stop = bulut çizgisinin % 1 ötesi
+        _c("stop_line", "Stop-loss · cloud line", CLOUD_STOP, "near",
+           help="A stop order (fills inside the candle; a gap through it fills at the open). Stage 1 always uses the "
+                "edge on its entry side. Applies while Exits → Stop-loss is 'Strategy default'."),
+        _n("stop_pct", "Stop-loss · distance beyond the line (%)", 0.0, 20.0, 0.1, 1.0,
+           show=[("stop_line", ("near", "far"))]),
+        _c("stop_trail", "Stop-loss · follows the cloud line", {"on": "Yes — moved with the line, only in the trade's favour",
+                                                                 "off": "No — fixed at the entry"}, "on",
+           show=[("stop_line", ("near", "far"))]),
+        # v1.6.1 (sahip): TradingView Ichimoku girdileri ve varsayılanları 9 / 26 / 52 / 26
+        _i("tenkan", "Conversion Line Length", 1, 300, 1, 9),
+        _i("kijun", "Base Line Length", 1, 600, 1, 26),
+        _i("senkou", "Leading Span B Length", 1, 1200, 1, 52),
+        _i("lag", "Lagging Span", 1, 600, 1, 26,
+           help="Displacement like TradingView: the cloud is drawn Lagging Span − 1 candles ahead (26 → 25)."),
     ],
 }
 
@@ -437,6 +453,10 @@ def _compat(cfg):
     p = dict(cfg.get("params") or {})
     if cfg.get("strategy") == "ichimoku" and p.get("preset") not in (None, *ICHI_PRESET):
         p["preset"] = "market"
+    if cfg.get("strategy") == "cloud_bo" and "lag" not in p and all(k in p for k in ("tenkan", "kijun", "senkou", "exit")):
+        p["lag"] = int(_num(p.get("kijun")) or 30) + 1   # v1.6 kaydı: bulut Kijun kadar kaydırılıyordu → aynı sonuç
+    if cfg.get("strategy") == "cloud_bo" and "stop_line" not in p and all(k in p for k in ("tenkan", "kijun", "exit")):
+        p["stop_line"] = "off"                           # v1.6 kaydı: bulut stopu yoktu
     cfg["params"] = p
     return cfg
 

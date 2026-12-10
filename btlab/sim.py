@@ -52,7 +52,7 @@ def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
 def warm_bars(key, P):
     """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
     if key == "cloud_bo":
-        return int(P.get("senkou", 60)) + int(P.get("kijun", 30)) + 250
+        return int(P.get("senkou", 52)) + int(P.get("lag", 26)) + 250
     return 460
 
 

@@ -1,4 +1,4 @@
-# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.6
+# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.6.1
 
 ## Neu in v5.44 (Deutsch) — Radar, Quick Inspect, Peers, IPO-Watch, Active Bots
 
@@ -47,6 +47,11 @@ Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.44), `CODEMAP.md`, `
 * Kennzahlen bleiben Tageswerte; mehrere Trades am selben Tag im selben Symbol zählen nicht doppelt als Kapital.
 * Trade-Chart mit Uhrzeit (UTC), Wolke, Kijun, „Add“-Markierung für Teil 2; bei Intraday die letzten 6 000 Kerzen
   der Entwicklungsperiode.
+* v1.6.1: Ichimoku-Eingaben wie in TradingView — Conversion Line Length 9, Base Line Length 26, Leading Span B
+  Length 52, Lagging Span 26 (Wolke wie bei TradingView 25 Kerzen nach vorn verschoben; Lagging Span im Chart
+  zuschaltbar). Neuer Stop-Loss: 1 % jenseits der Wolkenlinie (Standard: die durchbrochene Kante; wählbar: andere
+  Wolkenseite oder aus), Abstand einstellbar, wandert mit der Linie nur in Trade-Richtung (oder fest ab Einstieg).
+  Neuer Exit „None — only the stop-loss“. Ältere v1.6-Runs rechnen unverändert weiter.
 
 ## Neu in Backtest Lab v1.5 (Deutsch) — „Catching Crypto Trends“ als Strategie und Volatilitätsziel als Sizing
 

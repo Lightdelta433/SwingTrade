@@ -46,8 +46,10 @@ def strat_params(key, sym, cfg_params):
     p = dict(cfg_params or {})
     if key == "cloud_bo":             # yalnız lab'de: Senkou A / B bulutu, mum sayıları seçilen aralıkta
         return {"tf": timeframe(key, p), "mode": str(p.get("mode", "any")), "min_in": int(p.get("min_in", 1)),
-                "stage1": int(p.get("stage1", 0)), "exit": str(p.get("exit", "kijun")), "tenkan": int(p.get("tenkan", 10)),
-                "kijun": int(p.get("kijun", 30)), "senkou": int(p.get("senkou", 60))}
+                "stage1": int(p.get("stage1", 0)), "exit": str(p.get("exit", "kijun")), "tenkan": int(p.get("tenkan", 9)),
+                "kijun": int(p.get("kijun", 26)), "senkou": int(p.get("senkou", 52)), "lag": int(p.get("lag", 26)),
+                "stop_line": str(p.get("stop_line", "near")), "stop_pct": float(p.get("stop_pct", 1.0)),
+                "stop_trail": str(p.get("stop_trail", "on"))}
     if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
         lb = str(p.get("lookbacks", "paper"))
         return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
@@ -161,7 +163,7 @@ class Gen(_Base):
             self.ages_l = en.ichi_kumo_ages(self.ichi, False)
             self.ages_s = en.ichi_kumo_ages(self.ichi, True)
         elif key == "cloud_bo":
-            self.ichi = en.ichimoku_series(df, P["tenkan"], P["kijun"], P["senkou"])
+            self.ichi = ichimoku_tv(df, P["tenkan"], P["kijun"], P["senkou"], P.get("lag", 26))
             self._cloud_prep()
         else:
             self.ichi = None
@@ -308,6 +310,18 @@ class Gen(_Base):
             return float(hi - 0.25 * a) if long_ else float(lo + 0.25 * a)
         return float(lo - 0.25 * a) if long_ else float(hi + 0.25 * a)
 
+    def cloud_stop(self, j, long_, stage=2):
+        """v1.6.1 — sahibin stopu: bulut çizgisinin % X ötesi. Aşama 1: giriş tarafındaki kenar (long: bulutun altı);
+        kırılım: 'near' = kırılan kenar (long: bulutun üstü), 'far' = bulutun öbür yanı. NaN = kapalı / bulut yok."""
+        line = self.P.get("stop_line", "near")
+        if line == "off" or j < 0:
+            return np.nan
+        p = float(self.P.get("stop_pct", 1.0)) / 100.0
+        lo, hi = self.cl_lo[j], self.cl_hi[j]
+        if long_:
+            return float((lo if stage == 1 or line == "far" else hi) * (1.0 - p))
+        return float((hi if stage == 1 or line == "far" else lo) * (1.0 + p))
+
     def _cloud(self, i):
         if i < 1:
             return None
@@ -315,13 +329,15 @@ class Gen(_Base):
         p, pp = int(self.cl_pos[i]), int(self.cl_pos[i - 1])
         f = int(P.get("stage1", 0))
         lo, hi = self.cl_lo[i], self.cl_hi[i]
-        tag = f"{P['tenkan']}/{P['kijun']}/{P['senkou']} · {TF_NAME.get(P.get('tf'), P.get('tf'))} candles"
+        tag = f"{tv_tag(P)} · {TF_NAME.get(P.get('tf'), P.get('tf'))} candles"
         if p == 0 and pp in (1, -1):                      # aşama 1: buluta girdi → öbür yana geçiş beklentisi
             lng = pp == -1
             if f <= 0 or (lng and not self.side_long) or (not lng and not self.side_short):
                 return None
             a = self.atr_at(i)
-            stop = lo - 0.25 * a if lng else hi + 0.25 * a
+            stop = self.cloud_stop(i, lng, 1)                  # v1.6.1: bulut stopu, kapalıysa kenar ∓ 0.25 ATR
+            if stop != stop:
+                stop = lo - 0.25 * a if lng else hi + 0.25 * a
             return {"long": lng, "stop": float(stop), "tp1": None, "tp2": None, "stage": 1, "held0": f / 100.0,
                     "part": 1.0, "kind": "Stage 1 · into the cloud",
                     "reason": (f"Close {c:.2f} came back into the cloud from {'below' if lng else 'above'} "
@@ -337,7 +353,10 @@ class Gen(_Base):
             how = " · through" if frm == -p else (" · rejection" if frm == p else "")
             part = (100 - f) / 100.0 if f > 0 else 1.0
             n_in = int(self.cl_run[i - 1])
-            return {"long": lng, "stop": self.cloud_level(i, lng), "tp1": None, "tp2": None, "stage": 2, "held0": 1.0,
+            stop = self.cloud_stop(i, lng, 2)
+            if stop != stop:
+                stop = self.cloud_level(i, lng)
+            return {"long": lng, "stop": float(stop), "tp1": None, "tp2": None, "stage": 2, "held0": 1.0,
                     "part": part, "kind": ("Breakout" if lng else "Breakdown") + how,
                     "reason": (f"Close {c:.2f} {'above' if lng else 'below'} the cloud ({lo:.2f}–{hi:.2f}) after "
                                f"{n_in} close{'s' if n_in != 1 else ''} inside"
@@ -426,6 +445,25 @@ class AIGen(_Base):
         if not (px > sg["stop"] and px < sg["tp1"]):
             return 0.0, None, None
         return px - sg["stop"], sg["tp1"], sg["tp2"]
+
+
+def ichimoku_tv(df, tenkan=9, kijun=26, senkou=52, lag=26):
+    """v1.6.1 — TradingView'ın yerleşik Ichimoku'su gibi: bulut (Senkou A / B) 'Lagging Span' − 1 mum ileri çizilir
+    (26 → 25; engine.ichimoku_series Kijun kadar kaydırır). Bugünün bulut değeri = lag − 1 mum önce hesaplanan değer —
+    geleceğe bakmaz. 'chikou' yalnız grafik için (kapanış lag − 1 mum geri), sinyallerde kullanılmaz."""
+    H, L, C = df["High"].astype(float), df["Low"].astype(float), df["Close"].astype(float)
+
+    def mid(n):
+        n = max(1, int(n))
+        return (H.rolling(n, min_periods=n).max() + L.rolling(n, min_periods=n).min()) / 2
+    d = max(0, int(lag) - 1)
+    ten, kij = mid(tenkan), mid(kijun)
+    return {"ten": ten.to_numpy(float), "kij": kij.to_numpy(float), "spa": ((ten + kij) / 2).shift(d).to_numpy(float),
+            "spb": mid(senkou).shift(d).to_numpy(float), "chikou": C.shift(-d).to_numpy(float), "disp": d}
+
+
+def tv_tag(P):
+    return f"{P['tenkan']}/{P['kijun']}/{P['senkou']}/{P.get('lag', 26)}"
 
 
 def asof_true(series, date):

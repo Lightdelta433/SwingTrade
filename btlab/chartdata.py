@@ -143,13 +143,19 @@ def _indicators(key, G, P, W, fl):
                           "levels": [{"value": float(P["atr_ratio"]), "color": COL["amber"], "label": "min."}]})
     elif key in ("ichimoku", "cloud_bo"):
         ic = G.ichi
-        tag = f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
-        line("ten", f"Tenkan {P['tenkan']}", ic["ten"], COL["sky"])
-        line("kij", f"Kijun {P['kijun']}", ic["kij"], COL["coral"], 2)
-        line("spa", "Senkou A", ic["spa"], "rgba(46,189,133,0.55)", 1)
-        line("spb", f"Senkou B {P['senkou']}", ic["spb"], "rgba(246,70,93,0.55)", 1)
+        tag = stg.tv_tag(P) if key == "cloud_bo" else f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
+        tv = key == "cloud_bo"           # v1.6.1: TradingView adları ve renkleri
+        line("ten", (f"Conversion Line {P['tenkan']}" if tv else f"Tenkan {P['tenkan']}"), ic["ten"],
+             "#2962FF" if tv else COL["sky"])
+        line("kij", (f"Base Line {P['kijun']}" if tv else f"Kijun {P['kijun']}"), ic["kij"],
+             "#E05252" if tv else COL["coral"], 2)
+        line("spa", "Leading Span A" if tv else "Senkou A", ic["spa"], "rgba(46,189,133,0.55)", 1)
+        line("spb", (f"Leading Span B {P['senkou']}" if tv else f"Senkou B {P['senkou']}"), ic["spb"],
+             "rgba(246,70,93,0.55)", 1)
         bands.append({"id": "cloud", "name": f"Cloud ({tag})", "a": "spa", "b": "spb",
                       "up": "rgba(46,189,133,0.16)", "dn": "rgba(246,70,93,0.15)"})
+        if key == "cloud_bo":            # TradingView'daki gibi Lagging Span (yalnız görüntü — sinyallerde yok)
+            line("chikou", f"Lagging Span {P.get('lag', 26)}", ic["chikou"], "rgba(67,160,71,0.85)", 1, 0, False)
     elif key == "wavetrend":
         w = G.wts
         line("nw_up", "Upper band (target 2)", w["up"], "rgba(246,70,93,0.8)", 1, 2)
@@ -430,7 +436,7 @@ def build(rec, sym, trades, source, intraday=None):
         tag = (" · ensemble of 9 lookbacks (channel lines: 20 days)" if P.get("lookbacks") == "paper"
                else f" · {int(P['n'])}-day closing channel")
     elif key == "cloud_bo":
-        tag = (f" · {P['tenkan']}/{P['kijun']}/{P['senkou']} · {stg.TF_NAME.get(tf, tf)} candles"
+        tag = (f" · {stg.tv_tag(P)} · {stg.TF_NAME.get(tf, tf)} candles"
                + (f" · stage 1 {P['stage1']} %" if int(P.get("stage1", 0)) > 0 else ""))
     payload = {
         "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times, "tlab": W.tlab,

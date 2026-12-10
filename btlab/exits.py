@@ -112,9 +112,13 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         st1 = int(sg.get("stage", 2)) == 1
         cl = {"st1": st1, "add": (1.0 - float(sg.get("held0", 1.0))) if st1 else 0.0, "run": 1, "add_at": None,
               "mode": str(P.get("exit", "kijun")), "min": int(P.get("min_in", 1)),
-              "lvl": None if st1 else float(sg["stop"])}
+              "lvl": None if st1 else G.cloud_level(i, lng),
+              "cs": smode == "strategy" and str(P.get("stop_line", "off")) != "off",      # v1.6.1: bulut stopu
+              "trail": str(P.get("stop_trail", "on")) == "on"}
         if smode == "strategy" and (st1 or cl["mode"] != "kijun_stop"):
             stop = -np.inf if lng else np.inf     # kapanış esaslı: mum içi stop yok
+            if cl["cs"]:
+                stop = float(sg["stop"])          # bulut çizgisinin % X ötesinde stop emri
     if trace is not None:
         trace.update({"tp1": tp1, "tp2": tp2, "full": full, "stops": []})
     qty, done1, be_done, hh, ll = 1.0, False, False, entry, entry
@@ -150,6 +154,10 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             kj = G.ichi["kij"][j - 1]                # yalnız Kijun işlem tarafındayken, yalnız lehte
             if kj == kj and ((kj < c[j - 1]) if lng else (kj > c[j - 1])):
                 stop = better(stop, kj)
+        if cl is not None and cl["cs"] and cl["trail"] and j > ei:   # bulut çizgisiyle, yalnız lehte
+            lv = G.cloud_stop(j - 1, lng, 1 if cl["st1"] else 2)
+            if lv == lv:
+                stop = better(stop, lv)
         if trace is not None:
             lv_ = stop if cstop is None else cstop
             if cl is not None and struct:
@@ -253,8 +261,12 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                             cl["add_at"] = j + 1
                         lv0 = G.cloud_level(j, lng)
                         cl["lvl"] = lv0
-                        if struct and smode == "strategy" and cl["mode"] == "kijun_stop":
+                        if struct and smode == "strategy" and cl["mode"] == "kijun_stop" and not cl["cs"]:
                             stop = better(stop, lv0)
+                        if cl["cs"]:                 # stop kırılan kenara geçer (yalnız lehte)
+                            lv = G.cloud_stop(j, lng, 2)
+                            if lv == lv:
+                                stop = better(stop, lv)
                 elif struct:
                     m_, ref = cl["mode"], None
                     if m_ == "kijun":
@@ -275,18 +287,32 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
 
 
 def _cloud_shown(G, cl, j, lng, stop):
-    """Grafik için j. mumda geçerli çıkış seviyesi (Cloud breakout)."""
+    """Grafik için j. mumda geçerli çıkış seviyesi (Cloud breakout): kapanış seviyesi ile stop emrinden yakın olanı."""
     lo, hi = G.cl_lo[j], G.cl_hi[j]
-    if cl["st1"]:
-        return lo if lng else hi
     m_ = cl["mode"]
-    if m_ == "kijun":
-        return cl["lvl"]
-    if m_ == "inside":
-        return hi if lng else lo
-    if m_ == "far":
-        return lo if lng else hi
-    return stop
+    if cl["st1"]:
+        lv = lo if lng else hi
+    elif m_ == "kijun":
+        lv = cl["lvl"]
+    elif m_ == "inside":
+        lv = hi if lng else lo
+    elif m_ == "far":
+        lv = lo if lng else hi
+    else:
+        lv = None
+    if m_ == "kijun_stop" and not cl["st1"]:
+        return stop
+    if cl.get("cs") and _ok(stop):
+        if lv is None or not _ok(lv):
+            return stop
+        return max(lv, stop) if lng else min(lv, stop)
+    return lv if lv is not None else stop
+
+
+def _cloud_stop_name(P):
+    pct = _g(P.get("stop_pct", 1.0))
+    side = "broken cloud edge" if P.get("stop_line") == "near" else "far side of the cloud"
+    return f"Cloud stop {pct} % beyond the {side}"
 
 
 CLOUD_WHY = {"kijun": "Close {} the Kijun (trailing) — closed at the next open",
@@ -325,7 +351,10 @@ def _trail_name(key, ex, P):
         if key == "crypto_trend":
             return f"Channel-midpoint stop ({int(P.get('n', 20))} days, on the close)"
         if key == "cloud_bo":
-            return "Kijun stop"
+            nm = _cloud_stop_name(P) if P.get("stop_line", "off") != "off" else ""
+            if P.get("exit") == "kijun_stop":
+                return (nm + " / Kijun stop") if nm else "Kijun stop"
+            return nm or "Stop"
         return "Trailing stop 2 × ATR (after TP1)"
     return {"chandelier": f"Chandelier stop {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",
             "atr_close": f"Trailing stop close − {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",
@@ -345,8 +374,10 @@ def why_text(key, why, ex, P=None, long_=True):
     if why == "SL":
         sm = ex.get("stop", "strategy")
         if sm == "strategy":
+            if key == "cloud_bo":
+                return ("Stop-loss — " + _cloud_stop_name(P)) if P.get("stop_line", "off") != "off" \
+                    else "Stop-loss (Kijun or cloud edge)"
             return {"donchian2": "Stop-loss (exit-channel low)", "ichimoku": "Stop-loss (Kijun)",
-                    "cloud_bo": "Stop-loss (Kijun or cloud edge)",
                     "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})"}.get(key, "Stop-loss")
         if sm == "atr":
             return f"Stop-loss {_g(ex.get('stop_atr_k'))} × ATR({ex.get('stop_atr_n')})"

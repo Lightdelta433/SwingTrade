@@ -372,7 +372,9 @@ def form(ledger):
                 st.caption("Cloud breakout (Senkou A / B): after one or more closes inside the cloud, a close above it "
                            "goes long and a close below it goes short — at the next candle's open. 'Through only' trades "
                            "just the moves that cross the whole cloud. Optional stage 1 buys a part when a close comes "
-                           "back into the cloud. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
+                           "back into the cloud. Ichimoku inputs as in TradingView (9 / 26 / 52, Lagging Span 26 = cloud "
+                           "drawn 25 candles ahead). Stop-loss: 1 % beyond the cloud edge the price broke through, moved "
+                           "with the line. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
                            "Yahoo only as the last fallback. Regime filters and volatility use the previous daily close.")
                 if not C.is_crypto(c):
                     st.warning("Intraday candles for stocks come only from Yahoo: about 60 days of 15 / 30-minute and "
