@@ -9,6 +9,8 @@ Strateji varsayılanları (Pulse botu v5.14 ile aynı, süre sınırı yok):
   donchian2  stop = son n_exit tamamlanmış günün dibi (sadece yukarı), hedef yok
   ichimoku   stop = tamamlanmış mumların Kijun'u (sadece lehte), hedef yok
   donch_atr  stop = giriş − stop_k × ATR, trailing = kapanış − trail_k × ATR, ters sinyalde çevir (Poluri 2026)
+  crypto_trend  yalnız kapanışa göre: kapanış < kanal orta noktası (N günlük en yüksek + en düşük kapanış ÷ 2, yalnız
+             yukarı) → sonraki açılışta çık; gün içi stop yok (Zarattini, Pagani & Barbon 2025)
   diğerleri  TP1'de %40 satış + stop girişe, kalan TP2'de; TP1'den sonra en yüksek − 2 × ATR trailing
 Seçenekler (config.EXIT_SPEC): stop (ATR / % / swing / yok), hedef (R / ATR / % / kısmi / yok), trailing (chandelier,
 kapanış − k·ATR, %, SuperTrend, Parabolic SAR, hareketli ortalama, Donchian kanalı), trailing başlangıcı, break-even,
@@ -97,6 +99,10 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     ma_s = G.ma(ex.get("ma_kind", "ema"), ex.get("ma_n", 20)) if trmode == "ma" else None
 
     stop0 = stop
+    cstop = None                                 # kapanış esaslı stop (Crypto trend ensemble)
+    if key == "crypto_trend" and smode == "strategy" and getattr(G, "t_mid", None) is not None:
+        cstop = stop
+        stop = -np.inf if lng else np.inf
     if trace is not None:
         trace.update({"tp1": tp1, "tp2": tp2, "full": full, "stops": []})
     qty, done1, be_done, hh, ll = 1.0, False, False, entry, entry
@@ -124,7 +130,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             if kj == kj:
                 stop = better(stop, kj)
         if trace is not None:
-            trace["stops"].append((j, stop))
+            trace["stops"].append((j, stop if cstop is None else cstop))
         # stop
         if (l[j] <= stop) if lng else (h[j] >= stop):
             gap = bool(o[j] < stop) if lng else bool(o[j] > stop)
@@ -202,6 +208,13 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                     pending = "MA"
             if lvl is not None and _ok(lvl):
                 stop = better(stop, lvl)
+        if cstop is not None:
+            if struct:                           # orta nokta yalnız yukarı taşınır
+                m_ = G.t_mid[j]
+                if m_ == m_:
+                    cstop = better(cstop, float(m_))
+            if pending is None and j < end_j and ((c[j] < cstop) if lng else (c[j] > cstop)):
+                pending = "TrendStop"
         if pending is None and rev and opp is not None and j < end_j and opp(j):
             pending = "Reverse"
     parts.append((end_j, c[end_j], qty, "Open" if end_j == n - 1 else "End", False, None))
@@ -213,6 +226,7 @@ WHY_TEXT = {
     "Target": "Take-profit", "Time": "Time stop", "Open": "Still open — valued at the last close",
     "End": "End of the development period — closed at the close (hold-out starts next day)",
     "Reverse": "Opposite signal — closed at the next open",
+    "TrendStop": "Close below the trailing channel midpoint — closed at the next open",
 }
 
 
@@ -232,6 +246,8 @@ def _trail_name(key, ex, P):
             return "Kijun stop"
         if key == "donch_atr":
             return f"Trailing stop close − {_g(P.get('trail_k', 2.5))} × ATR({int(P.get('atr_n', 14))})"
+        if key == "crypto_trend":
+            return f"Channel-midpoint stop ({int(P.get('n', 20))} days, on the close)"
         return "Trailing stop 2 × ATR (after TP1)"
     return {"chandelier": f"Chandelier stop {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",
             "atr_close": f"Trailing stop close − {_g(ex.get('trail_k'))} × ATR({ex.get('trail_n')})",

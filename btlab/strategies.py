@@ -18,9 +18,24 @@ AI_WIN = 252
 ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (20, 60, 120)}
 
 
+CT_LOOKBACKS = (5, 10, 20, 30, 60, 90, 150, 250, 360)     # Zarattini, Pagani & Barbon (2025)
+
+
+def variants(key, P):
+    """Bir sembol için alt modeller: Crypto trend ensemble = 9 lookback, her biri ayrı alt pozisyon; diğerleri [P]."""
+    if key == "crypto_trend":
+        lb = str(P.get("lookbacks", "paper"))
+        ns = CT_LOOKBACKS if lb == "paper" else (int(lb),)
+        return [dict(P, n=int(k)) for k in ns]
+    return [P]
+
+
 def strat_params(key, sym, cfg_params):
     """engine parametreleri + arayüzde girilen değerler."""
     p = dict(cfg_params or {})
+    if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
+        lb = str(p.get("lookbacks", "paper"))
+        return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
     if key == "donch_atr":            # yalnız lab'de (engine'de yok)
         return {k: (int(v) if k in ("n_entry", "ema_n", "atr_n", "atr_avg_n", "reverse") else float(v)) for k, v in p.items()}
     if key == "ichimoku":
@@ -119,6 +134,12 @@ class Gen(_Base):
             self.d_ema = df["Close"].astype(float).ewm(span=en_, adjust=False).mean().to_numpy(float) if en_ > 0 else None
             self.d_atr = self.atr_n(P["atr_n"])
             self.d_avg = self.atr_avg(P["atr_n"], P["atr_avg_n"]) if int(P["atr_avg_n"]) > 0 else None
+        if key == "crypto_trend":        # N günlük kapanış kanalı; orta nokta = trailing stop (Zarattini 2025)
+            n_ = int(P.get("n", 20))
+            cl = df["Close"].astype(float)
+            self.t_hi = cl.rolling(n_, min_periods=n_).max().to_numpy(float)
+            self.t_lo = cl.rolling(n_, min_periods=n_).min().to_numpy(float)
+            self.t_mid = (self.t_hi + self.t_lo) / 2.0
         if key == "ichimoku":
             self.rule_l, self.rule_s = en._ichi_rule_masks(df, P)
             self.ichi = en.ichimoku_series(df, P["tenkan"], P["kijun"], P["senkou"])
@@ -136,6 +157,8 @@ class Gen(_Base):
         key, P, c, h, l, v = self.key, self.P, self.c, self.h, self.l, self.v
         if key == "donch_atr":
             return self._donch_atr(i)
+        if key == "crypto_trend":
+            return self._ctrend(i)
         if key == "donchian2":
             s, nx = self.s, P["n_exit"]
             if self.side_long and s["dir"][i] == 1 and s["hi_e"][i] == s["hi_e"][i] and c[i] > s["hi_e"][i]:
@@ -214,6 +237,16 @@ class Gen(_Base):
                 "kind": "Bull flag",
                 "reason": (f"Breakout above the flag high {g['base_hi']:.2f} after a +{g['adv']:.0f} % pole · "
                            f"volume {v[i] / m:.1f}× the 20-day average")}
+
+    def _ctrend(self, i):
+        """Kapanış N günün en yüksek kapanışına eşit (yeni N günlük kapanış zirvesi) → long. İlk stop = kanal orta noktası."""
+        hi, mid, c = self.t_hi[i], self.t_mid[i], self.c[i]
+        n_ = int(self.P.get("n", 20))
+        if not self.side_long or not (hi == hi and mid == mid) or c < hi - 1e-12 * max(1.0, abs(hi)):
+            return None
+        return {"long": True, "stop": float(mid), "tp1": None, "tp2": None, "kind": f"N={n_}",
+                "reason": (f"Close {c:.2f} at a new {n_}-day closing high · trailing stop starts at the channel "
+                           f"midpoint {mid:.2f}")}
 
     def _donch_atr(self, i):
         P, c = self.P, self.c

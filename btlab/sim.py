@@ -100,6 +100,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     trades = []
     n_sig, h_sig = 0, 0
     t_sig = time.time()
+    vol_model = cfg["sizing"].get("model") == "vol"            # v1.5: volatilite hedefi için günlük gerçekleşen vola
+    vt_n, ann_v = int(cfg["sizing"].get("vt_n", 90)), (365 if crypto else 252)
     for k, sym in enumerate(have):
         if k % 10 == 0:
             prog(0.40 + 0.40 * k / max(1, len(have)), f"Signals {k} / {len(have)} ({C.strat_label(key)})")
@@ -109,73 +111,76 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         if i0 >= len(df) - 1:
             continue
         cap = int(df.index.searchsorted(hold_start)) - 1       # son geliştirme mumu
-        try:
-            G = _gen(key, df, sym, P, cfg["direction"], ctx, i0, ctx_tag)
-        except Exception:
-            continue
-        i = i0
-        while i < G.n - 1:
-            sg = G.at(i)
-            if not sg:
-                i += 1
+        sig = _realized_vol(df, vt_n, ann_v) if vol_model else None
+        for Pv in stg.variants(key, P):                        # v1.5: ensemble = her lookback ayrı alt pozisyon
+            try:
+                G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+            except Exception:
                 continue
-            is_dev = i + 1 <= cap
-            bl = blocked if is_dev else h_blocked
-            if is_dev:
-                n_sig += 1
-            else:
-                h_sig += 1
-            d = df.index[i]
-            if members is not None and not unv.is_member(members, sym, d):
-                bl["not_in_index"] = bl.get("not_in_index", 0) + 1
-                i += 1
-                continue
-            ms = market.state(d)
-            sm = G.sma200[i]
-            above = (G.c[i] > sm) if sm == sm else None
-            a_i = G.atr_at(i)
-            gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0
-            stock = {"above": None, "atr_ratio": None}
-            if fl["stock_trend"] != "off":
-                m_ = G.ma(fl["stock_trend"], fl["stock_n"])[i]
-                stock["above"] = bool(G.c[i] > m_) if m_ == m_ else None
-            if fl["atr_regime"] != "off":
-                av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])[i]
-                stock["atr_ratio"] = float(G.atr_n(fl["atr_n"])[i] / av_) if av_ == av_ and av_ > 0 else None
-            ok, why, nd = flt.allow(fl, sg["long"], ms, stock, gap_atr, crypto)
-            if is_dev:
-                n_eval += 1
-                for k_ in nd:
-                    nodata[k_] = nodata.get(k_, 0) + 1
-            if not ok:
-                bl[why] = bl.get(why, 0) + 1
-                i += 1
-                continue
-            px = G.o[i + 1]
-            sd, tp1, tp2 = G.plan(sg, px)
-            if sd <= 0:
-                bl["plan"] = bl.get("plan", 0) + 1
-                i += 1
-                continue
-            sim_ = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap if is_dev else None,
-                                opp=(lambda j, _l=sg["long"]: G.opposite(j, _l)))
-            if sim_ is None:
-                bl["plan"] = bl.get("plan", 0) + 1
-                i += 1
-                continue
-            parts, xi, stop0, sd2 = sim_
-            tr = _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd2, ms, above, gap_atr, xp_dev if is_dev else xp_all,
-                        crypto, market)
-            tr["period"] = "dev" if is_dev else "holdout"
-            trades.append(tr)
-            i = (xi - 1) if parts[-1][3] == "Reverse" else max(xi, i + 1)   # ters sinyal: aynı açılışta yeni giriş
+            i = i0
+            while i < G.n - 1:
+                sg = G.at(i)
+                if not sg:
+                    i += 1
+                    continue
+                is_dev = i + 1 <= cap
+                bl = blocked if is_dev else h_blocked
+                if is_dev:
+                    n_sig += 1
+                else:
+                    h_sig += 1
+                d = df.index[i]
+                if members is not None and not unv.is_member(members, sym, d):
+                    bl["not_in_index"] = bl.get("not_in_index", 0) + 1
+                    i += 1
+                    continue
+                ms = market.state(d)
+                sm = G.sma200[i]
+                above = (G.c[i] > sm) if sm == sm else None
+                a_i = G.atr_at(i)
+                gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0
+                stock = {"above": None, "atr_ratio": None}
+                if fl["stock_trend"] != "off":
+                    m_ = G.ma(fl["stock_trend"], fl["stock_n"])[i]
+                    stock["above"] = bool(G.c[i] > m_) if m_ == m_ else None
+                if fl["atr_regime"] != "off":
+                    av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])[i]
+                    stock["atr_ratio"] = float(G.atr_n(fl["atr_n"])[i] / av_) if av_ == av_ and av_ > 0 else None
+                ok, why, nd = flt.allow(fl, sg["long"], ms, stock, gap_atr, crypto)
+                if is_dev:
+                    n_eval += 1
+                    for k_ in nd:
+                        nodata[k_] = nodata.get(k_, 0) + 1
+                if not ok:
+                    bl[why] = bl.get(why, 0) + 1
+                    i += 1
+                    continue
+                px = G.o[i + 1]
+                sd, tp1, tp2 = G.plan(sg, px)
+                if sd <= 0:
+                    bl["plan"] = bl.get("plan", 0) + 1
+                    i += 1
+                    continue
+                sim_ = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap if is_dev else None,
+                                    opp=(lambda j, _l=sg["long"]: G.opposite(j, _l)))
+                if sim_ is None:
+                    bl["plan"] = bl.get("plan", 0) + 1
+                    i += 1
+                    continue
+                parts, xi, stop0, sd2 = sim_
+                tr = _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd2, ms, above, gap_atr,
+                            xp_dev if is_dev else xp_all, crypto, market, sig)
+                tr["period"] = "dev" if is_dev else "holdout"
+                trades.append(tr)
+                i = (xi - 1) if parts[-1][3] == "Reverse" else max(xi, i + 1)   # ters sinyal: aynı açılışta yeni giriş
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
     dev = [t for t in trades if t["period"] == "dev"]
     hold = [t for t in trades if t["period"] == "holdout"]
     ann = 365 if crypto else 252
     cal_dev = cal_dev if len(cal_dev) else cal
-    rets, gross, took = mt.side_returns(dev, cal_dev, cfg["sizing"])
+    sz_run = _sizing_run(cfg, key, have)
+    rets, gross, took = mt.side_returns(dev, cal_dev, sz_run)
     res_dev = _side_kpis(dev, took, rets, ann)
     _mark_taken(dev, took["all"])
     res_dev["exposure"], open_cnt = mt.exposure(took["all"], cal_dev)   # v1.4: yalnız hesabın açtığı pozisyonlar
@@ -188,7 +193,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     "metrics": None, "trades": trades_frame(hold), "equity": None}
         cal_h = cal[cal >= hold_start]
         if hold and len(cal_h):
-            rh, _g, took_h = mt.side_returns(hold, cal_h, cfg["sizing"])
+            rh, _g, took_h = mt.side_returns(hold, cal_h, sz_run)
             hm = _side_kpis(hold, took_h, rh, ann)
             _mark_taken(hold, took_h["all"])
             hm["exposure"], _ = mt.exposure(took_h["all"], cal_h)
@@ -263,6 +268,20 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     return out
 
 
+def _realized_vol(df, n, ann):
+    """Kapanış i'de bilinen yıllık gerçekleşen volatilite (son n günlük log getirilerin std'si) — geleceğe bakmaz."""
+    lr = np.log(df["Close"].astype(float)).diff()
+    return (lr.rolling(int(n), min_periods=max(5, int(n) // 2)).std() * np.sqrt(ann)).to_numpy(float)
+
+
+def _sizing_run(cfg, key, have):
+    """Portföy modeli için ayarlar + çalıştırmaya ait sabitler: _slots = sembol sayısı × alt model sayısı (ensemble: 9),
+    _rate = tek yön maliyet oranı (vol modelinde yeniden boyutlama maliyeti için)."""
+    n_models = len(stg.variants(key, stg.strat_params(key, have[0], cfg["params"]))) if have else 1
+    rate = (float(cfg["costs"]["comm"]) + float(cfg["costs"]["slip"])) / 100.0
+    return dict(cfg["sizing"], _slots=max(1, len(have)) * max(1, n_models), _rate=rate)
+
+
 def _side_kpis(trades, took, rets, ann):
     """all / long / short Kennzahlen. v1.4: Win rate, Profit factor, R, P/L ve işlem sayısı yalnız hesabın gerçekten açtığı
     işlemlerden (risk modelinde yer kalmadığı için alınmayan sinyaller artık sayılmaz); 'skipped' = alınmayan sinyaller."""
@@ -281,6 +300,13 @@ def _mark_taken(trades, took_all):
         t["taken"] = id(t) in ids
 
 
+def _vol_at(sig, j):
+    if sig is None or j < 0 or j >= len(sig):
+        return None
+    v = float(sig[j])
+    return round(v * 100.0, 2) if v == v and v > 0 else None      # % p.a.
+
+
 def _rank_inputs(G, i, lng):
     """Sıralama girdileri, yalnız sinyal günü kapanışına kadarki veriyle: 63 günlük momentum (işlem yönünde, %) ve
     göreli hacim (sinyal günü hacmi ÷ önceki 20 günün ortalaması)."""
@@ -296,7 +322,7 @@ def _rank_inputs(G, i, lng):
     return mom, rv
 
 
-def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market):
+def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None):
     d = G.dates
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
@@ -322,7 +348,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
             txt.append(f"{w} {q * 100:.0f} % @ {px:.2f} ({d[j].date()})")
         else:
             txt.append(w + (" — gap through the stop, filled at the open" if gap else ""))
-        if why in ("SL", "BE", "Trail", "TrailLoss"):
+        if why in ("SL", "BE", "Trail", "TrailLoss", "TrendStop"):
             stop_exit = True
             if gap and lvl is not None:
                 gap_exit = True
@@ -333,7 +359,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     last = parts[-1]
     if last[3] in ("Open", "End"):
         xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
-    elif last[4] or last[3] in ("Time", "MA", "Reverse"):
+    elif last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop"):
         xt = "00:00 UTC (open)" if crypto else "09:30 (open)"
     else:
         xt = "intraday"
@@ -364,6 +390,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "gap_exit": gap_exit, "costs": float(cost), "invest_frac": float(inv),
         "mom_63": None if mom is None else round(float(mom), 2), "rel_vol": None if rv is None else round(rv, 2),
         "taken": True, "_atr": atr_i if atr_i == atr_i else 0.0,
+        "vol_entry": _vol_at(sig, i),
+        "_sig": None if sig is None else {d[j]: _vol_at(sig, j - 1) for j in range(ei, xi + 1)},
         "_entry_ts": d[ei], "_exit_ts": d[xi], "_parts": pp, "_costs": costs, "_stop_exit": stop_exit, "_sd": float(sd),
         "_gap_extra": float(extra), "_path": [(d[j], float(G.c[j])) for j in range(ei, xi + 1)],
     }
@@ -373,7 +401,7 @@ TRADE_COLS = ["ticker", "side", "setup", "entry_date", "entry_time", "entry_pric
               "exit_time", "exit_price", "exit_reason", "qty", "notional", "pnl", "pnl_pct", "r_mult", "days", "bars",
               "stop", "signal_date", "mae_pct", "mfe_pct", "period", "reg_trend", "reg_expost", "reg_vol", "vix",
               "reg_breadth", "reg_chop", "reg_stock", "gap_entry_atr", "gap_exit", "costs",
-              "taken", "mom_63", "rel_vol"]     # v1.4: taken = hesap bu sinyali açtı mı (risk modelinde yer yoksa False)
+              "taken", "mom_63", "rel_vol", "vol_entry"]     # v1.4: taken = hesap bu sinyali açtı mı (risk modelinde yer yoksa False)
 
 
 def trades_frame(trades):

@@ -16,10 +16,11 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "ichimoku": ("Ichimoku Kumo breakout", ("long", "short")),
     "wavetrend": ("WaveTrend", ("long",)),
     "divergence": ("Divergence", ("long", "short")),
+    "crypto_trend": ("Crypto trend ensemble (Zarattini 2025)", ("long",)),
 }
-STRAT_ORDER = ("donchian2", "donch_atr", "ai", "flag", "ichimoku", "wavetrend", "divergence")
+STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "wavetrend", "divergence")
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
-             "wavetrend": "long", "divergence": "both"}    # Pulse botundaki yönler; Poluri: long + short
+             "wavetrend": "long", "divergence": "both", "crypto_trend": "long"}    # Pulse botundaki yönler; Poluri: long + short
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -54,11 +55,20 @@ def _i(key, label, lo, hi, step, default, show=None, help="", asset=None):
 # ---------------------------------------------------------------- strateji parametreleri (engine sınırlarıyla aynı)
 ICHI_PRESET = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": "9 / 26 / 52", "10/30/60": "10 / 30 / 60",
                "20/60/120": "20 / 60 / 120", "custom": "Custom"}
+CT_LOOKBACKS = {"paper": "Ensemble 5 · 10 · 20 · 30 · 60 · 90 · 150 · 250 · 360 (paper)",
+                **{str(k): f"{k} days only" for k in (5, 10, 20, 30, 60, 90, 150, 250, 360)}}
+
 PARAM_SPEC = {
     "donchian2": [
         _i("n_trend", "Trend channel (days)", 40, 300, 5, 120),
         _i("n_entry", "Entry channel (days)", 5, 100, 1, 20),
         _i("n_exit", "Exit channel (days)", 5, 100, 1, 20),
+    ],
+    "crypto_trend": [      # Zarattini, Pagani & Barbon (2025), "Catching Crypto Trends" — yalnız lab'de
+        _c("lookbacks", "Lookback (days)", CT_LOOKBACKS, "paper",
+           help="Entry: close at a new N-day closing high. Exit: first close below the trailing stop = channel "
+                "midpoint (highest + lowest close of N days) ÷ 2, only moved up. 'Ensemble' runs all nine lookbacks "
+                "as separate sub-positions, each with an equal share (the paper's Combo)."),
     ],
     "donch_atr": [
         _i("n_entry", "Breakout channel (days)", 5, 400, 1, 55, help="Close above the highest high of the last N days"),
@@ -232,8 +242,21 @@ RANKS = {"mom_vol": "Momentum + volume (average rank)", "momentum": "Strongest 3
 
 SIZING_SPEC = [
     _c("model", "Portfolio model", {"equal": "Equal split across open signals (all-in when only one is open)",
-                                    "risk": "Risk-based like the Pulse bot: risk X % of the account to the stop"},
+                                    "risk": "Risk-based like the Pulse bot: risk X % of the account to the stop",
+                                    "vol": "Volatility target per position (Zarattini 2025)"},
        "equal"),
+    _n("vt_target", "Target volatility per position (% p.a.)", 2.0, 200.0, 1.0, 25.0, show=[("model", ("vol",))],
+       help="Position = target ÷ the asset's realized volatility, as a share of its slot. Slots = symbols × "
+            "sub-positions (ensemble: 9), so every coin and lookback gets an equal capital share."),
+    _i("vt_n", "Volatility window (days)", 10, 365, 5, 90, show=[("model", ("vol",))]),
+    _n("vt_lev", "Max. size per slot (× its capital share)", 0.1, 5.0, 0.1, 2.0, show=[("model", ("vol",))],
+       help="Paper: 2 (= up to 200 %). Above 1 needs margin or futures."),
+    _n("vt_gross", "Max. total exposure, vol model (% of the account)", 10.0, 300.0, 5.0, 200.0,
+       show=[("model", ("vol",))], help="Paper: 200 %. Set 100 for a spot account without leverage."),
+    _c("vt_resize", "Resize open positions", {"daily": "Every day to the target (paper)", "entry": "Only at entry"},
+       "daily", show=[("model", ("vol",))]),
+    _n("vt_band", "Skip resizes smaller than (%)", 0.0, 100.0, 5.0, 20.0, show=[("vt_resize", ("daily",))],
+       help="Paper: 20 % — saves trading costs (about 1 % a year at 50 bps)."),
     _n("risk_pct", "Risk per trade (% of the account)", 0.1, 10.0, 0.1, 1.0, show=[("model", ("risk",))]),
     _n("max_pos", "Max. size per position (% of the account)", 1.0, 100.0, 1.0, 10.0, show=[("model", ("risk",))]),
     _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0, show=[("model", ("risk",))]),
@@ -244,7 +267,7 @@ SIZING_SPEC = [
        show=[("model", ("risk",))],
        help="A stop that sits very close to the entry would make the position huge. Sizing then uses at least this "
             "distance; the real stop is unchanged."),
-    _c("rank", "Same-day signals — who gets the money first", RANKS, "mom_vol", show=[("model", ("risk",))],
+    _c("rank", "Same-day signals — who gets the money first", RANKS, "mom_vol", show=[("model", ("risk", "vol"))],
        help="Matters only when the account has no room for every signal. Uses data up to the signal day's close."),
     _c("dd_ctrl", "Drawdown control", {"off": "Off", "on": "Smaller new positions while the account is in a drawdown "
                                                         "(Grossman–Zhou)"}, "off", show=[("model", ("risk",))]),

@@ -208,15 +208,108 @@ def risk_returns(trades, cal, sz, taken=None):
     return pd.Series(rets, index=cal), pd.Series(gross, index=cal)
 
 
+def _ret_path(t):
+    """Pozisyonun günlük getirisi (gün başında tutulan 1 $ başına, maliyetler dahil) ve gün başında tutulan oran
+    → {tarih: (getiri, oran)}. Kısmi çıkışlar oranı düşürür."""
+    q, e = t["qty"], t["entry_price"]
+    if q * e <= 0:
+        return {}
+    sgn = 1.0 if t["side"] == "Long" else -1.0
+    exits, costs = {}, {}
+    for (d, px, fr) in t["_parts"]:
+        exits.setdefault(d, []).append((px, fr))
+    for d, amt in t["_costs"]:
+        costs[d] = costs.get(d, 0.0) + amt
+    out, prev, held = {}, e, 1.0
+    for d, close in t["_path"]:
+        base = q * held * prev
+        p_ = -costs.get(d, 0.0)
+        h0 = held
+        for px, fr in exits.get(d, ()):
+            p_ += sgn * q * fr * (px - prev)
+            held -= fr
+        if held > 1e-9:
+            p_ += sgn * q * held * (close - prev)
+        out[d] = (p_ / base if base > 0 else 0.0, h0)
+        prev = close
+        if held <= 1e-9:
+            break
+    return out
+
+
+def vol_returns(trades, cal, sz, taken=None):
+    """v1.5 — Volatilite hedefi (Zarattini, Pagani & Barbon 2025): her alt pozisyon = min(vt_lev, hedef ÷ gerçekleşen vola)
+    ÷ slot sayısı (sembol × alt model). 'daily': her gün dünkü kapanışın volasıyla hedefe çekilir, değişim vt_band %'den
+    küçükse atlanır (maliyet tasarrufu); yeniden boyutlama maliyeti = |Δ ağırlık| × tek yön maliyet. Toplam ağırlık en
+    fazla vt_gross %. 'entry': ağırlık yalnız girişte belirlenir, sonra fiyatla birlikte kayar. → (getiri, brüt %)"""
+    tgt = float(sz.get("vt_target", 25.0)) / 100.0
+    lev = float(sz.get("vt_lev", 2.0))
+    cap = float(sz.get("vt_gross", 200.0)) / 100.0
+    band = float(sz.get("vt_band", 20.0)) / 100.0
+    daily = sz.get("vt_resize", "daily") == "daily"
+    slots = max(1, int(sz.get("_slots", 1) or 1))
+    rate = float(sz.get("_rate", 0.0) or 0.0)
+    how = sz.get("rank", "alpha") or "alpha"
+
+    def w_for(t, d):
+        v = (t.get("_sig") or {}).get(d)
+        if v is None:
+            v = t.get("vol_entry")
+        if not v or v != v or v <= 0:
+            return 0.0
+        return min(lev, tgt / (float(v) / 100.0)) / slots * float(t.get("invest_frac", 1.0))
+
+    by_day = {}
+    for t in trades:
+        by_day.setdefault(t["_entry_ts"], []).append(t)
+    by_day = {d: rank_day(g, how) for d, g in by_day.items()}
+    open_ = []                       # [işlem, getiri yolu, çıkış günü, güncel ağırlık]
+    rets, gross = np.zeros(len(cal)), np.zeros(len(cal))
+    for k, d in enumerate(cal):
+        cost = 0.0
+        if daily:                    # açık pozisyonlar: dünkü volaya göre hedef, bant dışındaysa yeniden boyutla
+            for o in open_:
+                w_new = w_for(o[0], d)
+                if o[3] > 0 and w_new > 0 and abs(w_new / o[3] - 1.0) > band:
+                    cost += abs(w_new - o[3]) * rate
+                    o[3] = w_new
+        for t in by_day.get(d, ()):
+            w = w_for(t, d)
+            used = sum(o[3] for o in open_)
+            w = max(0.0, min(w, cap - used))
+            if w > 1e-6:
+                open_.append([t, _ret_path(t), t["_exit_ts"], w])
+                if taken is not None:
+                    taken.add(id(t))
+        tot = sum(o[3] for o in open_)
+        if tot > cap > 0:            # toplam sınır aşıldıysa hepsi orantılı küçülür
+            cost += (tot - cap) * rate
+            for o in open_:
+                o[3] *= cap / tot
+        r_p = -cost
+        for o in open_:
+            r_i, frac = o[1].get(d, (0.0, 0.0))
+            r_p += o[3] * frac * r_i
+        for o in open_:              # ağırlıklar fiyatla kayar (bir sonraki yeniden boyutlamaya kadar)
+            r_i, frac = o[1].get(d, (0.0, 0.0))
+            o[3] = o[3] * (1.0 + r_i) / (1.0 + r_p) if (1.0 + r_p) > 0 else o[3]
+        rets[k] = r_p
+        gross[k] = sum(o[3] for o in open_) * 100.0
+        open_ = [o for o in open_ if o[2] > d]
+    return pd.Series(rets, index=cal), pd.Series(gross, index=cal)
+
+
 def side_returns(trades, cal, sz):
     """Seçilen modele göre all / long / short günlük getiriler + (risk modelinde) brüt pozisyon % + hesabın gerçekten
     açtığı işlemler {yön: [işlem]} (eşit modelde her sinyal açılır → bütün işlemler)."""
     sides = {s: [t for t in trades if s == "all" or t["side"].lower() == s] for s in ("all", "long", "short")}
-    if (sz or {}).get("model", "equal") == "risk":
+    model = (sz or {}).get("model", "equal")
+    if model in ("risk", "vol"):
+        fn = risk_returns if model == "risk" else vol_returns
         out, gross, taken = {}, None, {}
         for s in ("all", "long", "short"):
             ids = set()
-            out[s], g = risk_returns(sides[s], cal, sz, ids)
+            out[s], g = fn(sides[s], cal, sz, ids)
             taken[s] = [t for t in sides[s] if id(t) in ids]
             if s == "all":
                 gross = g

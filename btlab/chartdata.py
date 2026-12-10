@@ -104,6 +104,13 @@ def _indicators(key, G, P, W, fl):
         line("lo_t", f"Trend low {nt}", s["lo_t"], COL["violet"], 1, 2, False)
         bands.append({"id": "chan", "name": "Entry channel", "a": "hi_e", "b": "lo_e",
                       "up": "rgba(91,156,246,0.06)", "dn": "rgba(91,156,246,0.06)"})
+    elif key == "crypto_trend":
+        n_ = int(P.get("n", 20))
+        line("t_hi", f"{n_}-day closing high", G.t_hi, COL["blue"])
+        line("t_lo", f"{n_}-day closing low", G.t_lo, COL["blue"], 1, 2)
+        line("t_mid", f"Midpoint {n_} (trailing stop basis)", G.t_mid, COL["amber"], 1.5, 1)
+        bands.append({"id": "chan", "name": "Closing channel", "a": "t_hi", "b": "t_lo",
+                      "up": "rgba(91,156,246,0.06)", "dn": "rgba(91,156,246,0.06)"})
     elif key == "donch_atr":
         ne = int(P["n_entry"])
         line("d_hi", f"{ne}-day high", G.d_hi, COL["blue"])
@@ -248,6 +255,10 @@ def build(rec, sym, trades, source):
     hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
     cap = int(df.index.searchsorted(hold_start)) - 1
     G = sim._gen(key, df, sym, P, cfg["direction"], ctx, i0, ctx_tag)
+    subs = {}                               # v1.5: ensemble — her işlem kendi lookback'inin generator'ıyla izlenir
+    if key == "crypto_trend":
+        for Pv in stg.variants(key, P):
+            subs[f"N={int(Pv['n'])}"] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
     i1 = min(cap, G.n - 1)
     if i1 <= i0:
         raise ValueError(f"No bars for {sym} in the development period")
@@ -275,12 +286,13 @@ def build(rec, sym, trades, source):
         long_ = row.side == "Long"
         sig_dates.add(i)
         parts, stops, tr_ = None, [], {}
-        sg = G.at(i)
+        Gt = subs.get(_s(row.setup), G)
+        sg = Gt.at(i)
         if sg and bool(sg["long"]) == long_:
-            sd, tp1, tp2 = G.plan(sg, G.o[ei])
+            sd, tp1, tp2 = Gt.plan(sg, Gt.o[ei])
             if sd > 0:
-                res = ext.simulate(G, i, sg, sd, tp1, tp2, cfg["exits"], last=cap,
-                                   opp=(lambda j, _l=sg["long"]: G.opposite(j, _l)), trace=tr_)
+                res = ext.simulate(Gt, i, sg, sd, tp1, tp2, cfg["exits"], last=cap,
+                                   opp=(lambda j, _l=sg["long"], _g=Gt: _g.opposite(j, _l)), trace=tr_)
                 if res is not None and str(dates[res[1]].date()) == str(row.exit_date):
                     parts = res[0]
                     stops = [{"i": W.li(j), "v": _r(v, nd)} for j, v in tr_.get("stops", []) if _fin(v)]
@@ -314,7 +326,7 @@ def build(rec, sym, trades, source):
 
     # ---- filtrelenen / atlanan sinyaller (koşu döngüsüyle aynı sırada: açık işlem sırasında sinyal bakılmaz)
     blocked = []
-    for i in range(i0, min(cap, G.n - 1)):
+    for i in (range(i0, min(cap, G.n - 1)) if not subs else ()):     # ensemble: alt modeller ayrı — tarama yok
         if i in in_trade or i in sig_dates:
             continue
         sg = G.at(i)
@@ -367,6 +379,9 @@ def build(rec, sym, trades, source):
         tag = f" · {P['tenkan']}/{P['kijun']}/{P['senkou']}"
     elif key in ("donchian2", "donch_atr"):
         tag = f" · {int(P['n_entry'])}-day channel"
+    elif key == "crypto_trend":
+        tag = (" · ensemble of 9 lookbacks (channel lines: 20 days)" if P.get("lookbacks") == "paper"
+               else f" · {int(P['n'])}-day closing channel")
     payload = {
         "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times,
         "candles": candles, "volume": volume, "vol_pane": key == "flag", "overlays": ov, "bands": bands,

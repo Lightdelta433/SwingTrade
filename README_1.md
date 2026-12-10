@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.4
+# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.5
+
+## Neu in Backtest Lab v1.5 (Deutsch) — „Catching Crypto Trends“ als Strategie und Volatilitätsziel als Sizing
+
+**Dateien:** `backtest_app.py`, `btlab/__init__.py`, `btlab/config.py`, `btlab/strategies.py`, `btlab/exits.py`,
+`btlab/sim.py`, `btlab/metrics.py`, `btlab/checks.py`, `btlab/chartdata.py`, `CODEMAP.md`, `CLAUDE.md`,
+`README_1.md`. Pulse selbst ist unverändert (v5.43).
+
+* Neue Lab-Strategie „Crypto trend ensemble (Zarattini 2025)“ nach Zarattini, Pagani & Barbon: Long, Einstieg wenn
+  der Schlusskurs ein neues N-Tage-Schlusshoch macht, Ausstieg beim ersten Schluss unter dem Trailing-Stop =
+  Mittelpunkt des Schlusskurs-Kanals (nur nach oben). „Ensemble“ = alle neun Lookbacks (5 … 360 Tage) als eigene
+  Teilpositionen; einzelne Lookbacks wählbar. Lookahead-Test prüft jedes Teilmodell, der Trade-Chart zeigt Kanal und
+  Mittelpunkt.
+* Neues Portfolio-Modell „Volatility target per position“: Position = Zielvola ÷ realisierte Vola, geteilt durch die
+  Slots (Symbole × Teilmodelle). Standardwerte wie im Paper: 25 % p.a., 90 Tage, max. 2× je Slot, max. 200 % gesamt,
+  tägliches Nachjustieren, Änderungen unter 20 % werden übersprungen (Umschichtungskosten werden berechnet).
+  Für ein Spot-Konto ohne Hebel „Max. total exposure“ auf 100 % setzen.
 
 ## Neu in Backtest Lab v1.4 (Deutsch) — ehrliche Kennzahlen im Risikomodell, neue Sizing-Regeln, Runs sichern
 

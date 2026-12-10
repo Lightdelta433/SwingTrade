@@ -36,22 +36,23 @@ def lookahead_signals(key, data, params_for, direction, ctx, i_from_for, picks, 
         df = data.get(sym)
         if df is None or len(df) < 260:
             continue
-        P = params_for(sym)
+        P0 = params_for(sym)
         i0 = i_from_for(df)
-        full = stg.make(key, df, sym, P, direction, ctx, i0)
         span = len(df) - 1 - i0
         if span < 60:
             continue
-        for frac in ((0.55, 0.85) if n_cut >= 2 else (0.7,)):
-            cut = i0 + int(span * frac)
-            part = stg.make(key, df.iloc[:cut + 1], sym, P, direction, ctx, i0)
-            for i in range(max(i0, cut - window), cut + 1):
-                tested += 1
-                a, b = full.at(i), part.at(i)
-                if not _same(a, b):
-                    bad.append({"ticker": sym, "date": str(df.index[i].date()), "cut": str(df.index[cut].date()),
-                                "full": _brief(a), "cut_data": _brief(b)})
-                    break
+        for P in stg.variants(key, P0):          # v1.5: ensemble'ın her alt modeli ayrı test edilir
+            full = stg.make(key, df, sym, P, direction, ctx, i0)
+            for frac in ((0.55, 0.85) if n_cut >= 2 else (0.7,)):
+                cut = i0 + int(span * frac)
+                part = stg.make(key, df.iloc[:cut + 1], sym, P, direction, ctx, i0)
+                for i in range(max(i0, cut - window), cut + 1):
+                    tested += 1
+                    a, b = full.at(i), part.at(i)
+                    if not _same(a, b):
+                        bad.append({"ticker": sym, "date": str(df.index[i].date()), "cut": str(df.index[cut].date()),
+                                    "full": _brief(a), "cut_data": _brief(b)})
+                        break
     ok = not bad
     return {"ok": ok, "tested": tested, "mismatch": bad[:5],
             "text": (f"Signals identical with truncated data on {tested} test days" if ok else

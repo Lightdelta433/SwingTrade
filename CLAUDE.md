@@ -176,7 +176,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.4)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.5)
+- v1.5: lab-only strategy `crypto_trend` (Zarattini, Pagani & Barbon 2025, long only): entry when the close equals the
+  N-day closing high, exit on the first close below the ratcheting closing-channel midpoint (`exits.simulate`: `cstop`,
+  reason `TrendStop`, exit at the next open; no intraday stop). Param `lookbacks` = `paper` (ensemble of
+  `strategies.CT_LOOKBACKS`, each a separate sub-position via `strategies.variants`) or one N; `sim`, `checks` and
+  `chartdata` loop over `variants` (trade `setup` = `N=…`). Sizing model `vol` (`metrics.vol_returns`): weight =
+  min(`vt_lev`, `vt_target` ÷ realized vol) ÷ `_slots` (symbols × sub-models, `sim._sizing_run`), daily resize with
+  `vt_band`, resize costs `_rate`, total ≤ `vt_gross`; vol from `sim._realized_vol` (trade fields `_sig`, `vol_entry`).
 - v1.4: risk model reports only trades the account took (`metrics.risk_returns(..., taken)`, `side_returns` → 3rd value
   `{side: [trades]}`, `sim._side_kpis`: `skipped`, `signals`; trade column `taken`; exposure from taken trades). New
   sizing keys (risk model only): `heat` (max. total open risk at entry stops, 0 = off), `min_stop_atr` (sizing stop ≥

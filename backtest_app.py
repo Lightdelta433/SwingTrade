@@ -119,7 +119,7 @@ TRADE_VIEW = {"ticker": "Ticker", "entry_date": "Entry date", "entry_time": "Ent
               "reg_expost": "Phase (ex post)", "reg_vol": "Volatility", "vix": "VIX / vola", "reg_breadth": "Breadth",
               "reg_chop": "Chop", "reg_stock": "Stock vs SMA200", "gap_exit": "Gap through stop", "mae_pct": "MAE %",
               "mfe_pct": "MFE %", "period": "Period", "signal_date": "Signal date", "taken": "Taken by the account",
-              "mom_63": "Momentum 63 d %", "rel_vol": "Rel. volume"}
+              "mom_63": "Momentum 63 d %", "rel_vol": "Rel. volume", "vol_entry": "Volatility at entry % p.a."}
 
 
 # ---------------------------------------------------------------- Speicher, Daten, Zugang
@@ -325,6 +325,13 @@ def form(ledger):
         crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
         with st.expander("Strategy parameters", expanded=False):
+            if c["strategy"] == "crypto_trend":
+                st.caption("Zarattini, Pagani & Barbon (2025), 'Catching Crypto Trends': long only, entry when the close "
+                           "makes a new N-day closing high, exit on the first close below the trailing channel midpoint "
+                           "(only moved up). Paper settings: ensemble of 9 lookbacks + Position size and costs → "
+                           "'Volatility target per position' (25 % p.a., 90 days, max. 2×, daily resize, 20 % band), "
+                           "costs 0.10 %. The paper trades at the signal close; here at the next open (00:00 UTC for "
+                           "crypto, the same moment).")
             if c["strategy"] == "donch_atr":
                 st.caption("Poluri (2026): close beyond the N-day channel, with the EMA trend and only while the ATR is at "
                            "least ratio × its average. Stop k × ATR from entry, trailing stop close − k × ATR, reversal on "
@@ -628,6 +635,13 @@ def model_note(c, ex):
                 f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %). "
                 f"Same-day signals: {rk.lower()}. Win rate, profit factor and positions count only the trades the "
                 f"account could take.{dd}")
+    if sz.get("model") == "vol":
+        rs = (f"resized daily, changes under {sz.get('vt_band')} % skipped" if sz.get("vt_resize") == "daily"
+              else "sized at entry only")
+        return (f"Returns: volatility target {sz.get('vt_target')} % p.a. per slot ({sz.get('vt_n')}-day volatility, max. "
+                f"{sz.get('vt_lev')}× per slot, max. {sz.get('vt_gross')} % in total, {rs}); slots = symbols × "
+                f"sub-positions. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. "
+                f"{fmt(ex.get('max_gross'), '{:.0f}')} %).")
     return ("Returns: capital split equally across all open signals — with a single open signal the whole account is "
             "in it, which makes drawdowns large (try the risk-based model).")
 
