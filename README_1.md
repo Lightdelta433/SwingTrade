@@ -1,4 +1,4 @@
-# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.5
+# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.5.1
 
 ## Neu in Backtest Lab v1.5 (Deutsch) — „Catching Crypto Trends“ als Strategie und Volatilitätsziel als Sizing
 
@@ -15,6 +15,8 @@
   Slots (Symbole × Teilmodelle). Standardwerte wie im Paper: 25 % p.a., 90 Tage, max. 2× je Slot, max. 200 % gesamt,
   tägliches Nachjustieren, Änderungen unter 20 % werden übersprungen (Umschichtungskosten werden berechnet).
   Für ein Spot-Konto ohne Hebel „Max. total exposure“ auf 100 % setzen.
+* v1.5.1: „Skip resizes smaller than (%)“ erscheint nur noch beim Volatilitätsziel mit täglichem Nachjustieren
+  (Einstellungen können jetzt zusätzliche UND-Bedingungen haben, `also` in `config.py`).
 
 ## Neu in Backtest Lab v1.4 (Deutsch) — ehrliche Kennzahlen im Risikomodell, neue Sizing-Regeln, Runs sichern
 

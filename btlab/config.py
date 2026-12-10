@@ -255,8 +255,8 @@ SIZING_SPEC = [
        show=[("model", ("vol",))], help="Paper: 200 %. Set 100 for a spot account without leverage."),
     _c("vt_resize", "Resize open positions", {"daily": "Every day to the target (paper)", "entry": "Only at entry"},
        "daily", show=[("model", ("vol",))]),
-    _n("vt_band", "Skip resizes smaller than (%)", 0.0, 100.0, 5.0, 20.0, show=[("vt_resize", ("daily",))],
-       help="Paper: 20 % — saves trading costs (about 1 % a year at 50 bps)."),
+    dict(_n("vt_band", "Skip resizes smaller than (%)", 0.0, 100.0, 5.0, 20.0, show=[("model", ("vol",))],
+            help="Paper: 20 % — saves trading costs (about 1 % a year at 50 bps)."), also=[("vt_resize", ("daily",))]),
     _n("risk_pct", "Risk per trade (% of the account)", 0.1, 10.0, 0.1, 1.0, show=[("model", ("risk",))]),
     _n("max_pos", "Max. size per position (% of the account)", 1.0, 100.0, 1.0, 10.0, show=[("model", ("risk",))]),
     _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0, show=[("model", ("risk",))]),
@@ -329,6 +329,9 @@ def visible(f, vals, crypto):
     """Alan bu ayarlarda etkili mi? (varlık sınıfı + 'show' koşullarından biri)"""
     if f.get("asset") == "equity" and crypto or f.get("asset") == "crypto" and not crypto:
         return False
+    for k, want in f.get("also") or ():         # v1.5.1: ek koşullar — hepsi sağlanmalı (show'daki VEYA'ya ek olarak)
+        if vals.get(k) not in want:
+            return False
     if not f["show"]:
         return True
     for k, want in f["show"]:

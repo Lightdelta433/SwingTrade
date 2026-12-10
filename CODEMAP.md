@@ -137,12 +137,12 @@ Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L246 Formular: _opt():247 · _decimals():254 · group_inputs():259 · form():284 · _load_rec_cached():394 · load_rec():399 · ledger_df():405
 - L413 Ergebnisse: metrics_table():414 · equity_chart():441 · dd_chart():453 · regime_tables():467 · trade_log():517 · hold_tab():538 · _chart_payload():592 · chart_tab():596 · model_note():624 · show_result():649 · run_now():742 · intro():758 · history_view():777 · run_picker():795 · main():822
 
-## btlab/config.py — 571 Zeilen
+## btlab/config.py — 574 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():41 · _n():46 · _i():51
 - L55 strateji parametreleri (engine sınırlarıyla aynı)
 - L123 filtreler
-- L190 çıkışlar: strat_label():302 · spec_of():306 · field():310 · is_crypto():320 · visible():328 · _cast():344 · _num():360 · norm_group():368 · _compat():388 · default_cfg():416 · normalize():426 · clean_tickers():450 · flatten():459 · diff():472 · primary():483 · describe():503 · nice_key():511 · fmt_num():517 · nice_val():524 · cfg_hash():542 · _active():547 · summary():560
+- L190 çıkışlar: strat_label():302 · spec_of():306 · field():310 · is_crypto():320 · visible():328 · _cast():347 · _num():363 · norm_group():371 · _compat():391 · default_cfg():419 · normalize():429 · clean_tickers():453 · flatten():462 · diff():475 · primary():486 · describe():506 · nice_key():514 · fmt_num():520 · nice_val():527 · cfg_hash():545 · _active():550 · summary():563
 
 ## btlab/universe.py — 193 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
