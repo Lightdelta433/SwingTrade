@@ -227,6 +227,9 @@ EXIT_SPEC = [
                                       "off": "Ignore"}, "strategy"),
 ]
 
+RANKS = {"mom_vol": "Momentum + volume (average rank)", "momentum": "Strongest 3-month momentum first",
+         "volume": "Highest relative volume first (signal day ÷ 20-day average)", "alpha": "Alphabetical (A–Z, before v1.4)"}
+
 SIZING_SPEC = [
     _c("model", "Portfolio model", {"equal": "Equal split across open signals (all-in when only one is open)",
                                     "risk": "Risk-based like the Pulse bot: risk X % of the account to the stop"},
@@ -234,6 +237,15 @@ SIZING_SPEC = [
     _n("risk_pct", "Risk per trade (% of the account)", 0.1, 10.0, 0.1, 1.0, show=[("model", ("risk",))]),
     _n("max_pos", "Max. size per position (% of the account)", 1.0, 100.0, 1.0, 10.0, show=[("model", ("risk",))]),
     _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0, show=[("model", ("risk",))]),
+    _n("heat", "Max. total open risk (% of the account, 0 = off)", 0.0, 50.0, 0.5, 0.0, show=[("model", ("risk",))],
+       help="Sum of all open positions' risk to their entry stops. Correlated signals (e.g. 5 coins on the same "
+            "day) then share one risk budget instead of each adding a full one."),
+    _n("min_stop_atr", "Min. stop distance for sizing (× ATR, 0 = off)", 0.0, 5.0, 0.1, 0.0,
+       show=[("model", ("risk",))],
+       help="A stop that sits very close to the entry would make the position huge. Sizing then uses at least this "
+            "distance; the real stop is unchanged."),
+    _c("rank", "Same-day signals — who gets the money first", RANKS, "mom_vol", show=[("model", ("risk",))],
+       help="Matters only when the account has no room for every signal. Uses data up to the signal day's close."),
     _c("dd_ctrl", "Drawdown control", {"off": "Off", "on": "Smaller new positions while the account is in a drawdown "
                                                         "(Grossman–Zhou)"}, "off", show=[("model", ("risk",))]),
     _n("dd_max", "Drawdown control · max. drawdown (%)", 5.0, 80.0, 1.0, 30.0, show=[("dd_ctrl", ("on",))]),
@@ -367,7 +379,10 @@ def _compat(cfg):
     tr = str(x.get("trail", ""))
     if tr.startswith("atr") and tr not in ("atr_close",):
         x.update(trail="chandelier", trail_k=_num(tr[3:]) or 3.0)
-    cfg = dict(cfg, filters=f, exits=x)
+    z = dict(cfg.get("sizing") or {})
+    if z and "rank" not in z:          # v1.3 ve öncesi: aynı gün sinyalleri alfabetik sırayla açılıyordu
+        z["rank"] = "alpha"
+    cfg = dict(cfg, filters=f, exits=x, sizing=z)
     p = dict(cfg.get("params") or {})
     if cfg.get("strategy") == "ichimoku" and p.get("preset") not in (None, *ICHI_PRESET):
         p["preset"] = "market"

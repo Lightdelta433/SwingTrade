@@ -176,7 +176,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.3)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.4)
+- v1.4: risk model reports only trades the account took (`metrics.risk_returns(..., taken)`, `side_returns` → 3rd value
+  `{side: [trades]}`, `sim._side_kpis`: `skipped`, `signals`; trade column `taken`; exposure from taken trades). New
+  sizing keys (risk model only): `heat` (max. total open risk at entry stops, 0 = off), `min_stop_atr` (sizing stop ≥
+  k × ATR, trade field `_atr`), `rank` (same-day order: `mom_vol` default, `momentum`, `volume`, `alpha`; inputs
+  `mom_63` / `rel_vol` from data up to the signal close, `sim._rank_inputs`). `config._compat` sets `rank="alpha"`
+  for older configs so old runs and their children stay comparable. `backtest_app.py` hot-reloads `btlab` when
+  `BTLAB_VERSION` changes (no reboot — a reboot deletes runs kept only on the server) and `get_store()` is keyed by the
+  secrets, so adding `[pulse_store]` switches to GitHub without a reboot; `store.copy_runs` / `local_copy_box` copy
+  server-only runs into the data repo. Bump `BTLAB_VERSION` with every lab change, or the running app keeps old code.
 - v1.3: trade chart (first result tab). `chartdata.build(rec, sym, trades, source)` reloads one symbol with the run's
   exact date range, rebuilds the generator via `sim._gen`, re-traces every logged trade with `exits.simulate(...,
   trace=dict)` (stop path + targets) and scans untraded signals with `filters.allow`. Drawing:

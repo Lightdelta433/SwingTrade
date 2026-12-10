@@ -175,10 +175,10 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     hold = [t for t in trades if t["period"] == "holdout"]
     ann = 365 if crypto else 252
     cal_dev = cal_dev if len(cal_dev) else cal
-    rets, gross = mt.side_returns(dev, cal_dev, cfg["sizing"])
-    res_dev = {s: mt.kpis([t for t in dev if s == "all" or t["side"].lower() == s], rets[s], ann)
-               for s in ("all", "long", "short")}
-    res_dev["exposure"], open_cnt = mt.exposure(dev, cal_dev)
+    rets, gross, took = mt.side_returns(dev, cal_dev, cfg["sizing"])
+    res_dev = _side_kpis(dev, took, rets, ann)
+    _mark_taken(dev, took["all"])
+    res_dev["exposure"], open_cnt = mt.exposure(took["all"], cal_dev)   # v1.4: yalnız hesabın açtığı pozisyonlar
     if gross is not None:
         res_dev["exposure"].update(avg_gross=float(gross.mean()), max_gross=float(gross.max()))
     res_dev["pnl_per_trade_amount"] = float(cfg["sizing"]["amount"])
@@ -188,10 +188,10 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     "metrics": None, "trades": trades_frame(hold), "equity": None}
         cal_h = cal[cal >= hold_start]
         if hold and len(cal_h):
-            rh, _g = mt.side_returns(hold, cal_h, cfg["sizing"])
-            hm = {s: mt.kpis([t for t in hold if s == "all" or t["side"].lower() == s], rh[s], ann)
-                  for s in ("all", "long", "short")}
-            hm["exposure"], _ = mt.exposure(hold, cal_h)
+            rh, _g, took_h = mt.side_returns(hold, cal_h, cfg["sizing"])
+            hm = _side_kpis(hold, took_h, rh, ann)
+            _mark_taken(hold, took_h["all"])
+            hm["exposure"], _ = mt.exposure(took_h["all"], cal_h)
             hm["pnl_per_trade_amount"] = float(cfg["sizing"]["amount"])
             hold_out["metrics"] = hm
             hold_out["equity"] = pd.DataFrame({s: (1 + rh[s]).cumprod() * 100.0
@@ -263,6 +263,39 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     return out
 
 
+def _side_kpis(trades, took, rets, ann):
+    """all / long / short Kennzahlen. v1.4: Win rate, Profit factor, R, P/L ve işlem sayısı yalnız hesabın gerçekten açtığı
+    işlemlerden (risk modelinde yer kalmadığı için alınmayan sinyaller artık sayılmaz); 'skipped' = alınmayan sinyaller."""
+    out = {}
+    for s in ("all", "long", "short"):
+        sig = [t for t in trades if s == "all" or t["side"].lower() == s]
+        out[s] = mt.kpis(took[s], rets[s], ann)
+        out[s]["signals"] = len(sig)
+        out[s]["skipped"] = len(sig) - len(took[s])
+    return out
+
+
+def _mark_taken(trades, took_all):
+    ids = {id(t) for t in took_all}
+    for t in trades:
+        t["taken"] = id(t) in ids
+
+
+def _rank_inputs(G, i, lng):
+    """Sıralama girdileri, yalnız sinyal günü kapanışına kadarki veriyle: 63 günlük momentum (işlem yönünde, %) ve
+    göreli hacim (sinyal günü hacmi ÷ önceki 20 günün ortalaması)."""
+    c, v = G.c, G.v
+    mom = None
+    if i >= 63 and c[i - 63] > 0 and c[i] == c[i]:
+        mom = (c[i] / c[i - 63] - 1.0) * 100.0 * (1.0 if lng else -1.0)
+    rv = None
+    if i >= 20:
+        m = float(np.nanmean(v[i - 20:i]))
+        if m > 0 and v[i] == v[i]:
+            rv = float(v[i] / m)
+    return mom, rv
+
+
 def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market):
     d = G.dates
     lng = sg["long"]
@@ -309,6 +342,11 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     mfe = (hi / entry - 1) * 100 if lng else (1 - lo / entry) * 100
     mae = (lo / entry - 1) * 100 if lng else (1 - hi / entry) * 100
     xl = xp_lab.asof(d[i]) if len(xp_lab) and d[i] >= xp_lab.index[0] else "Bull"
+    mom, rv = _rank_inputs(G, i, lng)
+    try:
+        atr_i = float(G.atr_at(i))
+    except Exception:
+        atr_i = 0.0
     return {
         "ticker": sym, "side": "Long" if lng else "Short", "setup": sg.get("kind") or "",
         "signal_date": str(d[i].date()),
@@ -324,6 +362,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "reg_stock": "n/a" if above is None else ("above" if above else "below"),
         "gap_entry_atr": float(gap_atr), "reg_gap_entry": "big (> 1 ATR)" if abs(gap_atr) > 1.0 else "small",
         "gap_exit": gap_exit, "costs": float(cost), "invest_frac": float(inv),
+        "mom_63": None if mom is None else round(float(mom), 2), "rel_vol": None if rv is None else round(rv, 2),
+        "taken": True, "_atr": atr_i if atr_i == atr_i else 0.0,
         "_entry_ts": d[ei], "_exit_ts": d[xi], "_parts": pp, "_costs": costs, "_stop_exit": stop_exit, "_sd": float(sd),
         "_gap_extra": float(extra), "_path": [(d[j], float(G.c[j])) for j in range(ei, xi + 1)],
     }
@@ -332,7 +372,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
 TRADE_COLS = ["ticker", "side", "setup", "entry_date", "entry_time", "entry_price", "entry_reason", "exit_date",
               "exit_time", "exit_price", "exit_reason", "qty", "notional", "pnl", "pnl_pct", "r_mult", "days", "bars",
               "stop", "signal_date", "mae_pct", "mfe_pct", "period", "reg_trend", "reg_expost", "reg_vol", "vix",
-              "reg_breadth", "reg_chop", "reg_stock", "gap_entry_atr", "gap_exit", "costs"]
+              "reg_breadth", "reg_chop", "reg_stock", "gap_entry_atr", "gap_exit", "costs",
+              "taken", "mom_63", "rel_vol"]     # v1.4: taken = hesap bu sinyali açtı mı (risk modelinde yer yoksa False)
 
 
 def trades_frame(trades):

@@ -285,6 +285,47 @@ class GitHubStore(_Base):
         raise RuntimeError(f"GitHub refused the save (HTTP {r.status_code}) — check the token in [pulse_store]")
 
 
+def pending_runs(src, dst):
+    """src'nin ledger'ında olup dst'de olmayan run_id'ler (eski → yeni)."""
+    a, b = src.ledger(), dst.ledger()
+    have = set(b["run_id"].astype(str))
+    return [r for r in sorted(a["run_id"].astype(str)) if r not in have]
+
+
+def copy_runs(src, dst, run_ids, progress=None):
+    """v1.4: yerel (Streamlit sunucusu) çalıştırmaları data repo'ya kopyala — dosyalar olduğu gibi (hold-out paketi
+    açılmadan bayt bayt), sonra ledger satırları tek seferde birleştirilir. → kopyalanan çalıştırma sayısı."""
+    run_ids = [str(r) for r in run_ids]
+    led_src = src.ledger()
+    done = []
+    for k, rid in enumerate(run_ids):
+        folder = os.path.join(src.root, "runs", rid)
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(".tmp"):
+                continue
+            data = src._get(f"runs/{rid}/{name}")
+            if data is not None:
+                dst._put(f"runs/{rid}/{name}", data, f"btlab: copy {rid} from the Streamlit server")
+        done.append(rid)
+        if progress:
+            progress((k + 1) / max(1, len(run_ids)), rid)
+    if not done:
+        return 0
+    rows = led_src[led_src["run_id"].astype(str).isin(done)]
+    for _ in range(3):
+        led = dst.ledger()
+        led = pd.concat([led[~led["run_id"].astype(str).isin(done)], rows], ignore_index=True)
+        led = led.sort_values("run_id", kind="stable").reset_index(drop=True)[LEDGER_COLS]
+        if dst._put("ledger.csv", _csv(led), f"btlab: ledger + {len(done)} copied run(s)", conflict_ok=False):
+            dst._put("LAB_NOTES.md", notes(led).encode("utf-8"), "btlab: notes")
+            dst._led = led
+            return len(done)
+        time.sleep(1.0)
+    raise RuntimeError("the ledger in the data repo changed during the copy — press the button again")
+
+
 def _f(v, fmt="{:.2f}"):
     try:
         v = float(v)

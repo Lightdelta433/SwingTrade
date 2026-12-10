@@ -5,15 +5,48 @@ Speicher: [pulse_store] aus den Secrets (privates Daten-Repo, Ordner 'btlab/') �
 Optional: [btlab] password_sha256 = "<sha256 des Passworts>" → Passwortabfrage. Daten: Yahoo (lokal: BTLAB_PICKLE)."""
 import hashlib
 import hmac
+import importlib
 import json
 import math
 import os
+import re
+import sys
+import threading
 
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from btlab import BTLAB_VERSION
+# v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
+# Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
+_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.exits", "btlab.metrics", "btlab.regime",
+               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.checks", "btlab.sim", "btlab.chartdata",
+               "btlab.cli")
+
+
+def _btlab_hot_reload():
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "btlab", "__init__.py"), encoding="utf-8") as fh:
+            m = re.search(r'BTLAB_VERSION\s*=\s*"([^"]+)"', fh.read())
+        pkg = sys.modules.get("btlab")
+        if not m or pkg is None or getattr(pkg, "BTLAB_VERSION", None) == m.group(1):
+            return
+        lock = sys.__dict__.setdefault("_btlab_reload_lock", threading.Lock())
+        with lock:
+            if getattr(sys.modules.get("btlab"), "BTLAB_VERSION", None) == m.group(1):
+                return
+            for name in _BTLAB_MODS[1:] + _BTLAB_MODS[:1]:      # paket en son: sürüm ancak hepsi yüklenince değişir
+                mod = sys.modules.get(name)
+                if mod is not None:
+                    importlib.reload(mod)
+    except Exception:
+        pass
+
+
+_btlab_hot_reload()
+
+from btlab import BTLAB_VERSION  # noqa: E402
 from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
@@ -71,8 +104,11 @@ METRIC_ROWS = [("total_return", "Total return", "{:+.1f} %"), ("cagr", "CAGR", "
                ("max_drawdown", "Max drawdown", "{:.1f} %"), ("sharpe", "Sharpe ratio", "{:.2f}"),
                ("sortino", "Sortino ratio", "{:.2f}"), ("win_rate", "Win rate", "{:.1f} %"),
                ("profit_factor", "Profit factor", "{:.2f}"), ("avg_days", "Avg. trade duration", "{:.1f} days"),
-               ("trades", "Total number of trades", "{:,.0f}"), ("avg_r", "Avg. result per trade", "{:+.2f} R"),
+               ("trades", "Total number of trades", "{:,.0f}"),
+               ("skipped", "Signals skipped (no room in the account)", "{:,.0f}"),
+               ("avg_r", "Avg. result per trade", "{:+.2f} R"),
                ("pnl", "P/L at the amount per trade", "{:+,.0f} $")]
+OPTIONAL_ROWS = {"skipped"}     # v1.4: yalnız risk modelinde bir sinyal yer bulamadıysa gösterilir
 DELTA_FMT = {"total_return": "{:+.1f} pts", "cagr": "{:+.1f} pts", "max_drawdown": "{:+.1f} pts", "sharpe": "{:+.2f}",
              "sortino": "{:+.2f}", "win_rate": "{:+.1f} pts", "profit_factor": "{:+.2f}", "avg_days": "{:+.1f} days",
              "trades": "{:+,.0f}", "avg_r": "{:+.2f} R", "pnl": "{:+,.0f} $"}
@@ -82,7 +118,8 @@ TRADE_VIEW = {"ticker": "Ticker", "entry_date": "Entry date", "entry_time": "Ent
               "setup": "Setup", "qty": "Qty", "stop": "Initial stop", "reg_trend": "Trend (SMA200)",
               "reg_expost": "Phase (ex post)", "reg_vol": "Volatility", "vix": "VIX / vola", "reg_breadth": "Breadth",
               "reg_chop": "Chop", "reg_stock": "Stock vs SMA200", "gap_exit": "Gap through stop", "mae_pct": "MAE %",
-              "mfe_pct": "MFE %", "period": "Period", "signal_date": "Signal date"}
+              "mfe_pct": "MFE %", "period": "Period", "signal_date": "Signal date", "taken": "Taken by the account",
+              "mom_63": "Momentum 63 d %", "rel_vol": "Rel. volume"}
 
 
 # ---------------------------------------------------------------- Speicher, Daten, Zugang
@@ -93,12 +130,52 @@ def _secret(section):
         return {}
 
 
-@st.cache_resource
+LOCAL_ROOT = os.environ.get("BTLAB_STORE", ".btlab_runs")
+
+
 def get_store():
+    """v1.4: önbellek anahtarı secrets'a bağlı — [pulse_store] sonradan eklenince reboot olmadan GitHub'a geçer."""
     s = _secret("pulse_store")
-    if s.get("repo") and s.get("token"):
-        return S.GitHubStore(s["repo"], s["token"], s.get("branch", ""), "btlab")
-    return S.LocalStore(os.environ.get("BTLAB_STORE", ".btlab_runs"))
+    return _store_for(str(s.get("repo") or ""), str(s.get("branch") or ""), bool(s.get("token")), BTLAB_VERSION)
+
+
+@st.cache_resource
+def _store_for(repo, branch, has_token, _ver):
+    if repo and has_token:
+        return S.GitHubStore(repo, _secret("pulse_store")["token"], branch, "btlab")
+    return S.LocalStore(LOCAL_ROOT)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _pending_local(where, nonce):
+    """Bu sunucuda yerel kalmış, data repo'da henüz olmayan çalıştırmalar (GitHub kaydı açıkken)."""
+    store = get_store()
+    if getattr(store, "kind", "") != "github" or not os.path.exists(os.path.join(LOCAL_ROOT, "ledger.csv")):
+        return []
+    try:
+        return S.pending_runs(S.LocalStore(LOCAL_ROOT), store)
+    except Exception:
+        return []
+
+
+def local_copy_box():
+    """Yerel çalıştırmaları data repo'ya kopyalama kutusu (secrets eklendikten sonra, reboot'tan önce)."""
+    p = os.path.join(LOCAL_ROOT, "ledger.csv")
+    nonce = os.path.getmtime(p) if os.path.exists(p) else 0
+    todo = _pending_local(get_store().where(), (nonce, ss.get("copy_nonce", 0)))
+    if not todo:
+        return
+    st.warning(f"{len(todo)} run(s) are still only on this Streamlit server and are lost at the next restart.")
+    if st.button(f"Copy {len(todo)} run(s) to the data repo", key="copy_local", width="stretch"):
+        bar = st.progress(0.0, text="Copying …")
+        try:
+            n = S.copy_runs(S.LocalStore(LOCAL_ROOT), get_store(), todo,
+                            lambda f, rid: bar.progress(min(1.0, f), text=f"Copying {rid}"))
+            ss["copy_nonce"] = ss.get("copy_nonce", 0) + 1
+            st.cache_data.clear()
+            st.success(f"{n} run(s) copied to {get_store().where()}.")
+        except Exception as e:
+            st.error(f"Copy stopped: {e}")
 
 
 @st.cache_data(ttl=6 * 3600, max_entries=3, show_spinner=False)   # Speicher der Cloud-App (1 GB) schonen
@@ -300,7 +377,9 @@ def form(ledger):
         st.caption(f"Saved to: {get_store().where()}")
         if getattr(get_store(), "kind", "") == "local" and os.path.abspath(".").startswith("/mount/src"):
             st.warning("Runs are only kept on this Streamlit server and are lost at the next restart. Add the "
-                       "[pulse_store] block from the Pulse app to this app's secrets to keep them in the data repo.")
+                       "[pulse_store] block from the Pulse app to this app's secrets to keep them in the data repo. "
+                       "Do not reboot before that — then this box offers to copy the runs that are already here.")
+        local_copy_box()
     return cfg, parent, go
 
 
@@ -331,6 +410,8 @@ def metrics_table(m, parent_m=None, delta_name="Δ vs parent (all)"):
     head += f"<th>{delta_name}</th></tr>" if parent_m else "</tr>"
     rows = []
     for k, name, f in METRIC_ROWS:
+        if k in OPTIONAL_ROWS and not any((m.get(s) or {}).get(k) for s, _ in cols):
+            continue
         tds = []
         for s, _ in cols:
             v = (m.get(s) or {}).get(k)
@@ -433,6 +514,10 @@ def trade_log(t_, side, key):
         st.info(f"No {side.lower()} trades.")
         return
     cols = [k for k in TRADE_VIEW if k in t_.columns]
+    if "taken" in t_.columns and not t_["taken"].astype(str).str.lower().isin(("true", "1")).all():
+        n_sk = int((~t_["taken"].astype(str).str.lower().isin(("true", "1"))).sum())
+        st.caption(f"{n_sk} of {len(t_)} signals found no room in the account (column 'Taken by the account' = "
+                   "False). They are listed so you can judge the strategy, but they do not count in the figures above.")
     st.dataframe(t_[cols].rename(columns=TRADE_VIEW), hide_index=True, width="stretch", height=420,
                  column_config={"Entry price": st.column_config.NumberColumn(format="%.2f"),
                                 "Exit price": st.column_config.NumberColumn(format="%.2f"),
@@ -534,9 +619,15 @@ def model_note(c, ex):
     if sz.get("model") == "risk":
         dd = (f" Drawdown control: smaller new positions below the peak (max. {sz.get('dd_max')} %, min. size "
               f"{sz.get('dd_floor')} %)." if sz.get("dd_ctrl") == "on" else "")
+        heat = f", max. {sz.get('heat')} % open risk" if float(sz.get("heat") or 0) > 0 else ""
+        flo = (f"; sizing uses a stop of at least {sz.get('min_stop_atr')} × ATR"
+               if float(sz.get("min_stop_atr") or 0) > 0 else "")
+        rk = C.RANKS.get(sz.get("rank") or "alpha", "")
         return (f"Returns: risk-based account like the Pulse bot — {sz.get('risk_pct')} % risk to the stop, max. "
-                f"{sz.get('max_pos')} % per position, max. {sz.get('max_gross')} % in total; on average "
-                f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %).{dd}")
+                f"{sz.get('max_pos')} % per position, max. {sz.get('max_gross')} % in total{heat}{flo}; on average "
+                f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %). "
+                f"Same-day signals: {rk.lower()}. Win rate, profit factor and positions count only the trades the "
+                f"account could take.{dd}")
     return ("Returns: capital split equally across all open signals — with a single open signal the whole account is "
             "in it, which makes drawdowns large (try the risk-based model).")
 

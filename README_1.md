@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.3
+# Pulse — Market Dashboard (Streamlit) · v5.43 · Backtest Lab v1.4
+
+## Neu in Backtest Lab v1.4 (Deutsch) — ehrliche Kennzahlen im Risikomodell, neue Sizing-Regeln, Runs sichern
+
+**Dateien:** `backtest_app.py`, `btlab/__init__.py`, `btlab/config.py`, `btlab/metrics.py`, `btlab/sim.py`,
+`btlab/store.py`, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`. Pulse selbst ist unverändert (v5.43).
+
+* Fehler behoben: Im risikobasierten Modell zählten Win rate, Profit factor, Ø R, P/L und „Positions“ auch Signale,
+  für die das Konto gar keinen Platz mehr hatte. Jetzt nur noch die wirklich eröffneten Trades; neue Zeile
+  „Signals skipped (no room in the account)“, im Trade-Log die Spalte „Taken by the account“.
+* Neue Sizing-Regeln (nur Risikomodell): „Max. total open risk“ (gemeinsames Risikobudget für korrelierte Signale,
+  0 = aus), „Min. stop distance for sizing (× ATR)“ (sehr nahe Stops blähen die Position nicht mehr auf, 0 = aus) und
+  „Same-day signals — who gets the money first“: Momentum + Volumen (Standard), nur Momentum, nur relatives Volumen
+  oder alphabetisch (altes Verhalten — ältere Runs bleiben so, damit Vergleiche stimmen). Trade-Logs zeigen dazu
+  „Momentum 63 d %“ und „Rel. volume“ (nur Daten bis zum Signal-Schluss).
+* Runs sichern: Sobald der `[pulse_store]`-Block in den Secrets der Backtest-App steht, speichert sie ohne Reboot ins
+  Daten-Repo; Runs, die noch nur auf dem Streamlit-Server liegen, lassen sich per Knopf „Copy … run(s) to the data
+  repo“ übernehmen. Neue Lab-Versionen laden sich nach einem Push selbst neu (kein Reboot nötig).
 
 ## Neu in v5.43 (Deutsch) — rechte Spalte scrollt wieder normal
 

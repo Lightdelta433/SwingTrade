@@ -120,31 +120,80 @@ def _unit_path(t):
     return out
 
 
-def risk_returns(trades, cal, sz):
-    """Risk tabanlı hesap (Pulse botu gibi) → (günlük getiri Serisi, brüt pozisyon % Serisi)."""
+def _num(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if v == v else None
+
+
+def rank_day(group, how):
+    """Aynı gün gelen sinyallerin sırası (hesapta yer azsa ilk gelen alır). alpha = eski davranış (A–Z);
+    momentum / volume / mom_vol = sinyal günü kapanışına kadarki veriyle (geleceğe bakmaz). Eksik değer sona."""
+    g = sorted(group, key=lambda x: x["ticker"])
+    if how == "alpha" or len(g) < 2:
+        return g
+    mom = [_num(t.get("mom_63")) for t in g]
+    vol = [_num(t.get("rel_vol")) for t in g]
+
+    def ranks(vals):        # 0 = en güçlü; eksik değerler en sona
+        order = sorted(range(len(vals)), key=lambda j: (vals[j] is None, -(vals[j] or 0.0)))
+        r = [0.0] * len(vals)
+        for pos, j in enumerate(order):
+            r[j] = float(pos)
+        return r
+    if how == "momentum":
+        key = ranks(mom)
+    elif how == "volume":
+        key = ranks(vol)
+    else:
+        rm, rv = ranks(mom), ranks(vol)
+        key = [(rm[j] + rv[j]) / 2.0 for j in range(len(g))]
+    return [g[j] for j in sorted(range(len(g)), key=lambda j: (key[j], j))]
+
+
+def risk_returns(trades, cal, sz, taken=None):
+    """Risk tabanlı hesap (Pulse botu gibi) → (günlük getiri Serisi, brüt pozisyon % Serisi).
+    taken (set) verilirse hesabın gerçekten açtığı işlemlerin id()'leri oraya yazılır — yer kalmadığı için alınmayan
+    sinyaller Win rate / Profit factor'a girmesin (v1.4 düzeltmesi).
+    v1.4: heat = toplam açık risk sınırı (% hesap, girişteki stop mesafesiyle; 0 = kapalı), min_stop_atr = boyutlamada
+    en küçük stop mesafesi (× ATR; çok yakın stop pozisyonu şişirmesin), rank = aynı gün sinyallerinin sırası."""
     risk = float(sz.get("risk_pct", 1.0)) / 100.0
     max_pos = float(sz.get("max_pos", 10.0)) / 100.0
     max_gross = float(sz.get("max_gross", 100.0)) / 100.0
     ddc = sz.get("dd_ctrl", "off") == "on"
     dd_max = max(1e-6, float(sz.get("dd_max", 30.0)) / 100.0)
     floor = float(sz.get("dd_floor", 25.0)) / 100.0
+    heat = float(sz.get("heat", 0.0) or 0.0) / 100.0
+    min_atr = float(sz.get("min_stop_atr", 0.0) or 0.0)
+    how = sz.get("rank", "alpha") or "alpha"
     by_day = {}
-    for t in sorted(trades, key=lambda x: (x["_entry_ts"], x["ticker"])):
+    for t in trades:
         by_day.setdefault(t["_entry_ts"], []).append(t)
+    by_day = {d: rank_day(g, how) for d, g in by_day.items()}
     eq, peak = 1.0, 1.0
-    open_ = []                      # [D (dolar), {tarih: getiri}, son gün, güncel değer]
+    open_ = []                      # [D (dolar), {tarih: getiri}, son gün, güncel değer, girişteki risk $]
     rets, gross = np.zeros(len(cal)), np.zeros(len(cal))
     for k, d in enumerate(cal):
         for t in by_day.get(d, ()):
-            sd_pct = t.get("_sd", 0.0) / t["entry_price"] if t["entry_price"] else 0.0
+            ep = t["entry_price"]
+            sd_pct = t.get("_sd", 0.0) / ep if ep else 0.0
+            if min_atr > 0 and ep and (t.get("_atr") or 0) > 0:
+                sd_pct = max(sd_pct, min_atr * t["_atr"] / ep)
             w = min(max_pos, risk / sd_pct) if sd_pct > 0 else max_pos
             w *= t.get("invest_frac", 1.0)
             if ddc:
                 w *= max(floor, 1.0 - (1.0 - eq / peak) / dd_max)
             used = sum(o[3] for o in open_) / eq if eq > 0 else 1.0
             w = max(0.0, min(w, max_gross - used))
+            if heat > 0 and sd_pct > 0 and eq > 0:
+                room = heat - sum(o[4] for o in open_) / eq
+                w = max(0.0, min(w, room / sd_pct))
             if w > 1e-6:
-                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq])
+                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq, w * eq * sd_pct])
+                if taken is not None:
+                    taken.add(id(t))
         pnl = 0.0
         for o in open_:
             r_ = o[1].get(d, 0.0)
@@ -160,17 +209,20 @@ def risk_returns(trades, cal, sz):
 
 
 def side_returns(trades, cal, sz):
-    """Seçilen modele göre all / long / short günlük getiriler + (risk modelinde) brüt pozisyon %."""
+    """Seçilen modele göre all / long / short günlük getiriler + (risk modelinde) brüt pozisyon % + hesabın gerçekten
+    açtığı işlemler {yön: [işlem]} (eşit modelde her sinyal açılır → bütün işlemler)."""
+    sides = {s: [t for t in trades if s == "all" or t["side"].lower() == s] for s in ("all", "long", "short")}
     if (sz or {}).get("model", "equal") == "risk":
-        out, gross = {}, None
+        out, gross, taken = {}, None, {}
         for s in ("all", "long", "short"):
-            tt = [t for t in trades if s == "all" or t["side"].lower() == s]
-            out[s], g = risk_returns(tt, cal, sz)
+            ids = set()
+            out[s], g = risk_returns(sides[s], cal, sz, ids)
+            taken[s] = [t for t in sides[s] if id(t) in ids]
             if s == "all":
                 gross = g
-        return out, gross
+        return out, gross, taken
     book = daily_book(trades, cal)
-    return {s: returns(book, s) for s in ("all", "long", "short")}, None
+    return {s: returns(book, s) for s in ("all", "long", "short")}, None, sides
 
 
 def returns(book, side):
