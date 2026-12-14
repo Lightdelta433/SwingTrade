@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.49 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.50 · Backtest Lab v1.6.1
+
+## Neu in v5.50 (Deutsch) — ruhiges Logo, Dividendenrendite-Chart voll ausgefahren, keine leeren Peer-Kästen
+
+**Dateien:** `app.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.50), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* Startseite: Die nach außen laufenden Ring-Wellen am Logo sind entfernt. Kreis, grüne Puls-Linie innen und die grüne
+  PULSE-Schrift bleiben; der Glow atmet nur noch ruhig (ohne Größenänderung).
+* „Dividend Yield vs Its History“: Die Dividendenrendite hat die rechte Achse für sich (Bereich = eigene Werte +
+  Zonen), die US-10Y-Rendite läuft auf einer eigenen linken Achse. Die Kurve füllt so den Chart bei jeder Aktie
+  (vorher z. B. META 0,3 % gegen 4–5 % 10Y unten eingeklemmt).
+* Versus Peers: Growth / Multiple Map und Multiples Comparison erscheinen nur mit genug Werten; steht nur eine,
+  nimmt sie die volle Breite, sonst bleibt nur die Peer-Zeile mit „Edit peers“. Firmen ganz ohne Kennzahl fallen aus
+  der Tabelle, „n/a“ in Zellen und der Satz „Not enough peer multiples…“ entfallen.
 
 ## Neu in v5.49 (Deutsch) — Reiterwechsel ohne Reload, grüner PULSE-Schriftzug, Fair Value für Verlustfirmen
 

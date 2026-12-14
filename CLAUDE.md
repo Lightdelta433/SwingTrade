@@ -215,6 +215,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   growth, × next-12-month revenue capped at 2× TTM, minus net debt) and `nav` (book value per share). `pb_roe` returns
   no method for a negative median ROE, `capital_models` skips EVA for ROIC ≤ 0, `blend` lets `key="target"` sit up to
   6× from the price. Login wordmark `div.entry-head h1` is a mint gradient with a slow `ewm` shimmer.
+- v5.50 (owner): login logo without the outward ring waves (`.ering` removed — do not bring them back); `.eglow` only
+  breathes in opacity. `yield_fig`: dividend yield on the primary (right) axis with its own range, US 10Y on `yaxis2`
+  (left) so low yields are not squeezed. `render_value_peers`: map card only when `peer_scatter` returns a figure,
+  Multiples Comparison only with ≥ 2 companies that have a value (rows without any value dropped); one card alone
+  takes the full width; no "Not enough peer multiples" / "Could not build a peer list" texts; `_cell` hides "n/a".
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
