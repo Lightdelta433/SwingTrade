@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.52"
+APP_VERSION = "5.53"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4045,7 +4045,7 @@ def render_piyasalar():
               f'<span class="muted small">click a headline → source website</span>'
               f'<span style="margin-left:auto">{src_chip(news[0]["src"] if news else "none")}</span></div>')
             with st.container(key="mk_news_list"):
-                H(news_rows(news[:30]) or '<div class="muted">No news found.</div>')
+                H(news_rows(news[:40]) or '<div class="muted">No news found.</div>')   # v5.53: fitNews() kürzt
 
 
 # ======================================================================
@@ -12399,12 +12399,13 @@ _NAV_JS = """<script>
         attributeFilter: ['data-test-script-state']}); else setTimeout(watch, 300); })();
       // v5.52 (Besitzer): Forex & News — so viele Schlagzeilen, wie ganz in das Kästchen passen; Rest-Platz verteilt
       function fitNews(){
-        var L = D.querySelector('.st-key-fx_news_list');
-        if (!L) return;
+        D.querySelectorAll('.st-key-fx_news_list, .st-key-mk_news_list').forEach(fitList);
+      }
+      function fitList(L){
         var rows = Array.prototype.slice.call(L.querySelectorAll('a.nw'));
         if (!rows.length) return;
         rows.forEach(function(r){ r.style.display = ''; r.style.paddingTop = ''; r.style.paddingBottom = ''; });
-        L.style.overflowY = 'hidden';
+        L.style.overflowY = 'hidden'; L.scrollTop = 0;
         var H = L.clientHeight, top = L.getBoundingClientRect().top;
         if (H < 160) { L.style.overflowY = ''; return; }
         var n = 0, used = 0;
@@ -12425,6 +12426,7 @@ _NAV_JS = """<script>
       function fitSoon(){ if (fnT) clearTimeout(fnT); fnT = setTimeout(fitNews, 160); }
       new MutationObserver(fitSoon).observe(D.body, {childList: true, subtree: true});
       W.addEventListener('resize', fitSoon); W.addEventListener('orientationchange', fitSoon);
+      D.addEventListener('load', fitSoon, true);          // Bilder der Schlagzeilen ändern die Zeilenhöhe
       fitSoon();
     } + ')();';
     D.head.appendChild(s);

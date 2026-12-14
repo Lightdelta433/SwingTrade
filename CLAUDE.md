@@ -237,6 +237,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   carry `v: 2`. Sidebar demo card has no bot count. Forex & News list: `fitNews()` in `_NAV_JS` hides rows that do not
   fit `.st-key-fx_news_list` and spreads the free height as row padding (no scrolling). The Buffett "wonderful company"
   card is `_quote_card(..., big=True)` (`.ltq-box.big`, gold #F5B544 like the other quotes).
+- v5.53 (owner): the world clock's glow layers (`.zg`, `.halo`) must not use `mix-blend-mode` or `will-change`
+  (Safari / iPad drew horizontal streaks between the dials); `.halos` is clipped with `clip-path`, halos pulse in
+  opacity only. `fitNews()` (`_NAV_JS`) now handles both `fx_news_list` and `mk_news_list`; `get_watchlist_news` fetches
+  6 per ticker for 8 tickers so the tall Watchlist News card fills.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

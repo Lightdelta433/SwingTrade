@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.52"
+DATA_VERSION = "5.53"
 
 try:
     import yfinance as yf
@@ -1379,7 +1379,7 @@ def get_company_news(t, n=6):
     return _dedupe_news(items, n)
 
 
-def get_watchlist_news(tickers, per_ticker=3, max_tickers=5):
+def get_watchlist_news(tickers, per_ticker=6, max_tickers=8):   # v5.53: mehr Meldungen für die hohe Karte
     out = []
     for lst in _pmap(lambda t: get_company_news(t, n=per_ticker), list(tickers)[:max_tickers], workers=5):
         out.extend(lst)

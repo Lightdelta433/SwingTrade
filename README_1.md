@@ -1,4 +1,16 @@
-# Pulse — Market Dashboard (Streamlit) · v5.52 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.53 · Backtest Lab v1.6.1
+
+## Neu in v5.53 (Deutsch) — Uhr ohne Glow-Streifen, Watchlist News passen zur Kartenhöhe
+
+**Dateien:** `app.py`, `chart.py` (Uhr, Meta pulse-clock 9), `mock_data.py` (`get_watchlist_news`), übrige Module nur
+Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Global Trading Clocks: Die Glow-Ebenen (`.zg`, `.halo`) nutzen kein `mix-blend-mode` / `will-change` mehr und die
+  Halos sind per `clip-path` auf das Zifferblatt begrenzt, Pulsieren nur noch über die Deckkraft. Das beseitigt die
+  waagerechten Streifen zwischen den Zifferblättern (Safari / iPad) beim Scrollen.
+* Markets → Watchlist News: holt bis zu 6 Meldungen je Aktie von bis zu 8 Aktien (vorher 3 von 5) und zeigt davon so
+  viele, wie ganz in die Karte passen; Rest-Platz wird verteilt, kein halb abgeschnittener Eintrag (`fitNews` in
+  `_NAV_JS`, jetzt für `fx_news_list` und `mk_news_list`).
 
 ## Neu in v5.52 (Deutsch) — scharfe Weltuhr, Shareholder Returns 2024–2026, Sidebar, News-Anzahl, Buffett-Karte
 
