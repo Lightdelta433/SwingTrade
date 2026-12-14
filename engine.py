@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.46"
+ENGINE_VERSION = "5.47"
 NAN = float("nan")
 
 
@@ -3642,13 +3642,30 @@ def _method(key, name, low, base, high, note, weight):
             "high": round(float(hi), 2), "note": note, "weight": weight}
 
 
-def blend(methods, price=None, band=6.0):
+def blend(methods, price=None, band=4.0, spread=2.5):
     """Ağırlıklı ortalama. Taban değeri fiyatın 1/band – band katı dışında kalan yöntem bozuk girdiye
-    işaret ettiği için harmana katılmaz (tabloda 'excluded' görünür)."""
+    işaret ettiği için harmana katılmaz (tabloda 'excluded' görünür).
+    v5.47 (Besitzer: „nicht künstlich extrem gedrückt“): Band 6 → 4 und zusätzlich robuster Ausreißer-Filter — bei
+    ≥ 3 Methoden fällt jede heraus, deren Wert mehr als `spread`-fach vom gewichteten Median der übrigen abweicht
+    (z. B. Buchwert-Modell bei einem Wachstumswert, EV/EBITDA bei negativem EBITDA)."""
     for x in methods:
         if x and _ok(price) and price > 0 and x.get("weight", 0) > 0:
             x["excluded"] = not (price / band <= x["base"] <= price * band)
+            if x["excluded"]:
+                x["why"] = "implausible vs. the share price"
     ms = [x for x in methods if x and x.get("weight", 0) > 0 and not x.get("excluded")]
+    if len(ms) >= 3:
+        srt = sorted(ms, key=lambda x: x["base"])
+        half, acc, med = sum(x["weight"] for x in srt) / 2.0, 0.0, srt[-1]["base"]
+        for x in srt:
+            acc += x["weight"]
+            if acc >= half:
+                med = x["base"]
+                break
+        for x in ms:
+            if not (med / spread <= x["base"] <= med * spread):
+                x["excluded"], x["why"] = True, "far from the other methods"
+        ms = [x for x in ms if not x.get("excluded")]
     if not ms:
         return None
     w = sum(x["weight"] for x in ms)

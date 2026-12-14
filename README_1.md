@@ -1,4 +1,24 @@
-# Pulse — Market Dashboard (Streamlit) · v5.46 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.47 · Backtest Lab v1.6.1
+
+## Neu in v5.47 (Deutsch) — englische Startseite, lebendiger Hintergrund, robuster Fair Value, World Clock
+
+**Dateien:** `app.py`, `engine.py` (`blend`), `chart.py` (World Clock, Meta 4), übrige Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.47), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Startseite: Footer auf Englisch (Imprint, Disclaimer, Data & Privacy; Kontaktangaben und § 5 DDG / § 18 MStV
+  bleiben). Logo exakt mittig, EKG-Linie kräftig grün mit Glow und durchlaufendem hellen Schimmer. Hintergrund deutlich
+  lebendiger: Volumenbalken und eine zweite Kurslinie laufen endlos weiter, die große Aufwärtslinie schwebt mit
+  Lichtpunkt, zwei weiche Licht-Orbs (Mint / Gold) geben Tiefe — reines CSS, prefers-reduced-motion = still.
+* Markets: rechts neben der Uhr nur noch die World Clock — 23 Städte in vier Regionen (Americas, Europe, Middle East &
+  Africa, Asia-Pacific) mit Flagge, Land, Live-Zeit, Wochentag, Abstand zu deiner Zeit und ☀ / ☾. Keine Wiederholung
+  von London / Frankfurt / New York / Tokio, kein „Next up“ / „Today's sessions“ mehr.
+* Valuation – Blended Fair Value: Methoden, die mehr als 4× vom Kurs (vorher 6×) oder mehr als 2,5× vom gewichteten
+  Median der anderen Methoden abweichen, fallen heraus (mit Grund in „Left out“). Neue Methode „Analyst price
+  targets“ (Konsens-Kursziel, nur mit ≥ 3 Analysten) als Markt-Anker.
+* Valuation – Lücken: Ratios and quality rechnet Cash flow / net income, Buybacks und Dividends aus den Jahreszahlen
+  nach; was dann noch fehlt, wird ausgeblendet. Forward P/E Comparison zeigt nur Firmen mit Wert (Rest als kurze
+  Notiz). Multiples Comparison: leere Zellen bleiben leer statt „n/a“ (Gründe wie „loss“ bleiben). „Where the Revenue
+  Comes From“ erscheint nur mit SEC-Segmentdaten.
 
 ## Neu in v5.46 (Deutsch)
 
