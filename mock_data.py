@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.47"
+DATA_VERSION = "5.48"
 
 try:
     import yfinance as yf
@@ -2404,6 +2404,23 @@ def get_value_stocks():
                     continue
                 peg = _num(_g(info, "trailingPegRatio", "pegRatio"))
                 margin, growth = _num(_g(info, "profitMargins")), _num(_g(info, "earningsGrowth"))
+                if growth is None:      # v5.48: Screener-Quote hat Forward- und TTM-EPS → Wachstum ohne Extra-Anfrage
+                    ef, et = _num(q.get("epsForward")), _num(q.get("epsTrailingTwelveMonths"))
+                    if ef and et and et > 0:
+                        growth = ef / et - 1
+                if margin is None or growth is None or not peg:
+                    try:                # v5.48: Lücken aus der Peer-Bewertung (Yahoo → SEC-Fallback, gecacht)
+                        v = get_valuation(sym) or {}
+                        if margin is None and _okv(v.get("net_margin")):
+                            margin = v["net_margin"] / 100
+                        if growth is None and _okv(v.get("growth")):
+                            growth = v["growth"] / 100
+                        if not peg and _okv(v.get("peg")) and v["peg"] > 0:
+                            peg = v["peg"]
+                    except Exception:
+                        pass
+                if not peg and growth and growth > 0:      # PEG = Forward-P/E ÷ EPS-Wachstum in %
+                    peg = fpe / (growth * 100)
                 rows.append({"Ticker": sym, "Company": q.get("shortName") or sym,
                              "PEG": round(peg, 2) if peg else np.nan, "Forward PE": round(fpe, 1),
                              "Profit Margin %": round(margin * 100, 1) if margin is not None else np.nan,

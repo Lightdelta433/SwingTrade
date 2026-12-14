@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.47"
+APP_VERSION = "5.48"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -931,8 +931,8 @@ def svg_spark(series, color, w=84, h=30):
 
 
 def src_chip(src):
-    if src == "real":
-        return '<span class="srcchip live">● live data</span>'
+    if src == "real":     # v5.48: Live-Punkt pulsiert (CSS .lvdot)
+        return '<span class="srcchip live"><i class="lvdot"></i>live data</span>'
     if src == "mock":
         return '<span class="srcchip mock">sample data</span>'
     return '<span class="srcchip none">no data</span>'
@@ -2011,6 +2011,26 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .st-key-wc_tog button p span{color:#D9B877 !important;letter-spacing:.02em}
 /* v5.44 — Session & Liquidity Radar: rechte Spalte so hoch wie die linke, Radar unten bündig neben der Uhr
    (scrollt normal mit — kein sticky) */
+/* v5.48 (Besitzer) — mehr Leben ohne Ruckeln: nur transform / opacity animiert, Hover nur mit Maus, iPad = Touch-Feedback */
+[data-stale="true"],.stale-element{opacity:.9 !important;filter:saturate(.85);transition:opacity .35s ease,filter .35s ease}
+[data-testid="stSkeleton"]{border-radius:14px !important;background:linear-gradient(100deg,#0d1118 30%,#161d27 50%,
+ #0d1118 70%) !important;background-size:220% 100% !important;animation:pskel 1.6s ease-in-out infinite}
+@keyframes pskel{from{background-position:120% 0}to{background-position:-20% 0}}
+.srcchip.live{display:inline-flex;align-items:center;gap:6px}
+.lvdot{position:relative;width:7px;height:7px;border-radius:50%;background:#34D399;flex:none}
+.lvdot::after{content:"";position:absolute;inset:0;border-radius:50%;background:#34D399;opacity:.6}
+:is(.kpi,.tile,.an-card,.idx,.feat,.opp,.eday,.strat-box,.ck-score,.ltq-box,.regime,.heat,.ipw-r){
+ transition:transform .22s cubic-bezier(.2,.7,.2,1),box-shadow .22s ease,border-color .22s ease}
+@media (prefers-reduced-motion:no-preference){
+ .lvdot::after{animation:plive 1.8s ease-out infinite}
+ [data-testid="stHorizontalBlock"],[data-testid="stPlotlyChart"],[data-testid="stIFrame"],iframe[title^="pulse_"]{
+  animation:pin .55s cubic-bezier(.2,.7,.2,1) both}
+ :is(.kpi,.tile,.an-card,.idx,.feat,.opp,.eday,.strat-box,.ck-score):active{transform:scale(.985)}}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ :is(.kpi,.tile,.an-card,.idx,.feat,.opp,.eday,.strat-box,.ck-score,.ltq-box,.regime):hover{transform:translateY(-2px);
+  box-shadow:0 0 0 1px rgba(217,184,119,.22),0 10px 28px rgba(0,0,0,.38),0 0 22px rgba(217,184,119,.07)}}
+@keyframes plive{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.8);opacity:0}}
+@keyframes pin{from{opacity:0}to{opacity:1}}
 /* v5.44 — IPO & Catalyst Watch */
 .ipw-s{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#D9B877;margin:2px 0 4px}
 .ipw-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
@@ -6103,10 +6123,19 @@ def render_longterm():
           f'“undervalued large caps” screen · sorted by forward PE, cheapest first</span>'
           f'<span style="margin-left:auto">{src_chip(vs.attrs.get("src"))}</span></div>')
         # v5.27: "Pre / post market" sütunu kaldırıldı (23 saatlik işlem — ayrı seans dışı fiyat yok)
-        table(vs, column_config={"PEG": st.column_config.NumberColumn("PEG", format="%.2f"),
-                                 "Forward PE": st.column_config.NumberColumn("Forward PE", format="%.1f"),
-                                 "Profit Margin %": st.column_config.NumberColumn("Profit margin %", format="%.1f%%"),
-                                 "EPS Growth %": st.column_config.NumberColumn("EPS growth %", format="%.1f%%")})
+        # v5.48 (Besitzer): fehlende Werte als leere Zelle statt „None“; ganz leere Spalten fallen weg
+        vs2 = vs.copy()
+        for c_, fm_ in (("PEG", "{:.2f}"), ("Forward PE", "{:.1f}"), ("Profit Margin %", "{:.1f}%"),
+                        ("EPS Growth %", "{:+.1f}%")):
+            if c_ in vs2.columns:
+                vals_ = [fm_.format(float(x)) if en._ok(x) else "" for x in vs2[c_]]
+                if any(vals_):
+                    vs2[c_] = vals_
+                else:
+                    vs2 = vs2.drop(columns=c_)
+        vs2 = vs2.rename(columns={"Profit Margin %": "Profit margin", "EPS Growth %": "EPS growth"})
+        vs2.attrs = dict(vs.attrs)
+        table(vs2)
 
 
 # ======================================================================
@@ -11082,6 +11111,7 @@ _ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
 # v5.45 (Besitzer): Logo-Badge mit endlos laufender EKG-Linie + sanftem Mint-Glow / Ring-Impuls (nur CSS, kein Rerun)
 #   v5.47 (Besitzer): Linie kräftig grün mit Glow, darüber ein heller Schimmer, der durchläuft; Logo exakt mittig
 ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i><i class="ering"></i><i class="ering r2"></i>'
+                   '<i class="eshine"></i>'
                    '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
                    '<circle cx="28" cy="28" r="26" stroke="#1F5F49" stroke-width="1.5"></circle>'
                    f'<path class="ekb" d="{_ENTRY_EKG}" stroke="#10E39A" stroke-width="2.8" stroke-linecap="round" '
@@ -11101,6 +11131,14 @@ ENTRY_ANIM_CSS = (
     "rgba(16,185,129,0) 72%);opacity:.6}"
     ".elogo .ering{border:1.5px solid rgba(16,227,154,.6);opacity:0}"
     ".elogo .ekg{opacity:0}"
+    # v5.48: feiner Schimmer, der um den Ring läuft; Lichtkegel im Raum; atmende Fläche unter der Linie
+    ".elogo .eshine{z-index:2;background:conic-gradient(from 0deg,rgba(167,243,208,0) 0 72%,rgba(167,243,208,.95) 86%,"
+    "rgba(167,243,208,0) 100%);-webkit-mask:radial-gradient(circle closest-side,transparent 88%,#000 90%,#000 96%,"
+    "transparent 98%);mask:radial-gradient(circle closest-side,transparent 88%,#000 90%,#000 96%,transparent 98%);"
+    "opacity:0}"
+    ".entry-bg .eb-beam{position:absolute;top:-20vh;bottom:-20vh;left:-30vw;width:28vw;pointer-events:none;"
+    "background:linear-gradient(90deg,rgba(16,185,129,0),rgba(16,185,129,.07),rgba(167,243,208,.10),"
+    "rgba(16,185,129,.07),rgba(16,185,129,0));transform:skewX(-18deg);opacity:0}"
     ".entry-bg{overflow:hidden}"
     ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}"
     ".entry-bg .eb-o1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:radial-gradient(circle closest-side,"
@@ -11118,7 +11156,16 @@ ENTRY_ANIM_CSS = (
     ".entry-bg .eb-line{animation:ebfloat 14s ease-in-out infinite}"
     ".entry-bg .eb-run{stroke-dasharray:9 91;animation:ebrun 9s linear infinite}"
     ".entry-bg .eb-o1{animation:eborb 26s ease-in-out infinite}"
-    ".entry-bg .eb-o2{animation:eborb 32s ease-in-out -9s infinite reverse}}"
+    ".entry-bg .eb-o2{animation:eborb 32s ease-in-out -9s infinite reverse}"
+    ".elogo .eshine{opacity:1;animation:eshine 3.2s linear infinite}"
+    ".entry-bg .eb-beam{animation:ebbeam 16s cubic-bezier(.45,0,.55,1) infinite}"
+    ".entry-bg .eb-area{animation:ebbreath 7s ease-in-out infinite}"
+    ".entry-bg .eb-main{animation:ebglow 7s ease-in-out infinite}}"
+    "@keyframes eshine{from{transform:rotate(0)}to{transform:rotate(360deg)}}"
+    "@keyframes ebbeam{0%{transform:translateX(0) skewX(-18deg);opacity:0}15%{opacity:1}"
+    "85%{opacity:1}100%{transform:translateX(160vw) skewX(-18deg);opacity:0}}"
+    "@keyframes ebbreath{0%,100%{opacity:.10}50%{opacity:.24}}"
+    "@keyframes ebglow{0%,100%{opacity:.85}50%{opacity:1}}"
     "@keyframes ekgrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
     "@keyframes ekbeat{0%,100%{opacity:.82}40%{opacity:1}}"
     "@keyframes eglow{0%,100%{opacity:.4;transform:scale(.92)}40%{opacity:1;transform:scale(1.06)}}"
@@ -11147,14 +11194,15 @@ def _entry_bg():
     bars = "".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
                    for k in (0, 1) for i, y in enumerate(hs))
     pts = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_wave(j):.1f}" for j in range(97))
-    return (f'<div class="entry-bg"><i class="eb-orb eb-o1"></i><i class="eb-orb eb-o2"></i>'
+    return (f'<div class="entry-bg"><i class="eb-orb eb-o1"></i><i class="eb-orb eb-o2"></i><i class="eb-beam"></i>'
             f'<svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g stroke="#3C4A5E" stroke-width="1">{grid_h}</g><g stroke="#2F3C4D" stroke-width="1">{grid_v}</g>'
             f'<g fill="#55657B" class="eb-bars">{bars}</g>'
             f'<g class="eb-tick"><path d="{pts}" fill="none" stroke="#10B981" stroke-width="1.6" opacity=".35" '
             f'stroke-linejoin="round"></path></g><g class="eb-line">'
-            f'<path d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
-            f'<path d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" stroke-linejoin="round"></path>'
+            f'<path class="eb-area" d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
+            f'<path class="eb-main" d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" '
+            f'stroke-linejoin="round"></path>'
             f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#A7F3D0" stroke-width="4" '
             f'stroke-linecap="round" stroke-linejoin="round" opacity=".9"></path></g>'
             f'</svg></div>')
