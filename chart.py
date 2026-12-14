@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.52"
+CHART_VERSION = "5.53"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.52"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.53"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="8">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="9">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1218,8 +1218,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 .wrap{position:relative;overflow:hidden;border-radius:18px;padding:16px 10px 16px;background:#06080C;
  border:1px solid rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 18px 40px rgba(0,0,0,.35)}
 .amb{position:absolute;inset:0;pointer-events:none}
-.zg{position:absolute;width:95%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);mix-blend-mode:screen;
- will-change:transform,opacity;animation:drift 14s ease-in-out infinite alternate}
+.zg{position:absolute;width:95%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);animation:drift 14s ease-in-out infinite alternate}
 .zg.l{left:6%;top:10%;background:radial-gradient(circle,rgba(77,124,255,.55),rgba(77,124,255,.16) 38%,transparent 66%)}
 .zg.t{left:94%;top:10%;background:radial-gradient(circle,rgba(155,123,255,.52),rgba(155,123,255,.15) 38%,transparent 66%);
  animation-duration:17s;animation-delay:-5s}
@@ -1254,10 +1253,11 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
  background-blend-mode:normal,normal,multiply;
  box-shadow:0 0 0 1.5px rgba(222,186,118,.75),0 0 0 3.5px rgba(26,15,3,.85),
   inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
-.halos{position:absolute;inset:var(--pad,2.3%);border-radius:50%;overflow:hidden;pointer-events:none}
+.halos{position:absolute;inset:var(--pad,2.3%);border-radius:50%;overflow:hidden;pointer-events:none;
+ isolation:isolate;clip-path:circle(50% at 50% 50%);-webkit-clip-path:circle(50% at 50% 50%)}
 .halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
- mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
-@keyframes halo{0%{opacity:.5;transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
+ animation:halo 5.5s ease-in-out infinite alternate}
+@keyframes halo{0%{opacity:.55}100%{opacity:1}}
 #sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;shape-rendering:geometricPrecision}
 #sv text{font-family:Inter,system-ui,sans-serif}
 /* Info-Karten: je Börse eine, gleiche Anordnung wie die Sub-Uhren */
