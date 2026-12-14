@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.44"
+DATA_VERSION = "5.45"
 
 try:
     import yfinance as yf
@@ -4204,7 +4204,7 @@ def get_analyst_detail(t):
     try:
         ud = getattr(tk, "upgrades_downgrades", None)
         if ud is not None and hasattr(ud, "empty") and not ud.empty:
-            for i, r in ud.head(8).iterrows():
+            for i, r in ud.head(12).iterrows():     # v5.45: Reserve, angezeigt werden 8
                 out["changes"].append({"date": str(pd.Timestamp(i).date()), "firm": str(r.get("Firm") or ""),
                                        "to": str(r.get("ToGrade") or ""), "from": str(r.get("FromGrade") or ""),
                                        "action": str(r.get("Action") or ""),

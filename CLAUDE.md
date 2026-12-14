@@ -171,18 +171,32 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Radar = `chart._RADAR_HTML` / `ch.session_radar()` (own component `pulse_radar_<hash>`); its JS reuses the clock's
   exchange / holiday / status code via `_SESS_JS` (sliced from `_CLOCK_HTML` between `var C = [` and the Guilloché
   comment — keep those markers). Rendered in the right Markets column only while the clock is open, in container
-  `mk_radar`, pushed to the column bottom (column stretched, wrapper `margin-top:auto`) — not sticky.
-- Top Movers (v5.44): seg Gainers / Losers / Volume (Volume = both lists merged, sorted by rvol) and `_mv_inspect`
-  (Quick inspect: `st.pills` key `mv_qi_<tab>`, preview card, gold "Open chart" link, `+ Watchlist` → `_mv_add`).
+  `mk_radar`. v5.45 (owner): clock and radar sit in their own row (`st.columns([2.15, 1])` after the Markets
+  columns) so both start at the same height; panel title "Global Session" (no "European session" wording); world
+  clock of 15 cities (`CITY`, flags from flagcdn.com, sorted by UTC offset, live time, offset to the viewer, ☀ / ☾ —
+  no exchange status: no verified hours / holidays for those markets).
+- Top Movers (v5.44): seg Gainers / Losers / Volume (Volume = both lists merged, sorted by rvol). v5.45 (owner):
+  Quick inspect removed again — do not bring it back.
 - Valuation (v5.44): `get_valuation` also has `ps` and `roe` (Yahoo info, else SEC: market cap ÷ revenue TTM, net
   income TTM ÷ equity — `equity` added to `_SEC_INSTANT` / basis items; P/S fallback EV/sales marked †). Multiples
   Comparison columns = `_PCOLS`. `peer_scatter` returns `(fig, mode)`; mode "sales" = revenue growth × P/S fallback.
   `render_analyst_panel` renders nothing when there is no analyst data.
+  v5.45 (owner): never show "—", "n/a" or "—%" for a whole metric — hide it (head tiles via `raw_` lists in
+  `render_value_head`, Cyclicality tiles, Multiples Comparison columns `cols_` without any value). Head tiles take
+  company data first, then the peer valuation of the same symbol. `_is_fin` (sector / industry words or `_FIN_SYMS`)
+  marks banks / fintechs / insurers: no EV/EBITDA, FCF yield, Debt/Equity tiles, no EV/EBITDA column, and the fair
+  value drops `_FIN_DROP` methods (EV/EBITDA, EV/Sales, FCF-DCF, owner earnings, EVA) and adds P/B × ROE. Latest
+  rating changes: 8 entries (`ud.head(12)` as reserve), fixed 58 px rows. Buffett "On quality" card sits centred
+  (`.qmid`) right before "Forward P/E Comparison", not under the growth map.
+- Login (v5.45, owner): `ENTRY_LOGO_LIVE` (EKG trace runs endlessly via stroke-dashoffset, mint glow + two ring
+  pulses) and animated `_entry_bg` (bars breathe, line floats, light dot runs along it) — `ENTRY_ANIM_CSS`, only CSS,
+  `prefers-reduced-motion` respected. Layout, colours, form and footer unchanged.
+- IPOs (v5.45, owner): `_ipo_clean` keeps only operating-company IPOs (drops ETFs, funds, trusts, notes, structured
+  products, SPACs, rows without exchange / symbol), max 8, blanks instead of "—" / nan, drops all-empty columns.
 - IPOs (v5.44, owner): never sample IPOs. Sources Finnhub (key) → Nasdaq → Yahoo `yf.Calendars().get_ipo_info_calendar`;
   nothing real → empty frame `src="none"` and the app shows `_ipo_watch()` (IPO & Catalyst Watch with the next
   high-impact USD / EUR events from `md.get_calendar_rows`, real rows only).
-- Demo (v5.44): `_demo_bots_html` under "Open positions" — cards per bot (strategy, Running / Paused, allocated =
-  `cfg.strat_pct` × account equity, win rate and P/L from `bk.bot_stats`); controls stay in `render_bots_section`.
+- Demo (v5.45, owner): no Active-bots cards under "Open positions" (the v5.44 `_demo_bots_html` was removed).
 - Entry and order-block markers sit to the right of the chart, not on top of the candles.
 - Bot form: only Strategy, "Max. size of strategy (%)" and the strategy's 1–5 rule cards. Pattern breakout also keeps
   the 15-minute confirmation; Momentum rotation keeps its own settings.
