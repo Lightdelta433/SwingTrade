@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.53 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.54 · Backtest Lab v1.6.1
+
+## Neu in v5.54 (Deutsch) — Minutencharts stabil und live
+
+**Dateien:** `pulse_chart/index.html` (Meta pulse-ui 5.54), `app.py` (Live-Takt), übrige Module nur Versionsnummer,
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Markets → 1m / 5m: Das Sichtfenster zeigt nur so viele Kerzen, wie mit ca. 6 px Breite hineinpassen (mind. 60) — nicht
+  mehr alle ~2700 Kerzen von 7 Tagen als dichter Strich.
+* Vollbild an / aus, Drehen, Seitenleiste: Die Kerzenbreite in Pixeln und der rechte Rand bleiben gleich, es wird nur
+  mehr oder weniger Historie gezeigt. Kein Zusammenschieben nach links, kein großes schwarzes Loch rechts; der Platz
+  für Preis-Etiketten ist bei Minutenkerzen auf 16 % begrenzt.
+* Y-Achse: SMA-Linien zählen nur mit, wenn sie nahe an den Kerzen liegen; Kerzen werden nicht mehr oben abgeschnitten.
+* Live: Das Fragment unter dem Chart läuft alle 3 s, die laufende Kerze gleitet 1,4 s weich zum neuen Kurs, neue Minuten
+  werden angehängt (nur echte Yahoo-Daten, während der US-Sitzung).
 
 ## Neu in v5.53 (Deutsch) — Uhr ohne Glow-Streifen, Watchlist News passen zur Kartenhöhe
 

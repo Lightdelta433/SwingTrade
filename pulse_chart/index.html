@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.53">
+<meta name="pulse-ui" content="5.54">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -328,7 +328,7 @@ function mergeTail(rows,anim){
     const t0=performance.now(), b=tw.b, H0=b.h, L0=b.l, hiT=Math.max(H0,tw.to), loT=Math.min(L0,tw.to);
     if(S.tween) cancelAnimationFrame(S.tween);
     const step=function(now){
-      const k=Math.min(1,(now-t0)/320), e=1-Math.pow(1-k,3);
+      const k=Math.min(1,(now-t0)/1400), e=1-Math.pow(1-k,2.2);
       b.c=tw.from+(tw.to-tw.from)*e; b.h=Math.max(H0,b.c); b.l=Math.min(L0,b.c);
       if(k>=1){ b.c=tw.to; b.h=hiT; b.l=loT; S.tween=null; } else S.tween=requestAnimationFrame(step);
       S.ha=heikin(B);
@@ -560,8 +560,12 @@ function autoScale(){
     if(p.id==="price"){
       for(let i=i0;i<=i1;i++){ const b=bars[i]; if(!b)continue; if(b.l<mn)mn=b.l; if(b.h>mx)mx=b.h; }
       const ov=overlaySeries();
+      // v5.54: Linien zaehlen nur mit, wenn sie nahe an den Kerzen liegen (max. eine halbe Kerzenspanne darueber / darunter);
+      // weit entfernte SMA 100 / 200 bei Minutenkerzen quetschten sonst die Kerzen oder schnitten sie oben ab.
+      const cMn=mn, cMx=mx, rng=(cMx-cMn)||Math.abs(cMx)*0.002||1;
+      const lo_=cMn-rng*0.5, hi_=cMx+rng*0.5;
       for(const s of ov) for(let i=i0;i<=i1;i++){ const v=s[i];
-        if(v==null||!isFinite(v))continue; if(v<mn)mn=v; if(v>mx)mx=v; }
+        if(v==null||!isFinite(v)||v<lo_||v>hi_)continue; if(v<mn)mn=v; if(v>mx)mx=v; }
       if(S.cfg.zones&&S.cfg.zones.on) for(const z of S.zones){
         if(z.hi>mn*0.55&&z.lo<mx*1.45){ /* bantlar görünür aralıktaysa hafifçe dahil et */ }
       }
@@ -626,17 +630,39 @@ function niceStep(range,target){
 }
 
 /* ---------------------------------------------------------------- görünüm */
+/* v5.54: Breite und Hoehe des Zeichenbereichs messen (ohne zu zeichnen) — fitView braucht die echte plotW */
+function measure(){
+  const wrap=document.getElementById("wrap");
+  const r=wrap.getBoundingClientRect();
+  W=Math.max(80,r.width); H=Math.max(120,r.height);
+  DPR=Math.min(2.5,window.devicePixelRatio||1);
+  const cw=Math.round(W*DPR), chh=Math.round(H*DPR);
+  if(cv.width!==cw||cv.height!==chh){ cv.width=cw; cv.height=chh; }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  layout();
+}
+/* v5.54: Minutenkerzen sollen nie zu einem dichten Strich werden (7 Tage 1m = ~2700 Kerzen): das Fenster zeigt so viele
+   Kerzen, wie mit ~6 px Breite in den Chart passen (mind. 60, hoechstens der gewaehlte Zeitraum). */
+function wantBars(n){
+  let want=S.visible>0 ? S.visible : (S.intraday?180:150);
+  if(S.intraday){
+    const pw=(S.plotW>200?S.plotW:800);
+    want=Math.min(want, Math.max(60, Math.floor(pw/6)));
+  }
+  return Math.max(1, Math.min(n, want));
+}
 function fitView(){
   const n=S.bars.length;
-  const want=Math.max(1, Math.min(n, S.visible>0 ? S.visible : (S.intraday?180:150)));
+  try{ measure(); }catch(e){}
+  const want=wantBars(n);
   S.view.b=n+Math.max(4,want*RMARGIN); S.view.a=S.view.b-Math.max(10,want*(1+RMARGIN));
   S.yAuto=true; S.yMan=null; S.ySnap=true; stopInertia();
-  S.fitR={want:want,n:0,all:false}; S.fitSig=null;
+  S.fitR={want:want,n:0,all:false}; S.fitSig=null; S.lastPW=S.plotW>200?S.plotW:0;
 }
 function fitAll(){
   const n=S.bars.length;
   S.view.a=-2; S.view.b=n+Math.max(4,n*0.06); S.yAuto=true; S.yMan=null; stopInertia();
-  S.fitR={want:n+2,n:0,all:true}; S.fitSig=null;
+  S.fitR={want:n+2,n:0,all:true}; S.fitSig=null; S.lastPW=S.plotW;
   draw();
 }
 /* v4.2: otomatik görünümde sağ boşluk etiket şeridi kadar açılır — etiketler son mumların üstüne binmez.
@@ -645,7 +671,7 @@ function applyFitRight(){
   const f=S.fitR, v=S.view; if(!f) return false;
   if(S.fitSig&&(Math.abs(v.a-S.fitSig[0])>1e-6||Math.abs(v.b-S.fitSig[1])>1e-6)){ S.fitR=null; return false; }
   if(f.n>=4) return false;
-  const n=S.bars.length, needPx=Math.min(S.plotW*0.42,(S.laneW>0?S.laneW+18:0));
+  const n=S.bars.length, needPx=Math.min(S.plotW*(S.intraday?0.16:0.42),(S.laneW>0?S.laneW+18:0));
   const m=needPx>0?needPx*f.want/Math.max(40,S.plotW-needPx):0;
   const base=f.all?Math.max(4,n*0.06):Math.max(4,f.want*RMARGIN);
   const b=n+Math.max(base,m), a=f.all?-2:Math.min(n-f.want,b-10);
@@ -678,13 +704,18 @@ function zoomAt(px,f){
 
 /* ---------------------------------------------------------------- çizim: ana */
 function resize(){
-  const wrap=document.getElementById("wrap");
-  const r=wrap.getBoundingClientRect();
-  W=Math.max(80,r.width); H=Math.max(120,r.height);
-  DPR=Math.min(2.5,window.devicePixelRatio||1);
-  cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
-  ctx.setTransform(DPR,0,0,DPR,0,0);
-  layout(); draw();
+  measure();
+  if(S.bars.length&&S.lastPW<=0&&S.plotW>200&&S.fitR) fitView();   // erste echte Breite: Fenster neu passend setzen
+  /* v5.54: aendert sich die Breite (Vollbild an / aus, Seitenleiste, Drehen), bleibt die Kerzenbreite in Pixeln gleich und
+     der rechte Rand bleibt stehen — es wird nur mehr oder weniger Historie gezeigt. Vorher blieb die Zahl der Kerzen
+     gleich: nach dem Verlassen des Vollbilds waren sie links zusammengeschoben und rechts blieb ein schwarzes Loch. */
+  if(S.bars.length&&S.lastPW>0&&Math.abs(S.plotW-S.lastPW)>2&&S.view.b>S.view.a){
+    const span=(S.view.b-S.view.a)*S.plotW/S.lastPW;
+    S.view.a=S.view.b-span; S.fitR=null; S.fitSig=null; stopInertia();
+    clampView(); S.ySnap=true;
+  }
+  S.lastPW=S.plotW;
+  draw();
 }
 function draw(){
   if(!S.bars.length){ ctx.clearRect(0,0,W,H);
