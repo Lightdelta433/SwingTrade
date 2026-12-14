@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.45"
+CHART_VERSION = "5.46"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.45"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.46"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1821,7 +1821,7 @@ def world_clock(quotes, key="world_clock"):
 #   nur eine Quelle gibt). Alles live im Browser: Handelsphase, Liquiditätsstufe, nächste Ereignisse mit Countdown,
 #   heutige Handelszeiten in mitteleuropäischer Zeit.
 _SESS_JS = _CLOCK_HTML[_CLOCK_HTML.index("  var C = ["):_CLOCK_HTML.index("  // ---------- Guilloché")]
-_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="2">
+_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="3">
 <style>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,"Source Sans 3",system-ui,sans-serif;
  color:#E6E9EE;-webkit-font-smoothing:antialiased}
@@ -1913,7 +1913,7 @@ __SESS_JS__
       var A = dayHull(BY[o.a], now, 4), B = dayHull(BY[o.b], now, 4);
       A.forEach(function(x){ B.forEach(function(y){
         var a = Math.max(x.a, y.a), b = Math.min(x.b, y.b);
-        if (b > a) { E.push({t: a, n: o.n + " overlap begins", ov: true}); E.push({t: b, n: o.n + " overlap ends", ov: true}); }
+        if (b > a) { E.push({t: a, n: o.n + " overlap", ov: true}); E.push({t: b, n: o.n + " overlap ends", ov: true}); }
       }); });
     });
     E = E.filter(function(e){ return e.t > now; }).sort(function(x, y){ return x.t - y.t; });
@@ -1950,8 +1950,8 @@ __SESS_JS__
     var rows = CITY.map(function(c){ return {c: c, o: offMin(c[2], now)}; })
       .sort(function(a, b){ return b.o - a.o; });
     $("wc").innerHTML = rows.map(function(r){ var c = r.c;
-      return '<div class="wr"><img src="https://flagcdn.com/w40/' + c[0] + '.png" alt="' + c[0].toUpperCase() +
-        '" loading="lazy"><span class="cn">' + c[1] + '</span><span class="dn" data-tz="' + c[2] + '"></span>' +
+      return '<div class="wr"><img src="https://flagcdn.com/w40/' + c[0] + '.png" alt="" loading="lazy" ' +
+        'onerror="this.style.visibility=\'hidden\'"><span class="cn">' + c[1] + '</span><span class="dn" data-tz="' + c[2] + '"></span>' +
         '<span class="of" data-tz="' + c[2] + '"></span><span class="tm" data-tz="' + c[2] + '"></span></div>';
     }).join("");
     var im = document.querySelectorAll(".wr img");
