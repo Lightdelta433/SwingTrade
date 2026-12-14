@@ -38,7 +38,7 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
-BACKEND_VERSION = "5.54"
+BACKEND_VERSION = "5.55"
 
 # v5.19 — importlib.reload (App lädt nach einem Update die Module selbst neu, ohne „Reboot app“): Laufzeit-Zustand
 #   bleibt erhalten — Datenspeicher, Sperren, Monitor-Thread, Einmal-Codes, Posteingang, letzte Aufträge, Broker-Hooks.
@@ -1527,6 +1527,93 @@ def demo_value(acct, quotes=None, eurusd=None):
     return {"equity": eq, "cash": float(acct["cash"]), "invested": inv, "upl": upl, "rpl": rpl,
             "reserved": res, "free": float(acct["cash"]) - res,      # v5.6: açılış emirleri için ayrılan sermaye
             "total": eq - float(acct["start"]), "total_pct": (eq / float(acct["start"]) - 1) * 100, "rows": rows}
+
+
+def demo_equity_curve(acct, price_fn, equity_now, now=None, max_pts=1200):
+    """v5.55 (Besitzer: Equity curve soll lebendig sein, nicht fast gerade): rekonstruiert den Kontowert aus der
+    Trade-Historie und den echten Kursverläufen (price_fn(sym) → pd.Series der Schlusskurse, UTC-Index, oder None).
+    Cash und Positionen werden Trade für Trade nachgespielt (gleiche Regeln wie demo_trade), bewertet auf dem Kursraster.
+    Rückgabe (zeiten[s], werte, trades[(ts, sym, side, equity)]) oder None, wenn nicht verlässlich rekonstruierbar
+    (Trades abgeschnitten, Kurse fehlen, Endwert weicht > 3 % vom echten Kontowert ab) — dann bleiben die Snapshots."""
+    import pandas as _pd
+    now = float(now or time.time())
+    trs = sorted([t for t in (acct.get("trades") or []) if t.get("ts") and t.get("sym")], key=lambda t: (t["ts"], t.get("id", 0)))
+    start = float(acct.get("start") or 0)
+    if not trs or start <= 0 or int(trs[0].get("id") or 1) > 1:
+        return None
+    ser = {}
+    for sym in {t["sym"] for t in trs}:
+        try:
+            sr = price_fn(sym)
+        except Exception:
+            sr = None
+        if sr is not None and len(sr) > 1:
+            sr = sr[~sr.index.duplicated(keep="last")].sort_index().dropna()
+            ser[sym] = sr
+    if not ser:
+        return None
+    t0 = float(trs[0]["ts"]) - 3600
+    grid = set()
+    for sr in ser.values():
+        for ix in sr.index:
+            ts_ = ix.timestamp()
+            if t0 <= ts_ <= now:
+                grid.add(ts_)
+    grid.update(float(t["ts"]) for t in trs)
+    grid.add(float(t0 + 3600))
+    grid = sorted(grid)
+    if len(grid) > max_pts:
+        step = len(grid) / float(max_pts)
+        keep = {float(t["ts"]) for t in trs}
+        grid = [g for i, g in enumerate(grid) if g in keep or int(i % step) == 0 or i == len(grid) - 1]
+    cash, pos, k, out_t, out_v, marks = start, {}, 0, [], [], []
+
+    def val_at(tt):
+        v = cash
+        for sym, p in pos.items():
+            px = p["last"]
+            sr = ser.get(sym)
+            if sr is not None:
+                try:
+                    a_ = sr.asof(_pd.Timestamp(tt, unit="s", tz="UTC"))
+                    if a_ == a_ and a_ > 0:
+                        px = float(a_)
+                except Exception:
+                    pass
+            mkt = p["qty"] * px * p["fx"]
+            v += (p["cost"] + (p["cost"] - mkt)) if p["short"] else mkt
+        return v
+
+    for g in grid:
+        while k < len(trs) and float(trs[k]["ts"]) <= g + 1e-6:
+            t = trs[k]
+            k += 1
+            qty, px, fx, amt = float(t["qty"]), float(t["px"]), float(t.get("fx") or 1.0), float(t.get("amt") or 0)
+            p = pos.get(t["sym"])
+            sd = t.get("side")
+            if sd in ("buy", "short"):
+                cash -= amt
+                if p:
+                    p["qty"] += qty
+                    p["cost"] += amt
+                else:
+                    p = pos[t["sym"]] = {"qty": qty, "cost": amt, "fx": fx, "short": sd == "short", "last": px}
+                p["last"], p["fx"] = px, fx
+            elif p and sd in ("sell", "cover"):
+                part = p["cost"] * qty / max(p["qty"], 1e-12)
+                cash += amt if sd == "sell" else (part + (part - amt))
+                p["qty"] -= qty
+                p["cost"] -= part
+                p["last"], p["fx"] = px, fx
+                if p["qty"] <= 1e-9:
+                    pos.pop(t["sym"], None)
+            marks.append((float(t["ts"]), t["sym"], sd, val_at(g)))
+        out_t.append(g)
+        out_v.append(round(val_at(g), 2))
+    if not out_v or abs(out_v[-1] - float(equity_now)) > 0.03 * max(abs(float(equity_now)), 1.0):
+        # der letzte Raster-Kurs kann älter sein als der Live-Kurs: Abweichung > 3 % = nicht verlässlich
+        return None
+    return out_t, out_v, marks
 
 
 # ---------------------------------------------------------------------------------------------------------------
