@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.44"
+CHART_VERSION = "5.45"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.44"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.45"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1821,7 +1821,7 @@ def world_clock(quotes, key="world_clock"):
 #   nur eine Quelle gibt). Alles live im Browser: Handelsphase, Liquiditätsstufe, nächste Ereignisse mit Countdown,
 #   heutige Handelszeiten in mitteleuropäischer Zeit.
 _SESS_JS = _CLOCK_HTML[_CLOCK_HTML.index("  var C = ["):_CLOCK_HTML.index("  // ---------- Guilloché")]
-_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="1">
+_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="2">
 <style>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,"Source Sans 3",system-ui,sans-serif;
  color:#E6E9EE;-webkit-font-smoothing:antialiased}
@@ -1850,15 +1850,24 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:
 .ss{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:12px;margin-top:6px}
 .ss .h{font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#C4CAD4;text-align:right}
 .ss .x{color:#6E7787}
-.ft{margin-top:9px;font-size:10.5px;color:#5E6676}
+.ft{margin-top:10px;font-size:10.5px;color:#5E6676;line-height:1.45}
+.wc{display:grid;grid-template-columns:1fr;margin-top:4px}
+.wr{display:flex;align-items:center;gap:9px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.045);font-size:12.5px}
+.wr:last-child{border-bottom:0}
+.wr img{width:20px;height:14px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12);flex:none}
+.wr .cn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr .of{font:500 10.5px "JetBrains Mono",ui-monospace,monospace;color:#6E7787;min-width:44px;text-align:right}
+.wr .tm{font:600 12.5px "JetBrains Mono",ui-monospace,monospace;color:#E6E9EE;min-width:66px;text-align:right}
+.wr .dn{width:14px;text-align:center;font-size:11px;color:#D9B877}.wr .dn.n{color:#5E6676}
 </style></head><body>
 <div class="rd">
-  <div class="hd"><span class="dot"></span><span class="tt">Session &amp; Liquidity Radar</span><span class="clk" id="clk"></span></div>
+  <div class="hd"><span class="dot"></span><span class="tt">Global Session</span><span class="clk" id="clk"></span></div>
   <div class="ph" id="ph"></div>
   <div class="lq"><span class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="lv" id="lv"></span></div>
   <div class="sec">Next up</div><div id="evs"></div>
   <div class="sec" id="ssh">Today</div><div class="ss" id="ss"></div>
-  <div class="ft">Regular hours · official holiday calendars · times in your local time</div>
+  <div class="sec">World clock</div><div class="wc" id="wc"></div>
+  <div class="ft">Regular hours · official holiday calendars · times in your local time · ☀ / ☾ = local day / night</div>
 </div>
 <script>
 (function(){
@@ -1919,15 +1928,43 @@ __SESS_JS__
     if (o("LON") && o("NYC")) return ["London × New York overlap", "Peak liquidity — deepest order books of the day", 5];
     var w = (o("NYC") ? 3 : 0) + (o("LON") ? 2 : 0) + (o("FRA") ? 1.5 : 0) + (o("TYO") ? 1.2 : 0) + (S.TYO.lunch ? .4 : 0);
     var lv = w <= 0 ? 0 : w <= 1.3 ? 1 : w <= 2.6 ? 2 : w <= 3.6 ? 3 : 4;
-    if (o("FRA") && o("LON")) return ["European session", "Frankfurt and London trading together", lv];
-    if (o("NYC")) return ["US session", "New York only — Europe has closed", lv];
-    if (o("LON") || o("FRA")) return ["European session", (o("LON") ? "London" : "Frankfurt") + " trading", lv];
-    if (o("TYO")) return ["Asian session", "Tokyo trading", lv];
-    if (S.TYO.lunch) return ["Asian session", "Tokyo lunch break", lv];
+    if (o("FRA") && o("LON")) return ["Frankfurt + London open", "Europe sets the pace", lv];
+    if (o("NYC")) return ["New York open", "Europe has closed", lv];
+    if (o("LON") || o("FRA")) return [(o("LON") ? "London" : "Frankfurt") + " open", "Europe trading", lv];
+    if (o("TYO")) return ["Tokyo open", "Asia trading", lv];
+    if (S.TYO.lunch) return ["Tokyo lunch break", "Asia pauses", lv];
     var wk = C.every(function(c){ return (S[c.id].why || "") === "Weekend"; });
     return [wk ? "Weekend" : "Between sessions", "Thin liquidity until the next open", 0];
   }
   var LVN = ["Thin", "Low", "Moderate", "Elevated", "High", "Peak"];
+  // v5.45 (Besitzer): Weltstädte mit Flagge und Live-Uhrzeit (Flaggen von flagcdn.com, Alt-Text = Ländercode)
+  var CITY = [["sg", "Singapore", "Asia/Singapore"], ["hk", "Hong Kong", "Asia/Hong_Kong"], ["ae", "Dubai", "Asia/Dubai"],
+    ["us", "Chicago", "America/Chicago"], ["in", "Mumbai", "Asia/Kolkata"], ["kr", "Seoul", "Asia/Seoul"],
+    ["za", "Johannesburg", "Africa/Johannesburg"], ["mx", "Mexico City", "America/Mexico_City"],
+    ["br", "São Paulo", "America/Sao_Paulo"], ["ar", "Buenos Aires", "America/Argentina/Buenos_Aires"],
+    ["co", "Bogotá", "America/Bogota"], ["tr", "Istanbul", "Europe/Istanbul"], ["gr", "Athens", "Europe/Athens"],
+    ["fi", "Helsinki", "Europe/Helsinki"], ["au", "Sydney", "Australia/Sydney"]];
+  function offTxt(m){ if (!m) return "±0h"; var a = Math.abs(m), h = Math.floor(a / 60), r = a % 60;
+    return (m > 0 ? "+" : "−") + h + (r ? ":" + z2(r) : "") + "h"; }
+  function buildWc(now){
+    var rows = CITY.map(function(c){ return {c: c, o: offMin(c[2], now)}; })
+      .sort(function(a, b){ return b.o - a.o; });
+    $("wc").innerHTML = rows.map(function(r){ var c = r.c;
+      return '<div class="wr"><img src="https://flagcdn.com/w40/' + c[0] + '.png" alt="' + c[0].toUpperCase() +
+        '" loading="lazy"><span class="cn">' + c[1] + '</span><span class="dn" data-tz="' + c[2] + '"></span>' +
+        '<span class="of" data-tz="' + c[2] + '"></span><span class="tm" data-tz="' + c[2] + '"></span></div>';
+    }).join("");
+    var im = document.querySelectorAll(".wr img");
+    for (var i = 0; i < im.length; i++) im[i].addEventListener("load", fit);
+  }
+  function tickWc(now){
+    var lo = offMin(LTZ, now), q = parts(LTZ, now);
+    document.querySelectorAll(".wr .tm").forEach(function(e){ var p = parts(e.dataset.tz, now);
+      e.textContent = (p.d !== q.d ? DN[p.wd] + " " : "") + z2(p.h) + ":" + z2(p.m) + ":" + z2(p.s); });
+    document.querySelectorAll(".wr .of").forEach(function(e){ e.textContent = offTxt(offMin(e.dataset.tz, now) - lo); });
+    document.querySelectorAll(".wr .dn").forEach(function(e){ var h = parts(e.dataset.tz, now).h, day = h >= 6 && h < 18;
+      e.textContent = day ? "☀" : "☾"; e.className = "dn" + (day ? "" : " n"); });
+  }
   var $ = function(id){ return document.getElementById(id); };
   var cache = {ev: "", ss: ""};
   function tick(){
@@ -1959,6 +1996,8 @@ __SESS_JS__
     }).join("");
     if (rows !== cache.ss) { cache.ss = rows; $("ss").innerHTML = rows; }
     $("ssh").textContent = "Today's sessions · " + (tzName(LTZ, "en-GB", now) || "local time");
+    if (!$("wc").firstChild) buildWc(now);
+    tickWc(now);
     fit();
   }
   function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); }

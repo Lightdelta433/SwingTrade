@@ -1,4 +1,26 @@
-# Pulse — Market Dashboard (Streamlit) · v5.44 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.45 · Backtest Lab v1.6.1
+
+## Neu in v5.45 (Deutsch) — Global Session, saubere IPOs, Valuation ohne Lücken, animierte Startseite
+
+**Dateien:** `app.py`, `chart.py` (Radar-Meta 2), `mock_data.py` (Rating-Reserve), übrige Module nur Versionsnummer,
+`pulse_chart/index.html` (Meta 5.45), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Markets: Quick Inspect unter den Top Movers ist wieder entfernt. Uhr und „Global Session“ stehen jetzt in einer
+  eigenen Zeile unter Top Movers / Watchlist — beide beginnen auf exakt derselben Höhe. Das Panel heißt „Global
+  Session“ (statt „European session“) und zeigt zusätzlich 15 Weltstädte mit Flagge, Live-Uhrzeit, Abstand zu deiner
+  Zeit und ☀ / ☾ (Singapur, Hongkong, Dubai, Chicago, Mumbai, Seoul, Johannesburg, Mexiko-Stadt, São Paulo, Buenos
+  Aires, Bogotá, Istanbul, Athen, Helsinki, Sydney — nach Zeitzone sortiert).
+* Upcoming IPOs: nur echte Unternehmens-IPOs (ETFs, Fonds, Trusts, Notes, strukturierte Produkte, SPACs und Zeilen
+  ohne Börse fliegen raus), höchstens 8, leere Preis-/Aktienfelder leer statt „—“.
+* Demo: die Active-Bots-Karten unter „Open positions“ sind wieder entfernt.
+* Valuation: Latest rating changes = 8 gleich hohe Einträge. Kennzahlen ohne belastbaren Wert werden ausgeblendet
+  (Kopfkacheln, Cyclicality-Kacheln, leere Spalten der Multiples Comparison); bei Banken / Fintechs (z. B. SoFi)
+  fallen EV/EBITDA, FCF-Rendite und Debt/Equity weg. Fair Value für Banken / Fintechs ohne EV/EBITDA, EV/Sales,
+  FCF-DCF und ROIC-Modelle — dafür Gewinn-Multiples, P/B × ROE und Dividenden. Buffett-Zitat sitzt mittig direkt vor
+  „Forward P/E Comparison“.
+* Startseite: die EKG-Linie im Logo läuft endlos mit sanftem Mint-Glow und Ring-Impuls; Hintergrund-Balken atmen
+  leicht, die grüne Linie schwebt und ein heller Lichtpunkt läuft sie entlang — reines CSS, ohne Reruns, mit
+  prefers-reduced-motion.
 
 ## Neu in v5.44 (Deutsch) — Radar, Quick Inspect, Peers, IPO-Watch, Active Bots
 

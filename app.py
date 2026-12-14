@@ -41,7 +41,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.44"
+APP_VERSION = "5.45"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1026,7 +1026,7 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
  .an-grid.an-g1{grid-template-columns:repeat(2,minmax(0,1fr))}
  .an-grid.an-g1>.an-chg{grid-column:1/-1}
  .an-chg .an-list{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}
- .an-chg .an-list>.an-ci:nth-child(2){border-top:0;padding-top:0}
+ .an-chg .an-list>.an-ci:nth-child(2){border-top:0}
  .an-grid.an-g2{grid-template-columns:1fr}}
 @container (max-width:620px){
  .an-grid.an-g1{grid-template-columns:1fr}
@@ -1078,7 +1078,13 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .an-t b{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
 .an-ci{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 0;
  border-top:1px solid rgba(255,255,255,.06)}
-.an-list>.an-ci:first-child{border-top:0;padding-top:0}
+/* v5.45 (Besitzer): Latest rating changes — 8 Einträge, alle gleich hoch (Text wird gekürzt statt umzubrechen) */
+.an-chg .an-ci{height:58px;box-sizing:border-box;overflow:hidden;align-items:center}
+.an-chg .an-cl span,.an-chg .an-g{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* v5.45 — Buffett-Zitat mittig vor dem Forward-P/E-Vergleich */
+.qmid{display:flex;justify-content:center;margin:26px 0 18px}
+.qmid>*{width:min(100%,720px);margin:0 !important}
+.an-list>.an-ci:first-child{border-top:0}
 .an-cl{min-width:0;display:flex;flex-direction:column;gap:2px}
 .an-cl b{font-size:13px;color:#ECEEF1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .an-cl span{font-size:11px;color:#8D96A5}
@@ -2004,40 +2010,10 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .st-key-wc_tog button p span{color:#D9B877 !important;letter-spacing:.02em}
 /* v5.44 — Session & Liquidity Radar: rechte Spalte so hoch wie die linke, Radar unten bündig neben der Uhr
    (scrollt normal mit — kein sticky) */
-[data-testid="stColumn"]:has(.st-key-mk_radar){align-self:stretch}
-[data-testid="stColumn"]:has(.st-key-mk_radar) > [data-testid="stVerticalBlock"]{height:100%}
-[data-testid="stLayoutWrapper"]:has(> .st-key-mk_radar){margin-top:auto}
-/* v5.44 — Demo: Active-Bots-Karten unter den offenen Positionen */
-.dbots{margin:14px 0 4px;padding:12px;border-radius:14px;border:1px solid rgba(217,184,119,.2);background:rgba(255,255,255,.02)}
-.dbots-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.dbots-t{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9B877}
-.dbots-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.dbot{padding:10px 12px;border-radius:12px;background:#0d1016;border:1px solid rgba(255,255,255,.06)}
-.dbot-h{display:flex;align-items:center;gap:9px}.dbot-n{display:flex;flex-direction:column;flex:1;min-width:0}
-.dbot-n b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dbot-n i{font-style:normal;font-size:11px;color:#8d96a5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dbot-g{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
-.dbot-g div{display:flex;flex-direction:column}.dbot-g span{font-size:10px;color:#7E8796}
-.dbot-g b{font-size:13px}.dbot-g i{font-style:normal;font-size:10px;color:#6E7787}
 /* v5.44 — IPO & Catalyst Watch */
 .ipw-s{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#D9B877;margin:2px 0 4px}
 .ipw-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
 .ipw-r:last-child{border-bottom:0}.ipw-d{min-width:118px;color:#9AA3B2;font-size:12px}.ipw-e{flex:1;min-width:0}
-/* v5.44 — Top Movers: Quick inspect (Ticker-Pills + Vorschaukarte) */
-.st-key-mv_qi{margin-top:10px;padding:10px 12px 12px;border-radius:14px;background:rgba(255,255,255,.025);
- border:1px solid rgba(217,184,119,.18);gap:.55rem}
-.mvqi-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
-.mvqi-t{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#D9B877}
-.st-key-mv_qi [data-testid="stButtonGroup"] button{padding:2px 10px;min-height:28px;font-family:"JetBrains Mono",monospace;
- font-size:12px}
-.mvqi-card{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.mvqi-n{display:flex;flex-direction:column;min-width:90px;max-width:160px}
-.mvqi-n span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mvqi-g{display:flex;flex-wrap:wrap;gap:6px 14px;flex:1}
-.mvqi-f{display:flex;flex-direction:column;font-size:12.5px}.mvqi-f span{font-size:10.5px;color:#7E8796}
-a.mvqi-btn{display:block;text-align:center;padding:7px 8px;margin-bottom:6px;border-radius:10px;font-size:13px;
- text-decoration:none !important;color:#0b0d12 !important;background:#D9B877;font-weight:600}
-a.mvqi-btn:hover{background:#e6c88d}
 /* v5.27 — kompakte Ticker-Suche oben in der Watchlist (normales Suchfeld, Tastatur erlaubt) */
 .st-key-wl_add{margin:2px 0 4px 0}
 .st-key-wl_add [data-baseweb="select"]>div,.st-key-wl_add [role="group"]{min-height:34px;border-radius:9px}
@@ -3592,39 +3568,35 @@ def _mv_cap_txt(v):
     return f"${v / 1e12:.1f}T" if v >= 1e12 else f"${v / 1e9:.1f}B" if v >= 1e9 else f"${v / 1e6:.0f}M"
 
 
-def _demo_bots_html(acct, val, cur):
-    """v5.44 — Demo: kompakte Active-Bots-Karten unter den offenen Positionen (Strategie, Status, zugeteiltes Kapital
-    = „Max. size of strategy“ × Kontowert, Trefferquote der geschlossenen Trades, laufender Gesamt-P/L). Nur echte
-    Bot-Daten dieses Kontos; Steuerung bleibt im Bot-Bereich."""
-    bots = list(acct.get("bots") or [])
-    if not bots:
-        return ""
-    eq = float(val.get("equity") or 0.0)
-    cards, run = "", 0
-    for i, b in enumerate(bots):
-        stt = bk.bot_stats(acct, b["id"], val)
-        on = bool(b.get("on"))
-        run += on
-        strat = ("Pattern breakout" if b["src"] == "ai" else BOT_SRC_NAME.get(b["src"]) or "Strategy"
-                 if (b["src"] in en.STRAT_PARAMS or b["src"] in ("pairs", "rotation"))
-                 else f'Filter: {(b.get("flt") or {}).get("name", "—")}')
-        sp = float((b.get("cfg") or {}).get("strat_pct") or 0.0)
-        alloc = eq * sp / 100.0 if (eq and sp) else None
-        pc = col(stt["pnl"])
-        cards += (f'<div class="dbot"><div class="dbot-h"><span class="bot-ic" style="--c:{ALLOC_COLS[i % len(ALLOC_COLS)]}">'
-                  f'🤖</span><span class="dbot-n"><b>{esc(b["name"])}</b><i>{esc(strat)}</i></span>'
-                  f'<span class="bstat {"on" if on else "off"}">{"Running" if on else "Paused"}</span></div>'
-                  f'<div class="dbot-g"><div><span>Allocated</span><b class="mono">'
-                  f'{money(alloc, cur, 0) if alloc is not None else "—"}</b>'
-                  + (f'<i>{tr(sp, 0)}% of account</i>' if sp else "") + '</div>'
-                  f'<div><span>Win rate</span><b class="mono">{(tr(stt["win"], 0) + "%") if stt["win"] is not None else "—"}'
-                  f'</b><i>{stt["closed"]} closed</i></div>'
-                  f'<div><span>P / L</span><b class="mono" style="color:{pc}">{"+" if stt["pnl"] >= 0 else "−"}'
-                  f'{money(abs(stt["pnl"]), cur)}</b><i>{stt["open"]} open</i></div></div></div>')
-    return (f'<div class="dbots"><div class="dbots-h"><span class="dbots-t">Active bots</span>'
-            f'<span class="bchip" style="--c:{UP if run else MUT}">{run} running</span>'
-            f'<a class="lnk" target="_self" href="{link(sec="Short Term", f="bots")}" style="margin-left:auto;font-size:12px">'
-            f'Manage bots →</a></div><div class="dbots-g">{cards}</div></div>')
+_IPO_SKIP = re.compile(r"\b(ETFs?|ETNs?|Funds?|Trusts?|Notes?|Structured|Portfolio|Index|Bonds?|Units?|Warrants?|"
+                       r"Acquisition Corp(oration)?|Acquisition Co|Blank Check|SPAC|Income Shares|Preferred)\b", re.I)
+
+
+def _ipo_clean(df, n=8):
+    """v5.45 (Besitzer): nur echte Unternehmens-IPOs — ETFs, Fonds, Trusts, Notes, strukturierte Produkte, SPACs und
+    Zeilen ohne Börse / Symbol raus; höchstens 8; leere Preis- / Aktienfelder leer statt „—“ / nan (ganz leere
+    Spalten fallen weg)."""
+    if df is None or not len(df):
+        return df
+    src = df.attrs.get("src")
+
+    def _bad(v):
+        return v is None or (isinstance(v, float) and v != v) or str(v).strip().lower() in ("", "nan", "none", "—", "-",
+                                                                                              "n/a")
+    keep = []
+    for _, r in df.iterrows():
+        name = str(r.get("Company") or "")
+        if _bad(r.get("Company")) or _bad(r.get("Symbol")) or _bad(r.get("Exchange")) or _IPO_SKIP.search(name):
+            continue
+        keep.append(r)
+    out = pd.DataFrame(keep[:n]).reset_index(drop=True) if keep else df.iloc[0:0].copy()
+    for c in ("Price Range", "Shares (M)"):
+        if c in out.columns:
+            out[c] = ["" if _bad(v) else v for v in out[c]]
+            if len(out) and all(v == "" for v in out[c]):
+                out = out.drop(columns=c)
+    out.attrs["src"] = src
+    return out
 
 
 def _ipo_watch():
@@ -3642,51 +3614,6 @@ def _ipo_watch():
       '<div class="muted small" style="margin:-2px 0 8px">No IPO dates confirmed by Nasdaq or Yahoo for the next 45 days '
       '— checked every hour; confirmed listings appear here automatically.</div>'
       + (f'<div class="ipw-s">Next market-moving events</div><div class="ipw">{rows}</div>' if rows else ""))
-
-
-def _mv_add(t):
-    """v5.44: Quick-Inspect → izleme listesine ekle."""
-    if t and t not in ss.watchlist:
-        _wl_set(list(ss.watchlist) + [t])
-        st.toast(f"{t} added to the watchlist")
-
-
-def _mv_inspect(items, tab):
-    """v5.44 — Mover Quick-Inspect: listedeki sembollerden birini tek dokunuşla seç (klavye yok) → kompakt önizleme
-    (fiyat, değişim, göreli hacim, büyüklük, piyasa) + grafiğe atla / izleme listesine ekle. Ek veri isteği yok."""
-    tick = [q["ticker"] for q in items[:8]]
-    by = {q["ticker"]: q for q in items}
-    k = "mv_qi_" + tab
-    if ss.get(k) not in tick:
-        ss[k] = tick[0]
-    ups = sum(1 for q in items if q["value"] >= 0)
-    avg = sum(q["value"] for q in items) / len(items)
-    top_rv = max(items, key=lambda q: q.get("rvol") or 0)
-    with st.container(key="mv_qi"):
-        H(f'<div class="mvqi-h"><span class="mvqi-t">Quick inspect</span><span class="muted small">{len(items)} shown · '
-          f'{ups} up / {len(items) - ups} down · avg <b style="color:{col(avg)}">{pct(avg)}</b>'
-          + (f' · top rel. volume <b class="mono">{esc(top_rv["ticker"])}</b> {tr(top_rv["rvol"], 1)}×'
-             if top_rv.get("rvol") else "") + '</span></div>')
-        pick = st.pills("Ticker", tick, key=k, selection_mode="single", label_visibility="collapsed") or tick[0]
-        q = by.get(pick) or items[0]
-        v, px = q["value"], q.get("live_px") or q["last"]
-        facts = [("Price", tr(px, pdec(q["ticker"], px))), ("Change", pct(v)),
-                 ("Rel. volume", f'{tr(q["rvol"], 1)}×' if q.get("rvol") else "n/a"),
-                 ("Size", _mv_cap_txt(q.get("cap")) if q.get("cap") else "n/a"),
-                 ("Market", "Europe" if q.get("region") == "EU" else "US")]
-        cells = "".join(f'<div class="mvqi-f"><span>{a}</span><b class="mono"'
-                        + (f' style="color:{col(v)}"' if a == "Change" else "") + f'>{esc(str(b))}</b></div>'
-                        for a, b in facts)
-        c1, c2 = st.columns([3.2, 1], vertical_alignment="center")
-        with c1:
-            H(f'<div class="mvqi-card">{avatar(q["ticker"], 30, q.get("name"))}<div class="mvqi-n"><b class="mono">'
-              f'{esc(q["ticker"])}</b><span class="muted small">{esc(q.get("name") or "")}</span></div>'
-              f'<div class="mvqi-g">{cells}</div></div>')
-        with c2:
-            H(f'<a class="mvqi-btn" target="_self" href="{link(sec="Markets", sym=q["ticker"], f="chart")}">'
-              f'Open chart ↗</a>')
-            st.button("On watchlist" if q["ticker"] in ss.watchlist else "+ Watchlist", key=f"mv_qi_add_{tab}",
-                      on_click=_mv_add, args=(q["ticker"],), disabled=q["ticker"] in ss.watchlist, width="stretch")
 
 
 def render_movers():
@@ -3750,8 +3677,6 @@ def render_movers():
                  f'<span class="badge mono" style="color:{c};background:{bg}">{pct(v)}</span>'
                  + (f'<div class="mvsub">{" · ".join(sub)}</div>' if sub else "") + '</div></div></a>')
     H(f'<div class="mvlist">{rows}</div>')
-    if items:
-        _mv_inspect(items, tab)
     H(f'<div class="muted" style="font-size:10.5px;margin-top:8px;line-height:1.5">{src_chip(res["src"])} '
       f'{res["n_pool"]} stocks screened (Yahoo: day gainers / losers, most active, small-cap gainers, aggressive '
       f'small caps, growth tech, most shorted + US and European movers without a size limit + trending) · live price '
@@ -3987,7 +3912,6 @@ def render_piyasalar():
             render_sector_block()
         with st.container(border=True):
             movers_live()
-        render_world_clock_block()      # v5.36: Weltzeituhr in der freien Fläche unter den Top Movers
     with right:     # v5.43 (Besitzer): scrollt wieder normal mit der Seite — kein sticky
         if daily is not None:
             with st.container(border=True):
@@ -3995,15 +3919,19 @@ def render_piyasalar():
                             tf_sel if tf_df is not None and len(tf_df) >= 30 else "1A", ACTIVE)
         with st.container(border=True):
             render_watchlist_compact()
-        if bool(ss.get("show_world_clock", True)):      # v5.44: Radar am unteren Ende der Spalte = neben der Uhr
-            with st.container(key="mk_radar"):
-                ch.session_radar()
+    # v5.45 (Besitzer): Uhr + „Global Session“ in einer eigenen Zeile — beide beginnen exakt auf derselben Höhe
+    wl, wr = st.columns([2.15, 1], gap="medium")
+    with wl:
+        render_world_clock_block()
+    if bool(ss.get("show_world_clock", True)):
+        with wr, st.container(key="mk_radar"):
+            ch.session_radar()
     render_earnings_week()     # tam genişlik: 5 gün × (Before Open · After Close)
     render_sector_map()        # tam genişlik — dar sütunun altında sıkışmasın
     c1, c2 = st.columns([2.15, 1], gap="medium")
     with c1:
         with st.container(border=True):
-            ipo = md.get_upcoming_ipos()
+            ipo = _ipo_clean(md.get_upcoming_ipos())
             if len(ipo) and ipo.attrs.get("src") == "real":
                 H('<div class="sec-head"><h3>Upcoming IPOs</h3><span class="muted small" style="margin-left:auto">'
                   'next 45 days · Nasdaq / Yahoo</span></div>')
@@ -4989,19 +4917,30 @@ def render_value_head(b, sym):
                           f'<div class="greason">{items}</div></div>')
         with c2:
             an, r = b["an"], b["r"]
-            tiles = [("Market cap", big(d.get("market_cap"), cur)),
-                     ("P/E", tr(b.get("pe_now"))), ("Fwd P/E", tr(d.get("fwd_pe"))),
-                     ("EV/EBITDA", tr(r.get("ev_ebitda"))),
-                     ("PEG", tr(b["vals"].get(sym, {}).get("peg"))),
-                     ("EPS (ttm)", tr(d.get("eps"))),
-                     ("Analyst EPS growth", " · ".join(
-                         f'{e["label"]} {pct(e["growth"]) if e.get("growth") is not None else "—"}'
-                         for e in (an.get("fy") or [])[:2]) or "—"),
-                     ("Revenue growth (CAGR)", f'{tr(r.get("rev_cagr"), 1)}%'),
-                     ("EPS growth (CAGR)", f'{tr(r.get("eps_cagr"), 1)}%'),
-                     ("Net margin", f'{tr(r.get("net_m"), 1)}%'), ("Return on equity", f'{tr(r.get("roe"), 1)}%'),
-                     ("Free cash flow yield", f'{tr(r.get("fcf_yield"), 1)}%'),
-                     ("Debt / equity", tr(r.get("debt_equity"), 2))]
+            # v5.45 (Besitzer): zuerst Unternehmensdaten (Kennzahlen-Rechnung), dann die Peer-Bewertung desselben
+            #   Symbols (Yahoo / SEC); was danach fehlt oder nicht passt, wird ausgeblendet statt „—“ / „n/a“ / „—%“.
+            sv = b["vals"].get(sym, {}) or {}
+            fin_ = _is_fin(d, sym)
+
+            def _p(*xs):
+                return next((float(x) for x in xs if en._ok(x)), None)
+
+            def _p1(x):
+                return f'{tr(x, 1)}%'
+            raw_ = [("Market cap", _p(d.get("market_cap"), sv.get("market_cap")), lambda x: big(x, cur)),
+                    ("P/E", _p(b.get("pe_now"), sv.get("pe")), tr), ("Fwd P/E", _p(d.get("fwd_pe"), sv.get("fwd_pe")), tr),
+                    ("EV/EBITDA", None if fin_ else _p(r.get("ev_ebitda"), sv.get("ev_ebitda")), tr),
+                    ("PEG", _p(sv.get("peg")), tr), ("EPS (ttm)", _p(d.get("eps")), tr),
+                    ("Revenue growth (CAGR)", _p(r.get("rev_cagr")), _p1), ("EPS growth (CAGR)", _p(r.get("eps_cagr")), _p1),
+                    ("Net margin", _p(r.get("net_m"), sv.get("net_margin")), _p1),
+                    ("Return on equity", _p(r.get("roe"), sv.get("roe")), _p1),
+                    ("Free cash flow yield", None if fin_ else _p(r.get("fcf_yield")), _p1),
+                    ("Debt / equity", None if fin_ else _p(r.get("debt_equity")), lambda x: tr(x, 2))]
+            tiles = [(k, f(v)) for k, v, f in raw_ if v is not None and (k != "P/E" or v > 0)]
+            aeg = " · ".join(f'{e["label"]} {pct(e["growth"])}' for e in (an.get("fy") or [])[:2]
+                             if en._ok(e.get("growth")))
+            if aeg:
+                tiles.insert(6, ("Analyst EPS growth", aeg))
             H('<div class="vgrid">' + "".join(
                 f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
                 for k, v in tiles) + "</div>")
@@ -5348,7 +5287,7 @@ def _an_cards(ad, price):
     ch_ = ad.get("changes") or []
     if ch_:
         items = ""
-        for c in ch_[:7]:
+        for c in ch_[:8]:           # v5.45 (Besitzer): genau 8 (sofern Yahoo so viele meldet)
             act = str(c.get("action") or "").lower()
             an, ac, abg = _AN_ACT.get(act, (str(c.get("action") or "").title() or "Note", SOFT, NEU_BG))
             if act == "init" and "sell" in str(c.get("to") or "").lower():
@@ -5364,7 +5303,7 @@ def _an_cards(ad, price):
                       f'<div class="an-cr"><span class="an-badge" style="color:{ac};background:{abg}">{an}</span>'
                       f'<span class="an-g">{grade}</span></div></div>')
         cards_top.append(f'<div class="an-card an-chg"><div class="an-h"><span>Latest rating changes</span>'
-                         f'<span class="an-m">{len(ch_[:7])} most recent</span></div><div class="an-list">{items}</div>'
+                         f'<span class="an-m">{len(ch_[:8])} most recent</span></div><div class="an-list">{items}</div>'
                          f'</div>')
     else:
         cards_top.append('<div class="an-card an-chg"><div class="an-h"><span>Latest rating changes</span></div>'
@@ -8882,7 +8821,6 @@ def _render_demo_body():
                       'trails down with the Kijun or the cloud edge. “Cover all” closes one by hand.</div>')
             else:
                 H('<div class="muted" style="padding:8px 0">No open positions.</div>')
-            H(_demo_bots_html(acct, val, cur))       # v5.44: kompakte Active-Bots-Übersicht direkt darunter
             trs = list(reversed(acct.get("trades") or []))[:25]
             if trs:
                 rows = "".join(
@@ -11126,14 +11064,57 @@ ENTRY_CSS = ("<style>"
              "</style>")
 
 
+_ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
+# v5.45 (Besitzer): Logo-Badge mit endlos laufender EKG-Linie + sanftem Mint-Glow / Ring-Impuls (nur CSS, kein Rerun)
+ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i><i class="ering"></i><i class="ering r2"></i>'
+                   '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
+                   '<circle cx="28" cy="28" r="26" stroke="#243042" stroke-width="1.5"></circle>'
+                   f'<path d="{_ENTRY_EKG}" stroke="{ENTRY_ACC}" stroke-width="2.6" stroke-linecap="round" '
+                   'stroke-linejoin="round" opacity=".38"></path>'
+                   f'<path class="ekg" pathLength="100" d="{_ENTRY_EKG}" stroke="{ENTRY_ACC}" stroke-width="2.6" '
+                   'stroke-linecap="round" stroke-linejoin="round"></path></svg></div>')
+# v5.45: ruhige Hintergrund-Animation (60 fps CSS: nur transform / opacity bzw. Strich-Versatz, prefers-reduced-motion)
+ENTRY_ANIM_CSS = (
+    "<style>"
+    ".elogo{position:relative;width:72px;height:72px;display:grid;place-items:center}"
+    ".elogo svg{position:relative;z-index:1}"
+    ".elogo i{position:absolute;inset:0;border-radius:50%;pointer-events:none}"
+    ".elogo .eglow{inset:-14px;background:radial-gradient(circle closest-side,rgba(16,185,129,.30),"
+    "rgba(16,185,129,0) 72%);opacity:.55}"
+    ".elogo .ering{border:1.5px solid rgba(16,185,129,.55);opacity:0}"
+    ".entry-bg .eb-bars rect{transform-box:fill-box;transform-origin:50% 100%}"
+    "@media (prefers-reduced-motion:no-preference){"
+    ".elogo .ekg{stroke-dasharray:34 66;animation:ekgrun 2.2s linear infinite}"
+    ".elogo .eglow{animation:eglow 2.2s ease-in-out infinite}"
+    ".elogo .ering{animation:ering 2.2s cubic-bezier(.22,.61,.36,1) infinite}"
+    ".elogo .ering.r2{animation-delay:1.1s}"
+    ".entry-bg .eb-bars rect{animation:ebbar 9s ease-in-out infinite}"
+    ".entry-bg .eb-line{animation:ebfloat 14s ease-in-out infinite}"
+    ".entry-bg .eb-run{stroke-dasharray:9 91;animation:ebrun 11s linear infinite}}"
+    "@keyframes ekgrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
+    "@keyframes eglow{0%,100%{opacity:.35;transform:scale(.94)}45%{opacity:.85;transform:scale(1.04)}}"
+    "@keyframes ering{0%{opacity:.55;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.45)}}"
+    "@keyframes ebbar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.07)}}"
+    "@keyframes ebfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}"
+    "@keyframes ebrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
+    "@media (prefers-reduced-motion:reduce){.elogo .ekg{stroke-dasharray:none}}"
+    "</style>")
+
+
 def _entry_bg():
     grid_h = "".join(f'<line x1="0" y1="{y}" x2="1440" y2="{y}"></line>' for y in (250, 370, 490, 610, 730))
     grid_v = "".join(f'<line x1="{x}" y1="0" x2="{x}" y2="900"></line>' for x in (240, 480, 720, 960, 1200))
+    bars = "".join(f'<rect x="{24 + i * 60}" y="{y}" width="26" height="{860 - y}" '
+                   f'style="animation-delay:-{(i * 1.37) % 9:.2f}s;animation-duration:{8 + (i * 7) % 5}s"></rect>'
+                   for i, y in enumerate([820, 800, 828, 788, 812, 776, 818, 796, 824, 782, 806, 830, 790, 814, 772,
+                                          810, 826, 786, 804, 822, 780, 808, 768]))
     return (f'<div class="entry-bg"><svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g stroke="#3C4A5E" stroke-width="1">{grid_h}</g><g stroke="#2F3C4D" stroke-width="1">{grid_v}</g>'
-            f'<g fill="#55657B">{_ENTRY_BARS}</g>'
+            f'<g fill="#55657B" class="eb-bars">{bars}</g><g class="eb-line">'
             f'<path d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
             f'<path d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" stroke-linejoin="round"></path>'
+            f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#A7F3D0" stroke-width="4" '
+            f'stroke-linecap="round" stroke-linejoin="round" opacity=".9"></path></g>'
             f'</svg></div>')
 
 
@@ -11448,8 +11429,8 @@ _CRED_STORE_JS = """<script>
 
 
 def _auth_header(title, sub):
-    st.markdown('<div class="entry-mark"></div><div class="entry-head">'
-                + ENTRY_LOGO.format(w=72, c=ENTRY_ACC, cls="") +
+    st.markdown(ENTRY_ANIM_CSS + '<div class="entry-mark"></div><div class="entry-head">'
+                + ENTRY_LOGO_LIVE +
                 f'<div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">'
                 f'<h1>{esc(title)}</h1><p>{esc(sub)}</p></div></div>', unsafe_allow_html=True)
 
@@ -12512,6 +12493,16 @@ def render_value_model(b, sym):
     except Exception:
         core = {"methods": [], "inputs": {}}
     ms_all = en.merge_methods(vt, ms, core["methods"], price)
+    fin_ = _is_fin(d, sym)
+    if fin_:
+        # v5.45 (Besitzer): Bank / Fintech (z. B. SoFi) — EV/EBITDA, EV/Sales, FCF-DCF und ROIC-Modelle verzerren den
+        #   fairen Wert (Einlagen / Kredite sind Geschäft, nicht Schulden). Bewertet wird über Gewinn (Fwd P/E, PEG,
+        #   P/E-Historie), Buchwert × ROE und Dividenden.
+        ms_all = [m for m in ms_all if m.get("key") not in _FIN_DROP]
+        if not any(m.get("key") == "pb" for m in ms_all):
+            m_pb_, _ = en.pb_roe(f, ke, price, b["px"])
+            if m_pb_:
+                ms_all.append(m_pb_)
     bl = en.blend(ms_all, price)
     with c2:
         with st.container(border=True):
@@ -12522,6 +12513,10 @@ def render_value_model(b, sym):
                 if en._ok(an.get("target_mean")):
                     H(f'<div class="muted small" style="margin-top:6px">Analyst mean target {tr(an["target_mean"], dec)}'
                       f' ({pct((an["target_mean"] / price - 1) * 100)})</div>')
+                if fin_:
+                    H('<div class="muted small" style="margin-top:6px">Bank / fintech: EV/EBITDA, EV/sales and '
+                      'free-cash-flow DCF are left out — valued on earnings, book value × ROE and dividends. '
+                      'Recomputed with every data update (about every 30 minutes).</div>')
                 if vt == "defensive" and not (divst or {}).get("d0"):
                     H('<div class="muted small" style="margin-top:6px">No dividend — the dividend methods are '
                       'skipped.</div>')
@@ -12976,6 +12971,27 @@ def _quote_card(kick, text, pills, by="Warren Buffett"):
 
 
 _PCOLS = ("pe", "fwd_pe", "ev_ebitda", "ps", "roe", "growth")    # v5.44: Spalten der Multiples Comparison
+_FIN_WORDS = ("bank", "financial", "credit", "insurance", "capital markets", "mortgage", "asset management", "fintech",
+              "lending")
+_FIN_SYMS = {"SOFI", "JPM", "BAC", "C", "WFC", "GS", "MS", "SCHW", "COF", "AXP", "UPST", "AFRM", "LC", "HOOD", "PYPL",
+             "ALLY", "USB", "PNC", "TFC", "BK", "STT", "BLK", "KRE", "KBE", "DBK.DE", "CBK.DE"}
+
+
+_PSPEC = {"pe": (), "fwd_pe": (), "ev_ebitda": (), "ps": (), "roe": (0, False, "%"), "growth": (0, False, "%")}
+_PHEAD = {"pe": "<th>P/E</th>", "fwd_pe": "<th>Fwd P/E</th>", "ev_ebitda": "<th>EV/EBITDA</th>",
+          "ps": '<th title="Market value ÷ trailing 12-month revenue">P/S</th>',
+          "roe": '<th title="Net income ÷ shareholders\' equity">ROE</th>',
+          "growth": '<th title="Analysts\' next fiscal-year EPS estimate ÷ trailing 12-month EPS">Fwd EPS growth</th>'}
+_FIN_DROP = {"c_eveb", "eveb", "evs", "c_dcf", "dcf", "owner", "eva"}
+
+
+def _is_fin(d, sym=None):
+    """v5.45: Bank / Fintech / Versicherer — dort sind EV/EBITDA, FCF-Rendite und Debt/Equity nicht aussagekräftig
+    (Einlagen und Kredite sind das Geschäft, nicht Schulden), also ausblenden und nicht bewerten."""
+    if str(sym or "").upper() in _FIN_SYMS:
+        return True
+    t = " ".join(str((d or {}).get(k) or "") for k in ("sector", "industry")).lower()
+    return any(w in t for w in _FIN_WORDS)
 
 
 def render_value_peers(b, sym):
@@ -13001,18 +13017,18 @@ def render_value_peers(b, sym):
             else:
                 H('<div class="muted small" style="padding:8px 0">The map needs growth and a multiple for at least three '
                   'companies — Yahoo and SEC returned too few for this peer group. Add peers under “Edit peers”.</div>')
-            # v5.35 (Owner): Buffett-Zitat füllt die Lücke unter der Karte (Design wie die übrigen Buffett-Karten)
-            H(_quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ("Wonderful company", "Fair price")))
     with c2:
         with st.container(border=True):
             H('<div class="sec-head"><h3 style="font-size:15px">Multiples Comparison</h3>'
               '<span class="muted small" style="margin-left:auto">Coloured against the peer median</span>'
               '</div>')
             rows, marks_ = "", set()
-            for t in [sym] + list(peers):
+            shown_ = [t for t in [sym] + list(peers) if vals.get(t)]
+            # v5.45 (Besitzer): Spalte ohne einen einzigen belastbaren Wert fällt weg; bei Banken / Fintechs EV/EBITDA
+            cols_ = [k for k in _PCOLS if not (k == "ev_ebitda" and _is_fin(b["d"], sym))
+                     and any(en._ok(vals[t].get(k)) for t in shown_)]
+            for t in shown_:
                 v = vals.get(t)
-                if not v:
-                    continue
                 me = " me" if t == sym else ""
                 nm = v.get("name") or ""
                 nm = (nm[:16] + "…") if len(nm) > 17 else nm
@@ -13020,16 +13036,10 @@ def render_value_peers(b, sym):
                          f'{avatar(t, 26, nm)}<span><b>{esc(t)}</b><div class="muted small">'
                          f'{esc(nm) + " · " if nm and nm != t else ""}{big(v.get("market_cap"), "USD")}</div>'
                          f'</span></span></td>'
-                         + _cell(v.get("pe"), pm.get("pe"), mark=_vmark(v, "pe"), why=_nm(v, "pe"))
-                         + _cell(v.get("fwd_pe"), pm.get("fwd_pe"), mark=_vmark(v, "fwd_pe"), why=_nm(v, "fwd_pe"))
-                         + _cell(v.get("ev_ebitda"), pm.get("ev_ebitda"), mark=_vmark(v, "ev_ebitda"),
-                                 why=_nm(v, "ev_ebitda"))
-                         + _cell(v.get("ps"), pm.get("ps"), mark=_vmark(v, "ps"), why=_nm(v, "ps"))
-                         + _cell(v.get("roe"), pm.get("roe"), 0, False, "%", mark=_vmark(v, "roe"), why=_nm(v, "roe"))
-                         + _cell(v.get("growth"), pm.get("growth"), 0, False, "%", mark=_vmark(v, "growth"),
-                                 why=_nm(v, "growth"))
+                         + "".join(_cell(v.get(k), pm.get(k), *_PSPEC[k], mark=_vmark(v, k), why=_nm(v, k))
+                                   for k in cols_)
                          + "</tr>")
-                for k_ in _PCOLS:
+                for k_ in cols_:
                     mk_ = _vmark(v, k_)
                     if mk_:
                         marks_.add(mk_)
@@ -13037,13 +13047,12 @@ def render_value_peers(b, sym):
                         marks_.add("nm")
             med = ("<tr class='med'><td>Peer median</td>"
                    + "".join(f'<td>{tr(pm.get(k), 0 if k in ("growth", "roe") else 1)}'
-                             f'{"%" if k in ("growth", "roe") else ""}</td>' for k in _PCOLS)
+                             f'{"%" if k in ("growth", "roe") else ""}</td>' if en._ok(pm.get(k)) else "<td></td>"
+                             for k in cols_)
                    + "</tr>")
-            H(f'<div style="overflow-x:auto"><table class="ptab"><thead><tr><th>Company</th><th>P/E</th>'
-              f'<th>Fwd P/E</th><th>EV/EBITDA</th><th title="Market value ÷ trailing 12-month revenue">P/S</th>'
-              f'<th title="Net income ÷ shareholders\' equity">ROE</th>'
-              f'<th title="Analysts\' next fiscal-year EPS estimate ÷ trailing 12-month EPS">Fwd EPS growth</th>'
-              f'</tr></thead><tbody>{rows}{med}</tbody></table></div>')
+            H('<div style="overflow-x:auto"><table class="ptab"><thead><tr><th>Company</th>'
+              + "".join(_PHEAD[k] for k in cols_)
+              + f'</tr></thead><tbody>{rows}{med}</tbody></table></div>')
             leg_ = [f'<span style="color:{UP}">green</span> = cheaper / stronger than the peer median, '
                     f'<span style="color:{DOWN}">red</span> = more expensive / weaker (±8% counts as in line)']
             if "*" in marks_:
@@ -13081,6 +13090,9 @@ def render_value_peers(b, sym):
                   f'{tr(band["high"], 1)}x, median {tr(band["median"], 1)}x '
                   f'({min(band["years"])}–{max(band["years"])}).</div>')
     names = [t for t in [sym] + list(peers) if vals.get(t)]
+    # v5.45 (Besitzer): Buffett-Zitat etwas tiefer, exakt mittig direkt vor dem Forward-P/E-Vergleich
+    H('<div class="qmid">' + _quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ("Wonderful company", "Fair price"))
+      + '</div>')
     # v4.4: "Growth and Net Margin" kaldırıldı — ileriye dönük F/K karşılaştırması tam genişlikte
     with st.container(border=True):
         H('<div class="panel-title">Forward P/E Comparison</div><div class="muted small">Dashed '
@@ -13118,14 +13130,16 @@ def render_value_cycle(b):
             lc = DOWN if "High" in lab else WARN if lab == "Cyclical" else ACCENT if lab == "Mixed" else UP
             H(f'<div style="display:flex;align-items:center;gap:10px"><span class="panel-title">Profile</span>'
               f'<span class="badge" style="color:{lc};background:{lc}1F">{esc(lab)}</span></div>')
-            tiles = [("Beta", tr(cyc.get("beta"), 2)),
-                     ("Downside capture", f'{tr(cyc.get("down_capture"), 0)}%'),
-                     ("Upside capture", f'{tr(cyc.get("up_capture"), 0)}%'),
-                     ("Annual volatility", f'{tr(cyc.get("ann_vol"), 1)}%'),
-                     ("Revenue growth volatility", f'{tr(cyc.get("rev_vol"), 1)}%'),
-                     ("EPS growth volatility", f'{tr(cyc.get("eps_vol"), 1)}%'),
-                     ("Max drawdown (3 yrs)", f'{tr(cyc.get("max_dd"), 1)}%'),
-                     ("Years revenue shrank", str(cyc.get("rev_down_years", "—")))]
+            # v5.45 (Besitzer): Kennzahlen ohne belastbaren Wert werden ausgeblendet statt „—“ / „—%“
+            raw_ = [("Beta", cyc.get("beta"), lambda x: tr(x, 2)),
+                    ("Downside capture", cyc.get("down_capture"), lambda x: f'{tr(x, 0)}%'),
+                    ("Upside capture", cyc.get("up_capture"), lambda x: f'{tr(x, 0)}%'),
+                    ("Annual volatility", cyc.get("ann_vol"), lambda x: f'{tr(x, 1)}%'),
+                    ("Revenue growth volatility", cyc.get("rev_vol"), lambda x: f'{tr(x, 1)}%'),
+                    ("EPS growth volatility", cyc.get("eps_vol"), lambda x: f'{tr(x, 1)}%'),
+                    ("Max drawdown (3 yrs)", cyc.get("max_dd"), lambda x: f'{tr(x, 1)}%'),
+                    ("Years revenue shrank", cyc.get("rev_down_years"), str)]
+            tiles = [(k, f(v)) for k, v, f in raw_ if en._ok(v)]
             H('<div class="vgrid">' + "".join(
                 f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
                 for k, v in tiles) + "</div>")
