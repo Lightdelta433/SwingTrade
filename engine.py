@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.48"
+ENGINE_VERSION = "5.49"
 NAN = float("nan")
 
 
@@ -3650,7 +3650,8 @@ def blend(methods, price=None, band=4.0, spread=2.5):
     (z. B. Buchwert-Modell bei einem Wachstumswert, EV/EBITDA bei negativem EBITDA)."""
     for x in methods:
         if x and _ok(price) and price > 0 and x.get("weight", 0) > 0:
-            x["excluded"] = not (price / band <= x["base"] <= price * band)
+            b_ = 6.0 if x.get("key") == "target" else band     # v5.49: Konsens-Kursziel = Markt-Anker, kein Modell
+            x["excluded"] = not (price / b_ <= x["base"] <= price * b_)
             if x["excluded"]:
                 x["why"] = "implausible vs. the share price"
     ms = [x for x in methods if x and x.get("weight", 0) > 0 and not x.get("excluded")]
@@ -3743,7 +3744,8 @@ def pb_roe(f, ke, price=None, px=None):
         return None, None
     jpb = lambda roe: float(min(8.0, max(0.3, (roe - G_TERM) / max(1.0, ke - G_TERM))))   # noqa: E731
     roe_mid = _med(roes)
-    m = _method("pb", "P/B vs mid-cycle ROE", bvps * jpb(_pctl(roes, 25)), bvps * jpb(roe_mid),
+    # v5.49: bei negativer Median-ROE läuft die gerechtfertigte P/B in die Untergrenze 0,3x — kein Aussagewert
+    m = None if roe_mid <= 0 else _method("pb", "P/B vs mid-cycle ROE", bvps * jpb(_pctl(roes, 25)), bvps * jpb(roe_mid),
                 bvps * jpb(_pctl(roes, 75)),
                 "Book value %s/share × justified P/B %sx (median ROE %s%%, cost of equity %s%%)" % (
                     fmt_num(bvps, 2), fmt_num(jpb(roe_mid), 2), fmt_num(roe_mid, 1), fmt_num(ke, 1)), 0.25)
@@ -4354,7 +4356,8 @@ def capital_models(f, r, d, pm, px, wacc, price, an=None):
     if not _ok(g):
         g = (r or {}).get("rev_cagr", NAN)
     g = float(min(40.0, max(-10.0, g))) if _ok(g) else NAN
-    if _ok(ic) and ic > 0 and _ok(ro) and _ok(sh):
+    # v5.49: ROIC ≤ 0 (Aufbau- / Verlustphase) würde Anlaufverluste 10 Jahre fortschreiben → Modell entfällt
+    if _ok(ic) and ic > 0 and _ok(ro) and ro > 0 and _ok(sh):
         to_px = lambda v: (v - nd0) / sh if _ok(v) else NAN   # noqa: E731
         ms.append(_method("eva", "ROIC vs WACC (economic profit)",
                           to_px(eva_value(ic, ro, wacc, g)), to_px(eva_value(ic, ro, wacc, g, keep=0.25)),
@@ -9568,10 +9571,11 @@ def rot_rank(fr, uni, cfg=None, held=None):
 #   alanları (TTM EPS, ileri EPS) → analist tahmini → son çare: kazanç eğiliminden tahmin (açıkça işaretlenir).
 #   Böylece tek bir kaynak (ör. rakip verisi, analist alanı, SEC) geçici olarak boş dönse de değer hesaplanır.
 # ======================================================================
-CORE_W = {"c_dcf": 0.35, "c_fpe": 0.30, "c_eveb": 0.20, "c_peg": 0.15}
+CORE_W = {"c_dcf": 0.35, "c_fpe": 0.30, "c_eveb": 0.20, "c_peg": 0.15, "c_evs": 0.25, "nav": 0.20}
 CORE_DEF = {"pe": 18.0, "ev_ebitda": 14.0, "peg": 1.5}       # rakip / geçmiş yoksa piyasa ortalamaları
 # çekirdek yöntem ↔ tipe özel yöntemlerde aynı fikir (çift saymamak için)
-CORE_DUP = {"c_dcf": ("dcf", "owner"), "c_eveb": ("eveb",), "c_fpe": ("pe_hist", "norm"), "c_peg": ()}
+CORE_DUP = {"c_dcf": ("dcf", "owner"), "c_eveb": ("eveb",), "c_fpe": ("pe_hist", "norm"), "c_peg": (),
+            "c_evs": ("evs",), "nav": ("pb",)}
 
 
 def _first_ok(*pairs):
@@ -9650,6 +9654,21 @@ def core_inputs(f, r, an, d, basis=None, band=None, px=None):
                            (_bitem(basis, "op_ttm") + _bitem(basis, "da_ttm")
                             if (_ok(_bitem(basis, "op_ttm")) and _ok(_bitem(basis, "da_ttm"))) else NAN,
                             "last 12 months, SEC filings"))
+    # v5.49: Umsatz der nächsten 12 Monate (Analysten, wie die Forward-EPS gemischt) → sonst TTM → letztes GJ;
+    #   Buchwert je Aktie (SEC-Bilanz → Abschluss) — Anker für Verlust-/Aufbauphasen (z. B. IREN)
+    rfy = [e for e in (an.get("rev_fy") or []) if _ok(e.get("avg")) and e["avg"] > 0]
+    r_ntm = NAN
+    if len(rfy) >= 2:
+        left = an.get("fy0_left", 0.5)
+        left = _clamp(left if _ok(left) else 0.5, 0.0, 1.0)
+        r_ntm = rfy[0]["avg"] * left + rfy[1]["avg"] * (1 - left)
+    elif rfy:
+        r_ntm = rfy[0]["avg"]
+    rev, rev_src = _first_ok((r_ntm, "analyst consensus, next 12 months"),
+                             (_bitem(basis, "rev_ttm"), "last 12 months, SEC filings"),
+                             (_last_ok(f["revenue"]) if f else NAN, "last fiscal year"))
+    eq, eq_src = _first_ok((_bitem(basis, "equity"), "SEC balance sheet"),
+                           (_last_ok(f["equity"]) if f else NAN, "last fiscal year"))
     own_eveb = NAN
     if f is not None and px is not None:
         try:
@@ -9661,7 +9680,8 @@ def core_inputs(f, r, an, d, basis=None, band=None, px=None):
             "fcf": fcf, "fcf_src": fcf_src, "eps_ttm": eps_ttm, "eps_src": eps_src, "eps_fwd": fwd,
             "fwd_src": fwd_src, "fwd_est": est, "g_eps": g_eps, "g_eps_src": geps_src, "g_rev": g_rev,
             "g_rev_src": grev_src, "g_dcf": g_dcf, "ebitda": eb, "ebitda_src": eb_src,
-            "own_pe": (band or {}).get("median", NAN) if band else NAN, "own_eveb": own_eveb}
+            "own_pe": (band or {}).get("median", NAN) if band else NAN, "own_eveb": own_eveb,
+            "rev": rev, "rev_src": rev_src, "equity": eq, "equity_src": eq_src}
 
 
 def _mult(peer, own, lo_ok, hi_ok, default):
@@ -9724,6 +9744,38 @@ def core_models(f, r, an, d, basis, band, px, pm, wacc, price):
                           "Fair P/E = PEG %s × EPS growth %s%% (%s) = %sx" % (
                               fmt_num(peg, 2), fmt_num(gg, 1), inp["g_eps_src"] or "estimate", fmt_num(pe_at(peg), 1)),
                           CORE_W["c_peg"]))
+    # 5) v5.49 (Besitzer: Fair Value nicht unlogisch niedrig, z. B. IREN): Verlust- / Aufbauphase — ohne positiven
+    #    Gewinn und ohne positiven freien Cashflow greifen DCF, Forward-P/E und PEG nicht. Dann tragen Umsatz und
+    #    Substanz die Bewertung: EV/Sales der Peers (auf Forward-Basis umgerechnet) × Umsatz der nächsten 12 Monate
+    #    und der Buchwert je Aktie als Substanz-Anker. Beides nur, wenn die Gewinn-Methoden fehlen.
+    keys = {x["key"] for x in ms if x}
+    inp["loss_phase"] = not ({"c_fpe", "c_dcf"} & keys)
+    if inp["loss_phase"]:
+        rv, evs = inp["rev"], pm.get("ev_sales")
+        r_ttm = _first_ok((_bitem(basis, "rev_ttm"), ""), (_last_ok(f["revenue"]) if f else NAN, ""))[0]
+        capped = _ok(rv) and _ok(r_ttm) and r_ttm > 0 and rv > 2 * r_ttm and "next 12" in inp["rev_src"]
+        if capped:          # Ausführungsrisiko: mehr als eine Verdopplung wird noch nicht angerechnet
+            rv = 2 * r_ttm
+        if _ok(rv) and rv > 0 and _ok(sh) and sh > 0 and _ok(evs) and 0.3 < evs < 40:
+            pg = pm.get("rev_growth")
+            pg = _clamp(pg if _ok(pg) else 0.0, 0.0, 100.0)
+            fm = evs / (1 + pg / 100.0) if "next 12" in inp["rev_src"] else evs
+            to_px = lambda x: (x * rv - nd) / sh    # noqa: E731
+            ms.append(_method("c_evs", "EV/Sales · revenue multiple", to_px(fm * 0.75), to_px(fm), to_px(fm * 1.25),
+                              "Revenue %s (%s) × %sx (peer median EV/Sales %sx%s), minus net debt %s" % (
+                                  _bn(rv), inp["rev_src"], fmt_num(fm, 2), fmt_num(evs, 2),
+                                  (", on a forward basis at %s%% peer growth" % fmt_num(pg, 0))
+                                  if "next 12" in inp["rev_src"] else "", _bn(nd))
+                              + ("; forecast revenue credited at most 2× the last 12 months (execution risk)"
+                                 if capped else ""), CORE_W["c_evs"]))
+        eq = inp["equity"]
+        if _ok(eq) and eq > 0 and _ok(sh) and sh > 0:
+            bv = eq / sh
+            ms.append(_method("nav", "Book value (asset backing)", bv * 0.8, bv, bv * 1.2,
+                              "Equity %s (%s) ÷ %s shares = %s per share — losses make earnings and cash-flow "
+                              "models meaningless, so the balance sheet anchors the value" % (
+                                  _bn(eq), inp["equity_src"], _bn(sh).replace("$", ""), fmt_num(bv, 2)),
+                              CORE_W["nav"]))
     return {"methods": [x for x in ms if x], "inputs": inp}
 
 
@@ -9741,7 +9793,7 @@ def merge_methods(vt, type_ms, core_ms, price=None, band=6.0):
     have = {m["key"] for m in ok_t}
     cm = [c for c in (core_ms or []) if c]
     if vt == "growth":
-        add = cm
+        add = [c for c in cm if not (c["key"] in ("c_evs", "nav") and set(CORE_DUP.get(c["key"], ())) & have)]
     elif vt == "capital":
         add = [c for c in cm if not (set(CORE_DUP.get(c["key"], ())) & have)]
     else:

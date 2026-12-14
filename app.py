@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.48"
+APP_VERSION = "5.49"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -676,7 +676,8 @@ if(el){el.scrollIntoView({behavior:'smooth',block:'start'});done++;if(done>2){cl
 def anchor(name):
     H(f'<div class="pulse-anchor pa-{name}"></div>')
     if FOCUS == name:
-        components.html(_SCROLL_JS % name, height=0)
+        # v5.49: Seitenwechsel ohne Reload — Zeitstempel erzwingt bei gleichem Ziel ein neues iframe (Skript läuft erneut)
+        components.html(_SCROLL_JS % name + f"<!-- {time.time():.3f} -->", height=0)
 
 
 # v4.8: sıralama yardımcıları (link aksiyonlarından önce tanımlı olmalı)
@@ -2031,6 +2032,22 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
   box-shadow:0 0 0 1px rgba(217,184,119,.22),0 10px 28px rgba(0,0,0,.38),0 0 22px rgba(217,184,119,.07)}}
 @keyframes plive{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.8);opacity:0}}
 @keyframes pin{from{opacity:0}to{opacity:1}}
+/* v5.49 (Besitzer) — Reiterwechsel ohne Reload: alter Inhalt unter dem Header weicht ruhig aus (nur Deckkraft), neue
+   Elemente blenden ein; feine Mint-Linie oben statt grauer Blöcke. Header / Suche / Sidebar bleiben stehen. */
+[data-testid="stMain"] [data-testid="stElementContainer"]{transition:opacity .28s ease}
+body.pnav [data-testid="stElementContainer"]:has(.hdr-line)~[data-stale="true"],
+body.pnav [data-testid="stElementContainer"]:has(.hdr-line)~* [data-stale="true"],
+body.pnav [data-testid="stElementContainer"]:has(.hdr-line)~:not([data-testid="stElementContainer"]):not(:has([data-stale="false"])){
+ opacity:0 !important;transition:opacity .16s ease !important;pointer-events:none}
+body.pnav::before{content:"";position:fixed;z-index:1000002;top:0;left:0;right:0;height:2px;pointer-events:none;
+ background:linear-gradient(90deg,rgba(16,227,154,0),rgba(16,227,154,.9) 50%,rgba(16,227,154,0));background-size:45% 100%;
+ background-repeat:no-repeat;animation:pnbar 1.1s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes pnbar{from{background-position:-50% 0}to{background-position:150% 0}}
+.navbar a,.stButton button,[data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-segmented_control"]{
+ transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+@media (hover:hover) and (pointer:fine){
+ .stButton button:hover,[data-testid="stBaseButton-segmented_control"]:hover{box-shadow:0 0 0 1px rgba(16,227,154,.18)}}
+@media (prefers-reduced-motion:reduce){body.pnav::before{animation:none;background-position:50% 0}}
 /* v5.44 — IPO & Catalyst Watch */
 .ipw-s{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#D9B877;margin:2px 0 4px}
 .ipw-r{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
@@ -4931,8 +4948,9 @@ def render_value_head(b, sym):
                 H(rows)
                 with st.expander("Why this value grade"):
                     for grp in g["groups"]:
-                        items = "".join(f"<div>• {esc(x)}</div>" for x in grp["reasons"]) or \
-                            '<div class="muted">—</div>'
+                        items = "".join(f"<div>• {esc(x)}</div>" for x in grp["reasons"])
+                        if not items:          # v5.49: Gruppe ohne Begründung nicht mit „—“ zeigen
+                            continue
                         H(f'<div style="margin-bottom:8px"><div style="font-size:12px;font-weight:700;'
                           f'color:{SOFT}">{esc(grp["name"])} <span class="muted">· '
                           f'{tr(grp["score"], 0)}/100 · {tr(grp["points"], 1)} pts</span></div>'
@@ -4958,7 +4976,9 @@ def render_value_head(b, sym):
                     ("Return on equity", _p(r.get("roe"), sv.get("roe")), _p1),
                     ("Free cash flow yield", None if fin_ else _p(r.get("fcf_yield")), _p1),
                     ("Debt / equity", None if fin_ else _p(r.get("debt_equity")), lambda x: tr(x, 2))]
-            tiles = [(k, f(v)) for k, v, f in raw_ if v is not None and (k != "P/E" or v > 0)]
+            # v5.49: negative Multiples (Verlust, neg. EBITDA) sagen nichts aus → ausblenden
+            tiles = [(k, f(v)) for k, v, f in raw_
+                     if v is not None and (k not in ("P/E", "Fwd P/E", "EV/EBITDA", "PEG") or v > 0)]
             aeg = " · ".join(f'{e["label"]} {pct(e["growth"])}' for e in (an.get("fy") or [])[:2]
                              if en._ok(e.get("growth")))
             if aeg:
@@ -4976,7 +4996,7 @@ def render_value_head(b, sym):
 
 def _qv(v, kind, dec=2):
     if not en._ok(v):
-        return '<span class="muted">—</span>'
+        return ''                 # v5.49: leere Zelle statt „—“
     if kind == "bn":
         return big(v)
     if kind == "pct":
@@ -11140,6 +11160,10 @@ ENTRY_ANIM_CSS = (
     "background:linear-gradient(90deg,rgba(16,185,129,0),rgba(16,185,129,.07),rgba(167,243,208,.10),"
     "rgba(16,185,129,.07),rgba(16,185,129,0));transform:skewX(-18deg);opacity:0}"
     ".entry-bg{overflow:hidden}"
+    # v5.49 (Besitzer): Schriftzug PULSE in sauberem Mint-/Signalgrün, ein ruhiger Lichtschimmer läuft langsam durch
+    "div.entry-head h1{background:linear-gradient(100deg,#0FB37E 0%,#2BDB98 34%,#CFFBEA 50%,#2BDB98 66%,#0FB37E 100%);"
+    "background-size:260% 100%;background-position:50% 0;-webkit-background-clip:text;background-clip:text;"
+    "color:transparent !important;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 12px rgba(16,227,154,.22))}"
     ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}"
     ".entry-bg .eb-o1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:radial-gradient(circle closest-side,"
     "rgba(16,185,129,.16),rgba(16,185,129,0))}"
@@ -11158,13 +11182,16 @@ ENTRY_ANIM_CSS = (
     ".entry-bg .eb-o1{animation:eborb 26s ease-in-out infinite}"
     ".entry-bg .eb-o2{animation:eborb 32s ease-in-out -9s infinite reverse}"
     ".elogo .eshine{opacity:1;animation:eshine 3.2s linear infinite}"
-    ".entry-bg .eb-beam{animation:ebbeam 16s cubic-bezier(.45,0,.55,1) infinite}"
-    ".entry-bg .eb-area{animation:ebbreath 7s ease-in-out infinite}"
-    ".entry-bg .eb-main{animation:ebglow 7s ease-in-out infinite}}"
+    # v5.49 (Besitzer: dezent und gleichmäßig): Lichtkegel langsamer, linear und schwächer; Fläche atmet flacher
+    ".entry-bg .eb-beam{animation:ebbeam 24s linear infinite}"
+    ".entry-bg .eb-area{animation:ebbreath 9s ease-in-out infinite}"
+    ".entry-bg .eb-main{animation:ebglow 9s ease-in-out infinite}"
+    "div.entry-head h1{animation:ewm 7s ease-in-out infinite}}"
+    "@keyframes ewm{0%{background-position:110% 0}55%,100%{background-position:-10% 0}}"
     "@keyframes eshine{from{transform:rotate(0)}to{transform:rotate(360deg)}}"
-    "@keyframes ebbeam{0%{transform:translateX(0) skewX(-18deg);opacity:0}15%{opacity:1}"
-    "85%{opacity:1}100%{transform:translateX(160vw) skewX(-18deg);opacity:0}}"
-    "@keyframes ebbreath{0%,100%{opacity:.10}50%{opacity:.24}}"
+    "@keyframes ebbeam{0%{transform:translateX(0) skewX(-18deg);opacity:0}20%{opacity:.6}"
+    "80%{opacity:.6}100%{transform:translateX(160vw) skewX(-18deg);opacity:0}}"
+    "@keyframes ebbreath{0%,100%{opacity:.12}50%{opacity:.2}}"
     "@keyframes ebglow{0%,100%{opacity:.85}50%{opacity:1}}"
     "@keyframes ekgrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
     "@keyframes ekbeat{0%,100%{opacity:.82}40%{opacity:1}}"
@@ -12240,6 +12267,78 @@ _RO_JS = """<script>
 </script>"""
 
 
+# v5.49 (Besitzer: ruhige Reiterwechsel ohne schwarze / graue Lade-Blitze) — interne Links (`<a target="_self"
+#   href="?…">`) luden bisher die ganze Seite neu (neue Verbindung, Ladebildschirm, Sprung). Jetzt: Klick abfangen,
+#   URL per history.pushState setzen und Streamlits eigenen popstate-Weg auslösen → derselbe Websocket-Lauf mit neuen
+#   Query-Parametern (Sitzung bleibt, kein Reload). Während des Laufs blendet `body.pnav` den alten Seiteninhalt unter
+#   dem Header aus (nur Deckkraft), oben läuft eine feine Mint-Linie; neue Elemente blenden weich ein. Kommt nach
+#   2,5 s kein Lauf zustande, lädt die Seite klassisch neu (Sicherheitsnetz). Mit Strg / ⌘ / Mitteltaste bleibt alles
+#   wie gewohnt (neuer Tab).
+_NAV_JS = """<script>
+(function(){
+  try {
+    var D = window.parent.document;
+    if (!D || D.getElementById('pulse-nav-js')) return;
+    var s = D.createElement('script');
+    s.id = 'pulse-nav-js';
+    s.textContent = '(' + function(){
+      var D = document, W = window, tick = null;
+      function app(){ return D.querySelector('[data-testid="stApp"]'); }
+      function state(){ var a = app(); return a ? a.getAttribute('data-test-script-state') : null; }
+      function done(){ D.body.classList.remove('pnav'); if (tick) { clearInterval(tick); tick = null; } }
+      function toTop(){
+        [D.querySelector('[data-testid="stMain"]'), D.querySelector('[data-testid="stAppViewContainer"]'),
+         D.scrollingElement].forEach(function(el){ try { if (el && el.scrollTop) el.scrollTop = 0; } catch (e) {} });
+      }
+      D.addEventListener('click', function(ev){
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        if (!a) return;
+        var h = a.getAttribute('href') || '', t = (a.getAttribute('target') || '_self').toLowerCase();
+        if (h.charAt(0) !== '?' || t !== '_self' || a.hasAttribute('download')) return;
+        ev.preventDefault();
+        if (a.closest('[data-testid="stPopoverBody"]'))
+          D.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+        if (a.closest('[data-testid="stSidebar"]') && W.innerWidth <= 768) {
+          var cb = D.querySelector('[data-testid="stSidebarCollapseButton"] button');
+          if (cb) cb.click();
+        }
+        var url = W.location.pathname + h;
+        if (url === W.location.pathname + W.location.search) return;
+        var cur = new URLSearchParams(W.location.search), nxt = new URLSearchParams(h.slice(1));
+        var page = (cur.get('sec') || 'Markets') !== (nxt.get('sec') || 'Markets');
+        if (page) {
+          D.querySelectorAll('.navbar a.active').forEach(function(x){ x.classList.remove('active'); });
+          a.classList.add('active');
+        }
+        D.body.classList.add('pnav');
+        W.history.pushState({}, '', url);
+        try { W.dispatchEvent(new PopStateEvent('popstate', {state: {}})); } catch (e) { W.location.reload(); return; }
+        if (page && !nxt.get('f')) setTimeout(toTop, 140);
+        var t0 = Date.now();
+        ran = state() === 'running';
+        if (tick) clearInterval(tick);
+        tick = setInterval(function(){
+          var st_ = state();
+          if (st_ === 'running') ran = true;
+          if (ran && st_ === 'notRunning') { done(); return; }
+          if (!ran && Date.now() - t0 > 2500) { done(); W.location.reload(); return; }
+          if (Date.now() - t0 > 20000) done();
+        }, 90);
+      }, true);
+      // jeder Laufbeginn wird erfasst, auch ein sehr kurzer zwischen zwei Abfragen
+      var ran = false, mo = new MutationObserver(function(rs){
+        rs.forEach(function(r){ if (r.oldValue === 'running' || state() === 'running') ran = true; });
+      });
+      (function watch(){ var a = app(); if (a) mo.observe(a, {attributes: true, attributeOldValue: true,
+        attributeFilter: ['data-test-script-state']}); else setTimeout(watch, 300); })();
+    } + ')();';
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>"""
+
+
 def main():
     if not auth_valid():
         render_auth()
@@ -12249,7 +12348,13 @@ def main():
         if ss.pop("_reopen", False):    # v5.8: en son açık olan bölüme dön
             st.rerun()
     ss.auth["last"] = time.time()           # hareketsizlik süresi sıfırlanır
+    # v5.49: Seitenwechsel ohne Reload behält die Sitzung — die Suche vom vorigen Klick wird beim Wechsel geleert
+    nav_sig_ = (SEC, ACTIVE, FX, OPP, AIP, SECTOR)
+    if ss.get("_nav_sig") not in (None, nav_sig_) and ss.get("q"):
+        ss["q"] = ""
+    ss["_nav_sig"] = nav_sig_
     browser_vault()                          # v5.12: Browser-Sicherung (erst lesen + prüfen, dann schreiben)
+    components.html(_NAV_JS, height=0)       # v5.49: interne Links ohne Seiten-Reload
     components.html(getattr(ch, "NOKBD_JS", _RO_JS), height=0)   # v5.16: Markets-Filter ohne Tastatur (iPad)
     if ss.pop("_cred_store", False):
         components.html(_CRED_STORE_JS, height=0)
@@ -12474,17 +12579,21 @@ def fair_value_html(bl, ms_all, inp, pm, price, dec, wacc):
         h += ('<div class="muted small">Left out: ' + esc("; ".join(
             f'{m["name"]} ({tr(m["base"], dec)} — {m.get("why") or "implausible"})' for m in out_)) + '</div>')
     bits = []
+    _src = lambda k: f' ({inp[k]})' if inp.get(k) else ""     # noqa: E731 — v5.49: keine „(—)“-Platzhalter
     if en._ok(inp.get("fcf")):
-        bits.append(f'FCF {big(inp["fcf"], "")} ({inp.get("fcf_src") or "—"})')
+        bits.append(f'FCF {big(inp["fcf"], "")}{_src("fcf_src")}')
     if en._ok(inp.get("eps_ttm")):
-        bits.append(f'EPS TTM {tr(inp["eps_ttm"], 2)} ({inp.get("eps_src") or "—"})')
+        bits.append(f'EPS TTM {tr(inp["eps_ttm"], 2)}{_src("eps_src")}')
     if en._ok(inp.get("eps_fwd")):
-        bits.append(f'forward EPS {tr(inp["eps_fwd"], 2)} ({inp.get("fwd_src") or "—"})')
+        bits.append(f'forward EPS {tr(inp["eps_fwd"], 2)}{_src("fwd_src")}')
     if en._ok(inp.get("g_eps")):
         bits.append(f'EPS growth {tr(inp["g_eps"], 1)}%')
     bits.append(f'WACC {tr(wacc, 1)}% (CAPM)')
     h += f'<div class="muted small" style="margin-top:6px">Inputs: {esc(" · ".join(bits))}</div>'
     notes = []
+    if inp.get("loss_phase") and any(m.get("key") in ("c_evs", "nav") for m in used):
+        notes.append("No positive earnings or free cash flow yet, so earnings and cash-flow models are left out — "
+                     "the value rests on revenue, book value and, where close enough, analyst targets.")
     if inp.get("fwd_est"):
         notes.append("No analyst forecast came back, so forward EPS is estimated from the earnings trend.")
     if not any(en._ok((pm or {}).get(k)) for k in ("fwd_pe", "ev_ebitda", "peg")):
@@ -13135,7 +13244,9 @@ def render_value_peers(b, sym):
                 nm = (nm[:16] + "…") if len(nm) > 17 else nm
                 rows += (f'<tr class="{me.strip()}"><td><span style="display:flex;align-items:center;gap:9px">'
                          f'{avatar(t, 26, nm)}<span><b>{esc(t)}</b><div class="muted small">'
-                         f'{esc(nm) + " · " if nm and nm != t else ""}{big(v.get("market_cap"), "USD")}</div>'
+                         f'{esc(nm) if nm and nm != t else ""}'
+                         f'{(" · " if nm and nm != t else "") + big(v.get("market_cap"), "USD") if en._ok(v.get("market_cap")) else ""}'
+                         f'</div>'
                          f'</span></span></td>'
                          + "".join(_cell(v.get(k), pm.get(k), *_PSPEC[k], mark=_vmark(v, k), why=_nm(v, k))
                                    for k in cols_)

@@ -203,6 +203,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   under `(hover:hover) and (pointer:fine)`; touch gets `:active` scale. Bordered `st.container`s have no stable
   selector in Streamlit 1.68 (same testid as plain blocks) — style our own HTML classes instead. Login adds `.eshine`
   (conic shimmer around the ring), `.eb-beam` (light cone), breathing `.eb-area` / `.eb-main`.
+- Navigation (v5.49, owner — "no black / grey loading flashes"): `_NAV_JS` (injected once into the parent document
+  from `main()`) intercepts left clicks on `<a target="_self" href="?…">`, pushes the URL and dispatches `popstate`, so
+  Streamlit 1.68's own `onHistoryChange` reruns with the new query string — no page reload, session kept. `body.pnav`
+  hides stale elements after the header (`:has(.hdr-line) ~ …`, opacity only) and shows a 2 px mint bar; removed when
+  `data-test-script-state` returns to `notRunning`; no run within 2.5 s → classic reload. Keep `.hdr-line` as the
+  header's last element. Search `q` is cleared when `(SEC, ACTIVE, FX, OPP, AIP, SECTOR)` changes; `anchor()` adds a
+  timestamp so a repeated `f=` target scrolls again.
+- Fair value for loss-makers (v5.49, owner — IREN): when `core_models` has neither `c_fpe` nor `c_dcf`
+  (`inputs["loss_phase"]`), it adds `c_evs` (peer median EV/Sales, converted to a forward multiple with the peer revenue
+  growth, × next-12-month revenue capped at 2× TTM, minus net debt) and `nav` (book value per share). `pb_roe` returns
+  no method for a negative median ROE, `capital_models` skips EVA for ROIC ≤ 0, `blend` lets `key="target"` sit up to
+  6× from the price. Login wordmark `div.entry-head h1` is a mint gradient with a slow `ewm` shimmer.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

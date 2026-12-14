@@ -1,4 +1,24 @@
-# Pulse — Market Dashboard (Streamlit) · v5.48 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.49 · Backtest Lab v1.6.1
+
+## Neu in v5.49 (Deutsch) — Reiterwechsel ohne Reload, grüner PULSE-Schriftzug, Fair Value für Verlustfirmen
+
+**Dateien:** `app.py`, `engine.py` (`core_inputs`, `core_models`, `merge_methods`, `blend`, `pb_roe`,
+`capital_models`), übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta 5.49), `CODEMAP.md`, `CLAUDE.md`,
+`README_1.md`.
+
+* Reiterwechsel: Interne Links laden die Seite nicht mehr neu (kein schwarzer Ladebildschirm, keine neue
+  Verbindung). `_NAV_JS` fängt den Klick ab, setzt die URL per `history.pushState` und löst Streamlits eigenen
+  popstate-Rerun aus; die Sitzung bleibt erhalten, Zurück / Vor im Browser funktioniert. Während des Laufs weicht der
+  alte Inhalt unter dem Header ruhig aus, oben läuft eine feine Mint-Linie, neue Elemente blenden ein. Kommt nach
+  2,5 s kein Lauf zustande, lädt die Seite klassisch neu. Buttons / Segment-Schalter mit ruhigem Hover.
+* Startseite: Schriftzug PULSE in Mint-/Signalgrün mit langsam durchlaufendem Lichtschimmer; Lichtkegel langsamer,
+  linear und schwächer, die Fläche unter der Linie atmet flacher. Formular und Footer unverändert.
+* Fair Value: Ohne positiven Gewinn und freien Cashflow (z. B. IREN) greifen DCF / Forward-P/E / PEG nicht — dann
+  bewerten „EV/Sales · revenue multiple“ (Peer-Median auf Forward-Basis × Umsatz der nächsten 12 Monate, höchstens
+  2× TTM angerechnet, minus Nettoschulden) und „Book value (asset backing)“. P/B × ROE entfällt bei negativer
+  Median-ROE (lief in die 0,3x-Untergrenze), ROIC-vs-WACC bei ROIC ≤ 0. Analysten-Kursziel darf bis 6× vom Kurs
+  liegen (Markt-Anker), der Ausreißerfilter gilt weiter. Kopfkacheln blenden negative P/E / Fwd P/E / EV/EBITDA / PEG
+  aus; keine „—“-Platzhalter mehr in Eingaben, Peer-Zeilen und Quartalswerten.
 
 ## Neu in v5.48 (Deutsch) — mehr Bewegung, weichere Übergänge, Cheap Companies ohne „None“
 
