@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.54"
+APP_VERSION = "5.55"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1659,14 +1659,17 @@ a.side-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:
  background:linear-gradient(color-mix(in srgb,var(--acc) 12%,var(--panel2)),color-mix(in srgb,var(--acc) 12%,var(--panel2))) padding-box,
  var(--ring) border-box;box-shadow:0 10px 22px -16px var(--acc)}
 .navbar.side a.active svg{color:var(--acc);opacity:1}
-a.side-card{display:flex;flex-direction:column;gap:2px;margin:20px 2px 0 2px;padding:12px 13px;border-radius:16px;
- text-decoration:none;color:#ECEEF1;border:1px solid transparent;
+a.side-card,div.side-card{display:flex;flex-direction:column;gap:2px;margin:20px 2px 0 2px;padding:12px 13px;border-radius:16px;
+ text-decoration:none;color:#ECEEF1;border:1px solid transparent;min-height:92px;box-sizing:border-box;
  background:linear-gradient(var(--panel2),var(--panel2)) padding-box,var(--ring) border-box}
-a.side-card .sc-k{font-size:11px;color:#8D96A5}
-a.side-card b{font-size:18px}
-a.side-card .sc-b{font-size:11.5px;color:#8D96A5;display:flex;align-items:center;gap:6px;margin-top:4px}
-a.side-card .sc-b i{width:7px;height:7px;border-radius:50%;background:#4A515C;display:inline-block}
-a.side-card .sc-b i.on{background:#3DDC97;box-shadow:0 0 0 3px rgba(61,220,151,.2)}
+div.side-card.ib{margin-top:10px}
+.side-card .sc-k{font-size:11px;color:#8D96A5}
+.side-card b{font-size:18px}
+.side-card .sc-sub{font-size:11.5px;color:#8D96A5;line-height:1.35}
+.side-card .sc-b{font-size:11.5px;color:#8D96A5;display:flex;align-items:center;gap:6px;margin-top:4px}
+.side-card .sc-b i{width:7px;height:7px;border-radius:50%;background:#4A515C;display:inline-block;flex:none}
+.side-card .sc-b i.on{background:#3DDC97;box-shadow:0 0 0 3px rgba(61,220,151,.2)}
+.side-card .sc-b i.warn{background:#F5B544;box-shadow:0 0 0 3px rgba(245,181,68,.2)}
 .hdr.top{display:none;margin-bottom:6px}
 @media (max-width:820px){.hdr.top{display:flex}}
 /* bots + demo */
@@ -1951,6 +1954,13 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .ltq-box.big .ltq{padding:6px 6px 2px 10px}
 .ltq-box.big .ltq-txt{font-size:20px;line-height:1.55}
 .ltq-box.big .ltq-by{font-size:14px}
+/* v5.55 — "Price is what you pay": etwas größer (Schrift 22 px, mehr Luft), bleibt im gelben Kasten (kein Überlauf) */
+.ltq-box.up{padding:18px 18px 16px 14px}
+.ltq-box.up .ltq{padding:4px 4px 2px 10px}
+.ltq-box.up .ltq-kick{font-size:12px}
+.ltq-box.up .ltq-txt{font-size:22px;line-height:1.5;overflow-wrap:anywhere}
+.ltq-box.up .ltq-by{font-size:15px}
+.ltq-box.up .ltq-tags span{font-size:12px;padding:4px 11px}
 /* v5.18 — Forex & News: rechte News-Spalte so hoch wie die linke (Top-Meldungen), die Liste scrollt darin */
 .st-key-fx_news_row [data-testid="stColumn"],
 .st-key-fx_news_row [data-testid="stColumn"] div:has(.st-key-fx_news){display:flex;flex-direction:column;flex:1 1 auto}
@@ -2771,8 +2781,51 @@ def render_sidebar():
                  f'font-weight:700">{pct(ch_)}</span></a>')   # v5.52 (Besitzer): "N bots running" entfernt
     except Exception:
         pass
+    body += _ibkr_card()
     with sb:
         H(body)
+
+
+def _ibkr_card():
+    """v5.55 (Besitzer): zweite Kachel unter der Demo-Kachel — Status des verknüpften Interactive-Brokers-Kontos.
+    Die Werte schreibt der Worker (broker.py, nur lesend, alle ~60 s) in "ibkr_status". Ohne Verbindung steht ein ehrlicher
+    Status mit Grund statt Zahlen; veraltete Werte werden mit Uhrzeit als solche gekennzeichnet."""
+    try:
+        st_ = bk._local_read("ibkr_status") or {}
+    except Exception:
+        st_ = {}
+    now_ = time.time()
+    live_ = bool(st_.get("ok")) and now_ - float(st_.get("ts") or 0) < 180
+    mode_ = "Live" if st_.get("live") else "Paper"
+    ccy = st_.get("ccy") or "USD"
+    net = st_.get("net")
+    acc = str(st_.get("account") or "")
+    acc_t = ("····" + acc[-3:]) if len(acc) >= 3 else ""
+    if live_ and net is not None:
+        upl = st_.get("upl")
+        sub = ""
+        if st_.get("avail") is not None:
+            sub += f'Available {money(float(st_["avail"]), ccy, 0)}'
+        if upl is not None:
+            u_ = float(upl)
+            sub += (" · " if sub else "") + f'<span style="color:{col(u_)};font-weight:700">' \
+                                            f'{"+" if u_ >= 0 else ""}{money(u_, ccy, 0)} open</span>'
+        dot, stat = "on", f"Connected · {mode_}" + (f" · {acc_t}" if acc_t else "")
+        big = money(float(net), ccy, 0)
+        sub_h = f'<span class="sc-sub">{sub}</span>' if sub else ""
+    else:
+        dot = "warn" if st_.get("ts") else ""
+        if net is not None and st_.get("ok_ts"):
+            t_ = pd.Timestamp(float(st_["ok_ts"]), unit="s", tz="UTC").tz_convert(md.TZ).strftime("%H:%M")
+            big, sub_h = money(float(net), ccy, 0), f'<span class="sc-sub">Last known value · {t_}</span>'
+        else:
+            big = "Not linked"
+            why = str(st_.get("err") or "").strip()
+            sub_h = ('<span class="sc-sub">' + esc(why[:70] if why else "Bridge is off — start the worker with "
+                                                    "PULSE_BROKER=ibkr") + '</span>')
+        stat = "Offline" if st_.get("ts") else "Not connected"
+    return (f'<div class="side-card ib"><span class="sc-k">Interactive Brokers</span><b class="mono">{big}</b>{sub_h}'
+            f'<span class="sc-b"><i class="{dot}"></i>{esc(stat)}</span></div>')
 
 
 def render_header():
@@ -8713,16 +8766,36 @@ def _render_demo_body():
                    f'<span class="v mono" style="font-size:17px;color:{c}">{v}</span></div>')
         H(f'<div class="demo-tiles">{th}</div>')
         eq = acct.get("eq") or []
-        if len(eq) >= 3:
+        rec_ = _demo_eq_series(acct, float(val["equity"]))        # v5.55: aus Trades + echten Kursen rekonstruiert
+        if len(eq) >= 3 or rec_:
             with st.container(border=True):
                 H('<span class="panel-title">Equity curve</span>')
-                xs = [pd.Timestamp(e[0], unit="s", tz="UTC").tz_convert(md.TZ) for e in eq] + \
-                     [pd.Timestamp.now(tz=md.TZ)]
-                ys = [float(e[1]) for e in eq] + [float(val["equity"])]
+                marks_ = []
+                if rec_:
+                    xs = [pd.Timestamp(t_, unit="s", tz="UTC").tz_convert(md.TZ) for t_ in rec_[0]] + \
+                         [pd.Timestamp.now(tz=md.TZ)]
+                    ys = list(rec_[1]) + [float(val["equity"])]
+                    marks_ = rec_[2]
+                else:
+                    xs = [pd.Timestamp(e[0], unit="s", tz="UTC").tz_convert(md.TZ) for e in eq] + \
+                         [pd.Timestamp.now(tz=md.TZ)]
+                    ys = [float(e[1]) for e in eq] + [float(val["equity"])]
                 up = ys[-1] >= float(acct["start"])
-                fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=UP if up else DOWN, width=2),
+                fig = go.Figure(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=UP if up else DOWN, width=2,
+                                                                                shape="spline", smoothing=0.45),
                                            fill="tozeroy", fillcolor=rgba(UP if up else DOWN, 0.10),
                                            hovertemplate="%{x|%d.%m %H:%M}: %{y:,.2f}<extra></extra>"))
+                if marks_:      # Käufe ▲ / Verkäufe ▼ auf der Kurve
+                    for sds, sym_, shp, clr in ((("buy", "short"), None, "triangle-up", UP),
+                                                (("sell", "cover"), None, "triangle-down", DOWN)):
+                        pts_ = [m for m in marks_ if m[2] in sds]
+                        if pts_:
+                            fig.add_trace(go.Scatter(
+                                x=[pd.Timestamp(m[0], unit="s", tz="UTC").tz_convert(md.TZ) for m in pts_],
+                                y=[m[3] for m in pts_], mode="markers", name="", showlegend=False,
+                                marker=dict(symbol=shp, size=8, color=clr, line=dict(color="#0A0B0D", width=1)),
+                                text=[f"{m[2]} {m[1]}" for m in pts_],
+                                hovertemplate="%{text}<extra></extra>"))
                 _layout(fig, 200, margin=dict(l=4, r=4, t=6, b=4))
                 lo, hi = min(ys + [float(acct["start"])]), max(ys + [float(acct["start"])])
                 pad = max((hi - lo) * 0.15, hi * 0.002)
@@ -12547,6 +12620,34 @@ def cycle_fig(wk, timing, height=300):
     return _layout(fig, height, legend=True, margin=dict(l=4, r=8, t=26, b=4))
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _eq_prices(sym, daily):
+    """v5.55: echte Schlusskurse für die Equity-Kurven-Rekonstruktion (stündlich, ältere Konten täglich); nie Beispieldaten."""
+    try:
+        df = md.get_history(sym) if daily else md.get_intraday(sym, "1mo", "60m")
+        if df is None or not len(df) or df.attrs.get("src") != "real":
+            return None
+        s_ = df["Close"].astype(float)
+        ix = pd.DatetimeIndex(s_.index)
+        s_.index = ix.tz_localize("UTC") if ix.tz is None else ix.tz_convert("UTC")
+        return s_
+    except Exception:
+        return None
+
+
+def _demo_eq_series(acct, equity_now):
+    """Fein gegliederte Equity-Kurve aus Trades + echten Kursen (bk.demo_equity_curve); None → Snapshots verwenden."""
+    trs = acct.get("trades") or []
+    if not trs:
+        return None
+    first = min(float(t.get("ts") or time.time()) for t in trs)
+    daily = (time.time() - first) > 25 * 86400
+    try:
+        return bk.demo_equity_curve(acct, lambda s_: _eq_prices(s_, daily), equity_now)
+    except Exception:
+        return None
+
+
 def yield_fig(divst, tnx_w, height=560):
     """v5.31: höhere Zeichenfläche (430 px statt 260) und Zonen-Beschriftungen ohne Überlappung — jede Beschriftung
     nimmt den ersten freien Platz: über / unter ihrer Linie, links, sonst rechts.
@@ -12568,7 +12669,7 @@ def yield_fig(divst, tnx_w, height=560):
     if tnx_w is not None and len(tnx_w):
         t_ = tnx_w[tnx_w.index >= ys.index[0]]
         if len(t_):
-            fig.add_trace(go.Scatter(x=t_.index, y=t_.values, mode="lines", name="US 10Y yield (left axis)",
+            fig.add_trace(go.Scatter(x=t_.index, y=t_.values, mode="lines", name="US 10Y yield (lower panel)",
                                      line=dict(color=MUT, width=1.3, dash="dot"), yaxis="y2",
                                      hovertemplate="%{x|%b %Y}: %{y:.2f}% (US 10Y)<extra></extra>"))
             t2 = True
@@ -12578,7 +12679,9 @@ def yield_fig(divst, tnx_w, height=560):
     lo, hi = (min(vals), max(vals)) if vals else (0.0, 1.0)
     pad = max((hi - lo) * 0.12, hi * 0.04, 0.02)
     lo, hi = max(0.0, lo - pad), hi + pad
-    ppu = (height - 60) / max(1e-9, hi - lo)                  # Pixel pro Prozentpunkt (feste Achse)
+    # v5.55 (Besitzer: Cheap Zone besser lesbar): mit US 10Y bekommt die Dividendenrendite die oberen ~76 % allein,
+    #   die 10Y-Linie läuft in einem eigenen schmalen Panel darunter — nie mehr über den Zonen / zusammengedrückt
+    ppu = (height - 60) * (0.76 if t2 else 1.0) / max(1e-9, hi - lo)    # Pixel pro Prozentpunkt (feste Achse)
     placed = []                                                # (Seite, Mitte der Beschriftung in px)
     for v, lab, c_ in zones:
         px_ = (hi - v) * ppu
@@ -12593,14 +12696,19 @@ def yield_fig(divst, tnx_w, height=560):
         fig.add_hline(y=v, line=dict(color=c_, width=1, dash="dash"), annotation_text=f"{lab} {tr(v)}%",
                       annotation_position=pos, annotation_font=dict(color=c_, size=12),
                       annotation_bgcolor="rgba(10,11,13,.72)")
-    fig.update_yaxes(ticksuffix="%", tickfont=dict(size=11), range=[lo, hi])
-    fig.update_layout(legend=dict(orientation="h", y=1.06, x=0),
+    fig.update_layout(yaxis=dict(ticksuffix="%", tickfont=dict(size=11), range=[lo, hi], nticks=7),
+                      legend=dict(orientation="h", y=1.06, x=0),
                       hoverlabel=dict(font=dict(size=13), bgcolor="#14171C", bordercolor="#2A2F37"))
-    out = _layout(fig, height, legend=True, margin=dict(l=40 if t2 else 2, r=4, t=30, b=2))
-    if t2:      # Dividendenrendite rechts (wie alle Pulse-Charts), US 10Y auf der linken Zusatzachse
-        out.update_layout(yaxis2=dict(overlaying="y", side="left", showgrid=False, ticksuffix="%", tickformat=".1f",
-                                      nticks=6,
-                                      tickfont=dict(size=10, color=MUT), zeroline=False, fixedrange=True))
+    out = _layout(fig, height, legend=True, margin=dict(l=2, r=4, t=30, b=2))
+    if t2:      # v5.55: US 10Y als eigenes Panel unten (gleiche Zeitachse), Dividendenrendite oben mit eigener Achse
+        out.update_layout(
+            yaxis=dict(domain=[0.26, 1.0]),
+            yaxis2=dict(domain=[0.0, 0.18], anchor="x", side="right", showgrid=True, gridcolor="#1A1D23",
+                        ticksuffix="%", tickformat=".1f", nticks=3, tickfont=dict(size=10, color=MUT),
+                        zeroline=False, fixedrange=True),
+            xaxis=dict(anchor="y2"))
+        out.add_annotation(xref="paper", yref="paper", x=0, y=0.2, xanchor="left", yanchor="bottom", showarrow=False,
+                           text="US 10Y yield", font=dict(size=10, color=MUT))
     return out
 
 
@@ -13278,11 +13386,11 @@ def render_peer_editor(b, sym):
                 st.rerun()
 
 
-def _quote_card(kick, text, pills, by="Warren Buffett", big=False):
+def _quote_card(kick, text, pills, by="Warren Buffett", big=False, up=False):
     """v5.35: Buffett-Zitatkarte (gelber 1-px-Rahmen, Anführungszeichen oben rechts, gelbe Pills) — Valuation.
     v5.52: big=True füllt die Karte großzügig (mehr Höhe, größere Schrift, Inhalt mittig)."""
     tags = "".join(f'<span class="on">{esc(p)}</span>' for p in pills)
-    return (f'<div class="ltq-box{" big" if big else ""}"><div class="ltq"><div class="ltq-mark">“</div>'
+    return (f'<div class="ltq-box{" big" if big else ""}{" up" if up else ""}"><div class="ltq"><div class="ltq-mark">“</div>'
             f'<div class="ltq-kick">{esc(kick)}</div><div class="ltq-txt">“{esc(text)}”</div>'
             f'<div class="ltq-foot"><span class="ltq-by">— {esc(by)}</span><span class="ltq-tags">{tags}</span>'
             f'</div></div></div>')
@@ -13590,7 +13698,7 @@ def render_value_quality(b):
                 H(rows + '<div class="muted small" style="margin-top:8px">Nine checks: profitability, '
                          'leverage/liquidity and efficiency. 7+ is strong, 3 or less is weak.</div>'
                   # v5.31: Buffett-Zitat im Stil der Long-Term-Karte (gelber Rahmen, Anführungszeichen, Pills)
-                  + _quote_card("On value", md.VAL_QUOTE_PRICE, ("Price", "Value")))
+                  + _quote_card("On value", md.VAL_QUOTE_PRICE, ("Price", "Value"), up=True))
             else:
                 H('<div class="muted">The F-score needs statements for at least two years.</div>')
     with c2:

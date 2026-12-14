@@ -26,7 +26,7 @@ import time
 
 import backend as bk
 
-BROKER_VERSION = "5.54"
+BROKER_VERSION = "5.55"
 _STATE = {"ib": None, "day": "", "n": 0, "err": ""}
 _LOCK = threading.RLock()
 
@@ -174,10 +174,77 @@ def mirror(email, account_name, events):
     return out
 
 
+# v5.55 (Besitzer: Sidebar-Kachel für das verknüpfte IBKR-Konto) — der Worker liest alle ~60 s nur LESEND die
+#   Kontozusammenfassung (eigene Verbindung, eigener Event-Loop, clientId + 100) und legt sie als lokale Datei
+#   "ibkr_status" ab; die App zeigt daraus die Kachel. Ohne Verbindung steht dort der Grund — es werden keine Werte erfunden.
+_SUM_TAGS = ("NetLiquidation", "AvailableFunds", "TotalCashValue", "UnrealizedPnL", "RealizedPnL")
+
+
+def read_summary(rows):
+    """accountSummary()-Zeilen (tag / value / currency / account) → {'account', 'ccy', 'net', 'avail', 'cash', 'upl',
+    'rpl'} (nur vorhandene Werte). Reine Funktion, ohne Verbindung testbar."""
+    out, keys = {"account": "", "ccy": ""}, {"NetLiquidation": "net", "AvailableFunds": "avail",
+                                             "TotalCashValue": "cash", "UnrealizedPnL": "upl", "RealizedPnL": "rpl"}
+    for r in rows or []:
+        tag = getattr(r, "tag", "")
+        if tag not in keys:
+            continue
+        try:
+            out[keys[tag]] = float(getattr(r, "value", ""))
+        except (TypeError, ValueError):
+            continue
+        if tag == "NetLiquidation":
+            out["ccy"] = str(getattr(r, "currency", "") or "")
+            out["account"] = str(getattr(r, "account", "") or "")
+    return out
+
+
+def _write_status(c, ok, summ=None, err=""):
+    st = {"ts": round(time.time()), "ok": bool(ok), "mode": c["kind"], "live": bool(c["live"]), "err": str(err)[:160]}
+    if summ:
+        st.update(summ)
+    else:
+        old = bk._local_read("ibkr_status") or {}
+        for k_ in ("account", "ccy", "net", "avail", "cash", "upl", "rpl", "ok_ts"):
+            if k_ in old:
+                st[k_] = old[k_]
+    if ok:
+        st["ok_ts"] = st["ts"]
+    bk._local_write("ibkr_status", st)
+
+
+def _status_loop(stop=None):
+    import asyncio
+    asyncio.set_event_loop(asyncio.new_event_loop())
+    ib = None
+    while not (stop and stop.is_set()):
+        c = cfg()
+        try:
+            if c["kind"] != "ibkr":
+                _write_status(c, False, err="dry-run mode (PULSE_BROKER=log) — no account connected")
+            else:
+                if ib is None or not ib.isConnected():
+                    try:
+                        from ib_async import IB
+                    except ImportError:
+                        from ib_insync import IB
+                    ib = IB()
+                    ib.connect(c["host"], c["port"], clientId=c["client_id"] + 100, timeout=15, readonly=True)
+                _write_status(c, True, read_summary(ib.accountSummary()))
+        except Exception as ex:
+            ib = None
+            _write_status(c, False, err=f"{type(ex).__name__}: {ex}")
+        time.sleep(60)
+
+
 def install():
     """worker.py çağırır: köprü açıksa backend'in olay kancasına bağlanır."""
     if not enabled():
         return False
     if mirror not in bk.EVENT_HOOKS:
         bk.EVENT_HOOKS.append(mirror)
+    if not _STATE.get("th"):
+        th = threading.Thread(target=_status_loop, name="ibkr-status", daemon=True)
+        th.start()
+        _STATE["th"] = th
     return True

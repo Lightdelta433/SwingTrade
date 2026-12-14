@@ -246,6 +246,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (fullscreen on / off), so nothing is squeezed left and no black void appears; right margin for price tags ≤ 16 % of the
   plot for intraday; `autoScale` counts SMA lines only within half a candle range of the candles; the live candle tweens
   1.4 s; `chart_tail_live` runs every 3 s.
+- v5.55 (owner): `yield_fig` — with US 10Y the dividend yield owns the upper ~76 % (`yaxis` domain .26–1, zone labels
+  placed with that scale), the 10Y line sits in its own thin panel (`yaxis2` domain 0–.18, same x axis) and never over
+  the cheap / median / expensive zones. Demo equity curve: `bk.demo_equity_curve` replays the trade history on real
+  hourly (account < 25 days) or daily closes (`app._eq_prices`, real data only), draws buys ▲ / sells ▼, falls back to the
+  snapshots `acct["eq"]` when it cannot be rebuilt reliably (trades truncated, prices missing, end value > 3 % off).
+  `_quote_card(..., up=True)` = the larger "Price is what you pay" card (22 px, `.ltq-box.up`). Sidebar: second card
+  `_ibkr_card` (Interactive Brokers) below the Demo card — values come only from the worker's `ibkr_status` file
+  (`broker._status_loop`, read-only account summary every 60 s, own connection / event loop, clientId + 100); without it
+  the card says "Not linked" / "Offline" with the reason, never invented numbers.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

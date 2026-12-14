@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.54 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.55 · Backtest Lab v1.6.1
+
+## Neu in v5.55 (Deutsch) — Yield-Chart, lebendige Equity curve, größeres Zitat, IBKR-Kachel
+
+**Dateien:** `app.py`, `backend.py` (`demo_equity_curve`), `broker.py` (Status-Thread), übrige Module nur Versionsnummer,
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Valuation → Dividend Yield vs Its History (alle Unternehmen): Die Dividendenrendite nutzt die oberen ~76 % des Charts
+  allein; die US-10Y-Linie hat ein eigenes schmales Panel darunter (gleiche Zeitachse). Cheap zone, Median und Expensive
+  zone werden nicht mehr zusammengedrückt oder von der 10Y-Linie überlagert.
+* Demo Account → Equity curve: wird aus der Trade-Historie und den echten Kursverläufen (stündlich, bei älteren Konten
+  täglich) Schritt für Schritt nachgerechnet, mit Kauf- ▲ und Verkaufsmarken ▼ auf der Kurve. Ist das nicht verlässlich
+  möglich (z. B. Kurse fehlen), bleibt es bei den gespeicherten Snapshots.
+* Valuation → Buffett-Zitat „Price is what you pay“: Schrift 22 px statt 17 px, mehr Luft, bleibt im gelben Kasten.
+* Sidebar unten links: zweite Kachel „Interactive Brokers“ unter der Demo-Kachel. Der Worker liest (nur lesend, alle
+  60 s) die Kontozusammenfassung und legt sie in `ibkr_status` ab; die Kachel zeigt Net Liquidation, verfügbares Geld, offenen
+  Gewinn / Verlust und Status. Ohne Verbindung steht „Not linked“ / „Offline“ mit Grund — keine erfundenen Zahlen.
 
 ## Neu in v5.54 (Deutsch) — Minutencharts stabil und live
 
