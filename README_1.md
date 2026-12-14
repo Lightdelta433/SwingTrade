@@ -1,4 +1,9 @@
-# Pulse — Market Dashboard (Streamlit) · v5.45 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.46 · Backtest Lab v1.6.1
+
+## Neu in v5.46 (Deutsch)
+
+* Global Session: lädt eine Flagge nicht, bleibt der Platz leer statt eines kaputten Bildsymbols; Overlap-Ereignisse
+  heißen kurz „LDN × NY overlap“ / „… overlap ends“ (passt auf schmale Spalten).
 
 ## Neu in v5.45 (Deutsch) — Global Session, saubere IPOs, Valuation ohne Lücken, animierte Startseite
 
