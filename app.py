@@ -25,6 +25,7 @@ import hmac
 import html
 import inspect
 import json
+import math
 import os
 import re
 import secrets
@@ -41,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.46"
+APP_VERSION = "5.47"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4804,8 +4805,9 @@ def _cell(v, med, dec=1, lower_better=True, suffix="", mark="", why=""):
     mark: '*' = Pulse hesapladı (Yahoo alanı eksik), '≈' = eğilimden tahmin (analist tahmini yok), '†' = yedek
     kaynak (v5.28). why: değer anlamsızsa nedeni ('loss', 'neg. growth' …) çizgi yerine küçük yazıyla."""
     if not en._ok(v):
+        # v5.47 (Besitzer): ohne Grund (loss, neg. EBITDA …) bleibt die Zelle leer statt „n/a“
         return (f'<td style="color:{MUT};font-size:10.5px;white-space:nowrap" title="not meaningful / not reported">'
-                f'{esc(why or "n/a")}</td>')
+                f'{esc(why)}</td>')
     c, bg = TXT, "transparent"
     if en._ok(med):
         rel = (v / med - 1) if (med > 0 and v > 0) else (v - med) / max(abs(med), 1.0)
@@ -5698,17 +5700,27 @@ def _fund_rest(b, fq, fy_labels, k_y, f, r):
                                 WARN)],
                          height=220, suffix=" bn", barmode="stack"), key="v_sh")
     with st.container(border=True):
-        rows = [("Current ratio", tr(r.get("current_ratio"), 2), "above 1.5 is comfortable"),
-                ("Net debt / EBITDA", tr(r.get("net_debt_ebitda"), 2), "above 3 is high leverage"),
-                ("Interest coverage", tr(r.get("interest_cover"), 1), "EBIT / interest expense"),
-                ("Return on assets", f'{tr(r.get("roa"), 1)}%', "above 10% shows strong asset efficiency"),
-                ("Cash flow / net income", tr(r.get("accrual"), 2), "below 1 means weak earnings quality"),
-                ("Share count change", f'{tr(_sc_chg(r), 1)}%' if en._ok(_sc_chg(r)) else "n/a",
-                 "last fiscal year · negative = buybacks"),
-                ("Buybacks (last year)", big(abs(r.get("buyback")) if en._ok(r.get("buyback")) else float("nan"), ""),
-                 "capital returned via share repurchases"),
-                ("Dividends (last year)", big(abs(r.get("dividends")) if en._ok(r.get("dividends")) else float("nan"), ""),
-                 "cash distributions paid to shareholders")]
+        # v5.47 (Besitzer): fehlende Werte zuerst aus den Jahreszahlen nachrechnen, sonst Zeile ausblenden (kein „–“)
+        fl = f or {}
+        acc_ = r.get("accrual")
+        if not en._ok(acc_):
+            ocf_, ni_ = en._last_ok(fl.get("ocf") or []), en._last_ok(fl.get("net_income") or [])
+            acc_ = ocf_ / ni_ if (en._ok(ocf_) and en._ok(ni_) and ni_ > 0) else None
+        bb_ = r.get("buyback") if en._ok(r.get("buyback")) else en._last_ok(fl.get("buyback") or [])
+        dv_ = r.get("dividends") if en._ok(r.get("dividends")) else en._last_ok(fl.get("dividends_paid") or [])
+        fin_r = _is_fin(b["d"], ACTIVE)
+        raw_ = [("Current ratio", None if fin_r else r.get("current_ratio"), lambda x: tr(x, 2),
+                 "above 1.5 is comfortable"),
+                ("Net debt / EBITDA", None if fin_r else r.get("net_debt_ebitda"), lambda x: tr(x, 2),
+                 "above 3 is high leverage"),
+                ("Interest coverage", None if fin_r else r.get("interest_cover"), lambda x: tr(x, 1),
+                 "EBIT / interest expense"),
+                ("Return on assets", r.get("roa"), lambda x: f'{tr(x, 1)}%', "above 10% shows strong asset efficiency"),
+                ("Cash flow / net income", acc_, lambda x: tr(x, 2), "below 1 means weak earnings quality"),
+                ("Share count change", _sc_chg(r), lambda x: f'{tr(x, 1)}%', "last fiscal year · negative = buybacks"),
+                ("Buybacks (last year)", bb_, lambda x: big(abs(x), ""), "capital returned via share repurchases"),
+                ("Dividends (last year)", dv_, lambda x: big(abs(x), ""), "cash distributions paid to shareholders")]
+        rows = [(k, fn(v), n) for k, v, fn, n in raw_ if v is not None and en._ok(v)]
         H('<div class="panel-title">Ratios and quality</div>' + "".join(
             f'<div class="stat-row"><span class="lbl">{esc(k)}</span>'
             f'<span class="mono">{v}</span>'
@@ -5744,6 +5756,8 @@ def render_revenue_mix(sym):
         rb = md.get_revenue_breakdown(sym)
     except Exception:
         rb = {"src": "none", "why": "SEC EDGAR could not be reached right now."}
+    if rb.get("src") != "real":       # v5.47 (Besitzer): ohne SEC-Segmentdaten keine leere Karte
+        return
     with st.container(border=True):
         rev = rb.get("rev") or {}
         src = ""
@@ -11066,51 +11080,79 @@ ENTRY_CSS = ("<style>"
 
 _ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
 # v5.45 (Besitzer): Logo-Badge mit endlos laufender EKG-Linie + sanftem Mint-Glow / Ring-Impuls (nur CSS, kein Rerun)
+#   v5.47 (Besitzer): Linie kräftig grün mit Glow, darüber ein heller Schimmer, der durchläuft; Logo exakt mittig
 ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i><i class="ering"></i><i class="ering r2"></i>'
                    '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
-                   '<circle cx="28" cy="28" r="26" stroke="#243042" stroke-width="1.5"></circle>'
-                   f'<path d="{_ENTRY_EKG}" stroke="{ENTRY_ACC}" stroke-width="2.6" stroke-linecap="round" '
-                   'stroke-linejoin="round" opacity=".38"></path>'
-                   f'<path class="ekg" pathLength="100" d="{_ENTRY_EKG}" stroke="{ENTRY_ACC}" stroke-width="2.6" '
+                   '<circle cx="28" cy="28" r="26" stroke="#1F5F49" stroke-width="1.5"></circle>'
+                   f'<path class="ekb" d="{_ENTRY_EKG}" stroke="#10E39A" stroke-width="2.8" stroke-linecap="round" '
+                   'stroke-linejoin="round"></path>'
+                   f'<path class="ekg" pathLength="100" d="{_ENTRY_EKG}" stroke="#D9FFF0" stroke-width="3" '
                    'stroke-linecap="round" stroke-linejoin="round"></path></svg></div>')
 # v5.45: ruhige Hintergrund-Animation (60 fps CSS: nur transform / opacity bzw. Strich-Versatz, prefers-reduced-motion)
 ENTRY_ANIM_CSS = (
     "<style>"
-    ".elogo{position:relative;width:72px;height:72px;display:grid;place-items:center}"
-    ".elogo svg{position:relative;z-index:1}"
+    ".entry-head{width:100%;align-items:center !important;text-align:center}"
+    ".entry-head h1,.entry-head p{width:100%;text-align:center}"
+    ".elogo{position:relative;width:72px;height:72px;display:grid;place-items:center;margin:0 auto}"
+    ".elogo svg{position:relative;z-index:1;display:block}"
+    ".elogo .ekb{filter:drop-shadow(0 0 3px rgba(16,227,154,.85)) drop-shadow(0 0 8px rgba(16,185,129,.55))}"
     ".elogo i{position:absolute;inset:0;border-radius:50%;pointer-events:none}"
-    ".elogo .eglow{inset:-14px;background:radial-gradient(circle closest-side,rgba(16,185,129,.30),"
-    "rgba(16,185,129,0) 72%);opacity:.55}"
-    ".elogo .ering{border:1.5px solid rgba(16,185,129,.55);opacity:0}"
-    ".entry-bg .eb-bars rect{transform-box:fill-box;transform-origin:50% 100%}"
+    ".elogo .eglow{inset:-18px;background:radial-gradient(circle closest-side,rgba(16,227,154,.42),"
+    "rgba(16,185,129,0) 72%);opacity:.6}"
+    ".elogo .ering{border:1.5px solid rgba(16,227,154,.6);opacity:0}"
+    ".elogo .ekg{opacity:0}"
+    ".entry-bg{overflow:hidden}"
+    ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}"
+    ".entry-bg .eb-o1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:radial-gradient(circle closest-side,"
+    "rgba(16,185,129,.16),rgba(16,185,129,0))}"
+    ".entry-bg .eb-o2{width:44vw;height:44vw;right:-10vw;bottom:-16vw;background:radial-gradient(circle closest-side,"
+    "rgba(217,184,119,.10),rgba(217,184,119,0))}"
     "@media (prefers-reduced-motion:no-preference){"
-    ".elogo .ekg{stroke-dasharray:34 66;animation:ekgrun 2.2s linear infinite}"
-    ".elogo .eglow{animation:eglow 2.2s ease-in-out infinite}"
-    ".elogo .ering{animation:ering 2.2s cubic-bezier(.22,.61,.36,1) infinite}"
-    ".elogo .ering.r2{animation-delay:1.1s}"
-    ".entry-bg .eb-bars rect{animation:ebbar 9s ease-in-out infinite}"
+    ".elogo .ekg{opacity:1;stroke-dasharray:22 78;animation:ekgrun 1.9s cubic-bezier(.45,0,.55,1) infinite}"
+    ".elogo .ekb{animation:ekbeat 1.9s ease-in-out infinite}"
+    ".elogo .eglow{animation:eglow 1.9s ease-in-out infinite}"
+    ".elogo .ering{animation:ering 1.9s cubic-bezier(.22,.61,.36,1) infinite}"
+    ".elogo .ering.r2{animation-delay:.95s}"
+    ".entry-bg .eb-bars{animation:ebscroll 70s linear infinite}"
+    ".entry-bg .eb-tick{animation:ebscroll 38s linear infinite}"
     ".entry-bg .eb-line{animation:ebfloat 14s ease-in-out infinite}"
-    ".entry-bg .eb-run{stroke-dasharray:9 91;animation:ebrun 11s linear infinite}}"
+    ".entry-bg .eb-run{stroke-dasharray:9 91;animation:ebrun 9s linear infinite}"
+    ".entry-bg .eb-o1{animation:eborb 26s ease-in-out infinite}"
+    ".entry-bg .eb-o2{animation:eborb 32s ease-in-out -9s infinite reverse}}"
     "@keyframes ekgrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
-    "@keyframes eglow{0%,100%{opacity:.35;transform:scale(.94)}45%{opacity:.85;transform:scale(1.04)}}"
-    "@keyframes ering{0%{opacity:.55;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.45)}}"
-    "@keyframes ebbar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.07)}}"
-    "@keyframes ebfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}"
+    "@keyframes ekbeat{0%,100%{opacity:.82}40%{opacity:1}}"
+    "@keyframes eglow{0%,100%{opacity:.4;transform:scale(.92)}40%{opacity:1;transform:scale(1.06)}}"
+    "@keyframes ering{0%{opacity:.6;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.5)}}"
+    "@keyframes ebscroll{from{transform:translateX(0)}to{transform:translateX(-1440px)}}"
+    "@keyframes ebfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}"
     "@keyframes ebrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
-    "@media (prefers-reduced-motion:reduce){.elogo .ekg{stroke-dasharray:none}}"
+    "@keyframes eborb{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(4vw,3vw) scale(1.08)}}"
     "</style>")
 
 
+def _eb_wave(i, n=48):
+    """v5.47: periyodik (n noktada kendini tekrarlayan) dalga — kayan grafik dikişsiz döner."""
+    t = 2 * math.pi * i / n
+    return 600 - 70 * math.sin(2 * t) - 38 * math.sin(5 * t + 1.0) - 20 * math.sin(11 * t + 2.0) - 9 * math.sin(19 * t)
+
+
 def _entry_bg():
+    """v5.47 (Besitzer): lebendiger Hintergrund — Volumenbalken und eine Live-Kurslinie laufen endlos nach links
+    weiter (zwei Kopien, dikişsiz), die große Aufwärtslinie schwebt mit Lichtpunkt, zwei weiche Licht-Orbs geben
+    Tiefe. Nur CSS-Transform, keine Reruns; prefers-reduced-motion = still."""
     grid_h = "".join(f'<line x1="0" y1="{y}" x2="1440" y2="{y}"></line>' for y in (250, 370, 490, 610, 730))
     grid_v = "".join(f'<line x1="{x}" y1="0" x2="{x}" y2="900"></line>' for x in (240, 480, 720, 960, 1200))
-    bars = "".join(f'<rect x="{24 + i * 60}" y="{y}" width="26" height="{860 - y}" '
-                   f'style="animation-delay:-{(i * 1.37) % 9:.2f}s;animation-duration:{8 + (i * 7) % 5}s"></rect>'
-                   for i, y in enumerate([820, 800, 828, 788, 812, 776, 818, 796, 824, 782, 806, 830, 790, 814, 772,
-                                          810, 826, 786, 804, 822, 780, 808, 768]))
-    return (f'<div class="entry-bg"><svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
+    hs = [820, 800, 828, 788, 812, 776, 818, 796, 824, 782, 806, 830, 790, 814, 772, 810, 826, 786, 804, 822, 780, 808,
+          768, 798]
+    bars = "".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
+                   for k in (0, 1) for i, y in enumerate(hs))
+    pts = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_wave(j):.1f}" for j in range(97))
+    return (f'<div class="entry-bg"><i class="eb-orb eb-o1"></i><i class="eb-orb eb-o2"></i>'
+            f'<svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g stroke="#3C4A5E" stroke-width="1">{grid_h}</g><g stroke="#2F3C4D" stroke-width="1">{grid_v}</g>'
-            f'<g fill="#55657B" class="eb-bars">{bars}</g><g class="eb-line">'
+            f'<g fill="#55657B" class="eb-bars">{bars}</g>'
+            f'<g class="eb-tick"><path d="{pts}" fill="none" stroke="#10B981" stroke-width="1.6" opacity=".35" '
+            f'stroke-linejoin="round"></path></g><g class="eb-line">'
             f'<path d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
             f'<path d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" stroke-linejoin="round"></path>'
             f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#A7F3D0" stroke-width="4" '
@@ -11885,29 +11927,30 @@ def imprint_html(entry=False):
     if imp.get("address"):
         who += "<br>".join(esc(x.strip()) for x in str(imp["address"]).replace("\n", ",").split(",") if x.strip()) + "<br>"
     if imp.get("phone"):
-        who += f'Telefon: {esc(str(imp["phone"]))}<br>'
+        who += f'Phone: {esc(str(imp["phone"]))}<br>'
     resp = imp.get("responsible") or imp.get("name")
     year = pd.Timestamp.now(tz=md.TZ).year
+    # v5.47 (Besitzer): Footer komplett auf Englisch; Kontaktangaben und Rechtsgrundlagen (§ 5 DDG, § 18 MStV) bleiben
     return (f'<div class="pfoot{" pfoot-entry" if entry else ""}">'
-            f'<div><h4>Impressum</h4>Angaben gemäß § 5 DDG<br>Pulse — Market &amp; Swing Intelligence<br>{who}'
-            f'Kontakt: {ml}'
-            + (f'<br>Verantwortlich für den Inhalt (§ 18 Abs. 2 MStV): {esc(str(resp))}' if resp else "")
+            f'<div><h4>Imprint</h4>Information pursuant to § 5 DDG (German Digital Services Act)<br>'
+            f'Pulse — Market &amp; Swing Intelligence<br>{who}'
+            f'Contact: {ml}'
+            + (f'<br>Responsible for content (§ 18 (2) MStV): {esc(str(resp))}' if resp else "")
             + '</div>'
-            '<div><h4>Haftungsausschluss</h4>Pulse ist ein Informations- und Analysewerkzeug. Die Inhalte sind '
-            '<b style="color:#C4CAD4">keine Anlageberatung</b>, keine Anlageempfehlung und keine Aufforderung zum '
-            'Kauf oder Verkauf von Finanzinstrumenten. Kurse, Kennzahlen, Schätzungen und Signale stammen von '
-            'Dritten und aus eigenen Modellrechnungen; sie können verzögert, unvollständig oder fehlerhaft sein. '
-            'Für Richtigkeit, Vollständigkeit und Aktualität wird keine Gewähr übernommen. Der Handel mit '
-            'Wertpapieren ist mit Risiken bis hin zum Totalverlust verbunden; Entscheidungen trifft jede Nutzerin '
-            'und jeder Nutzer in eigener Verantwortung. Für Inhalte verlinkter fremder Seiten sind ausschließlich '
-            'deren Betreiber verantwortlich.</div>'
-            '<div><h4>Daten &amp; Datenschutz</h4>Datenquellen: Yahoo Finance, Nasdaq, SEC EDGAR, ForexFactory, '
-            'TradingView, CNN; optional Unusual Whales. Marken und Logos gehören den jeweiligen Inhabern. '
-            'Gespeichert werden nur die Anmelde-E-Mail, ein Passwort-Hash und die eigenen Einstellungen '
-            '(Watchlist, Alarme, Benachrichtigungen). Es gibt keine Werbe- oder Tracking-Cookies. '
-            'Benachrichtigungen werden nur auf eigenen Wunsch über ntfy bzw. E-Mail versendet. Auskunft oder '
-            'Löschung: E-Mail an die oben genannten Adressen.</div>'
-            f'<div class="pf-copy">© {year} Pulse · Alle Angaben ohne Gewähr.</div></div>')
+            '<div><h4>Disclaimer</h4>Pulse is an information and analysis tool. Its content is '
+            '<b style="color:#C4CAD4">not investment advice</b>, not a recommendation and not an offer or '
+            'solicitation to buy or sell any financial instrument. Prices, metrics, estimates and signals come from '
+            'third parties and from our own models; they may be delayed, incomplete or wrong. No guarantee is '
+            'given for accuracy, completeness or timeliness. Trading securities involves risk up to the total loss '
+            'of the capital invested; every user makes their own decisions at their own responsibility. The '
+            'operators of linked third-party sites are solely responsible for their content.</div>'
+            '<div><h4>Data &amp; Privacy</h4>Data sources: Yahoo Finance, Nasdaq, SEC EDGAR, ForexFactory, '
+            'TradingView, CNN; optionally Unusual Whales. Trademarks and logos belong to their respective owners. '
+            'We store only your sign-in e-mail, a password hash and your own settings (watchlist, alerts, '
+            'notifications). There are no advertising or tracking cookies. Notifications are sent only at your '
+            'request via ntfy or e-mail. For access to or deletion of your data, e-mail one of the addresses '
+            'above.</div>'
+            f'<div class="pf-copy">© {year} Pulse · All information without guarantee.</div></div>')
 
 
 def render_footer():
@@ -12378,10 +12421,10 @@ def fair_value_html(bl, ms_all, inp, pm, price, dec, wacc):
         w = bl["weights"].get(m["name"])
         h += (f'<div class="planrow" title="{esc(m.get("note") or "")}"><span class="l">{esc(m["name"])}</span>'
               f'<span class="v">{tr(m["base"], dec)} · {w}%</span></div>')
-    out_ = [m["name"] for m in ms_all if m and m.get("excluded")]
+    out_ = [m for m in ms_all if m and m.get("excluded")]
     if out_:
-        h += (f'<div class="muted small">Left out (more than 6× away from today\'s price): '
-              f'{esc(", ".join(out_))}</div>')
+        h += ('<div class="muted small">Left out: ' + esc("; ".join(
+            f'{m["name"]} ({tr(m["base"], dec)} — {m.get("why") or "implausible"})' for m in out_)) + '</div>')
     bits = []
     if en._ok(inp.get("fcf")):
         bits.append(f'FCF {big(inp["fcf"], "")} ({inp.get("fcf_src") or "—"})')
@@ -12503,6 +12546,16 @@ def render_value_model(b, sym):
             m_pb_, _ = en.pb_roe(f, ke, price, b["px"])
             if m_pb_:
                 ms_all.append(m_pb_)
+    # v5.47 (Besitzer: Fair Value realistischer, z. B. IREN): Markt-Anker — Konsens-Kursziel der Analysten als eigene,
+    #   klar benannte Methode (nur mit ≥ 3 Analysten), damit reine Bilanz-/Gewinnmodelle einen Wachstumswert nicht
+    #   allein auf einen Bruchteil des Kurses drücken. Ausreißer filtert en.blend.
+    tm_ = (an or {}).get("target_mean")
+    if en._ok(tm_) and tm_ > 0 and int((an or {}).get("n") or 0) >= 3 and \
+            not any(m and m.get("key") == "target" for m in ms_all):
+        m_t = en._method("target", "Analyst price targets", (an or {}).get("target_low"), tm_,
+                         (an or {}).get("target_high"), f'consensus of {int(an["n"])} analysts (Yahoo Finance)', 0.2)
+        if m_t:
+            ms_all.append(m_t)
     bl = en.blend(ms_all, price)
     with c2:
         with st.container(border=True):
@@ -12521,7 +12574,7 @@ def render_value_model(b, sym):
                     H('<div class="muted small" style="margin-top:6px">No dividend — the dividend methods are '
                       'skipped.</div>')
             elif any(m.get("excluded") for m in ms_all):
-                H('<div class="muted" style="margin-top:6px">Every method landed more than 6× away from today\'s '
+                H('<div class="muted" style="margin-top:6px">Every method landed more than 4× away from today\'s '
                   'price, which points to unreliable inputs for this stock — no blended value is shown.</div>')
             else:
                 H('<div class="muted" style="margin-top:6px">Not enough data for the methods of this type. '
@@ -13094,16 +13147,20 @@ def render_value_peers(b, sym):
     H('<div class="qmid">' + _quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ("Wonderful company", "Fair price"))
       + '</div>')
     # v4.4: "Growth and Net Margin" kaldırıldı — ileriye dönük F/K karşılaştırması tam genişlikte
+    # v5.47 (Besitzer): nur Firmen mit Forward-P/E zeigen (keine leeren „n/a“-Balken); unter 2 Werten keine Karte
+    order = sorted([t for t in names if en._ok(vals[t].get("fwd_pe")) and vals[t]["fwd_pe"] > 0],
+                   key=lambda t: vals[t]["fwd_pe"])
+    if len(order) < 2:
+        return
     with st.container(border=True):
         H('<div class="panel-title">Forward P/E Comparison</div><div class="muted small">Dashed '
           'line peer median · blue is the selected company</div>')
-        order = sorted(names, key=lambda t: vals[t].get("fwd_pe") if en._ok(vals[t].get("fwd_pe")) else 1e9)
         plot(bar_fig(order, [("Fwd P/E", [vals[t].get("fwd_pe") for t in order],
                               [ACCENT if t == sym else "#4A515C" for t in order])],
                      height=260, suffix="x", hline=pm.get("fwd_pe"), hl_label="peer median",
                      legend=False, text=True), key="v_pfwd")
         est_ = [t for t in order if "fwd_pe" in (vals[t].get("est") or [])]
-        miss_ = [t for t in order if not en._ok(vals[t].get("fwd_pe"))]
+        miss_ = [t for t in names if t not in order]
         if est_ or miss_:
             bits_ = []
             if est_:

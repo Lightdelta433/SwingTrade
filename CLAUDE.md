@@ -174,7 +174,9 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `mk_radar`. v5.45 (owner): clock and radar sit in their own row (`st.columns([2.15, 1])` after the Markets
   columns) so both start at the same height; panel title "Global Session" (no "European session" wording); world
   clock of 15 cities (`CITY`, flags from flagcdn.com, sorted by UTC offset, live time, offset to the viewer, ☀ / ☾ —
-  no exchange status: no verified hours / holidays for those markets).
+  no exchange status: no verified hours / holidays for those markets). v5.47 (owner): the panel is ONLY a World Clock
+  (`_RADAR_HTML`, meta pulse-radar 4): 23 cities in 4 regions (`G`), flag + country + live time + weekday + offset +
+  ☀ / ☾; no phase, liquidity, "Next up" or "Today's sessions" — never repeat London / Frankfurt / New York / Tokyo there.
 - Top Movers (v5.44): seg Gainers / Losers / Volume (Volume = both lists merged, sorted by rvol). v5.45 (owner):
   Quick inspect removed again — do not bring it back.
 - Valuation (v5.44): `get_valuation` also has `ps` and `roe` (Yahoo info, else SEC: market cap ÷ revenue TTM, net
@@ -188,6 +190,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   value drops `_FIN_DROP` methods (EV/EBITDA, EV/Sales, FCF-DCF, owner earnings, EVA) and adds P/B × ROE. Latest
   rating changes: 8 entries (`ud.head(12)` as reserve), fixed 58 px rows. Buffett "On quality" card sits centred
   (`.qmid`) right before "Forward P/E Comparison", not under the growth map.
+- Valuation (v5.47, owner): `en.blend(band=4, spread=2.5)` drops methods > 4× from the price or > 2.5× from the
+  weighted median of the others (`why` shown under "Left out"); `render_value_model` adds "Analyst price targets"
+  (`key="target"`, weight 0.2, only with ≥ 3 analysts). Ratios and quality: raw values with fallbacks from `f`
+  (OCF / net income, last buyback / dividend), rows without a value hidden, balance-sheet ratios hidden for `_is_fin`.
+  Forward P/E Comparison plots only companies with a value (card hidden below 2). `_cell` shows an empty cell instead
+  of "n/a" (reasons like "loss" stay). `render_revenue_mix` renders nothing without SEC segment data.
+- Login (v5.47, owner): footer (`imprint_html`) in English — Imprint / Disclaimer / Data & Privacy, legal references
+  kept. Logo centred, EKG line strong green (`.ekb` glow) with a running highlight (`.ekg`); background `_entry_bg`:
+  bars and a second price line scroll endlessly (`ebscroll`, two seamless copies, `_eb_wave` periodic), main line
+  floats with a light dot, two soft orbs. CSS only, reduced motion respected.
 - Login (v5.45, owner): `ENTRY_LOGO_LIVE` (EKG trace runs endlessly via stroke-dashoffset, mint glow + two ring
   pulses) and animated `_entry_bg` (bars breathe, line floats, light dot runs along it) — `ENTRY_ANIM_CSS`, only CSS,
   `prefers-reduced-motion` respected. Layout, colours, form and footer unchanged.

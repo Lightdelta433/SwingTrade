@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.46"
+CHART_VERSION = "5.47"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.46"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.47"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1817,187 +1817,89 @@ def world_clock(quotes, key="world_clock"):
 # ======================================================================
 # v5.44 — Session & Liquidity Radar (Markets, rechte Spalte neben der ausgeklappten Uhr)
 # ======================================================================
-#   Nutzt dieselben Börsen-, Feiertags- und Statusfunktionen wie die Uhr (aus _CLOCK_HTML herausgeschnitten, damit es
-#   nur eine Quelle gibt). Alles live im Browser: Handelsphase, Liquiditätsstufe, nächste Ereignisse mit Countdown,
-#   heutige Handelszeiten in mitteleuropäischer Zeit.
+#   v5.47 (Besitzer): nur noch Weltuhr (23 Städte in 4 Regionen, Flagge, Live-Zeit, Abstand, Tag / Nacht) — keine
+#   Sessions / „Next up“ / heutigen Handelszeiten mehr (die stehen schon in der Uhr). Zeit-Helfer (parts, offMin, tzName,
+#   z2) kommen weiter aus _CLOCK_HTML (_SESS_JS).
 _SESS_JS = _CLOCK_HTML[_CLOCK_HTML.index("  var C = ["):_CLOCK_HTML.index("  // ---------- Guilloché")]
-_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="3">
+_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="4">
 <style>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,"Source Sans 3",system-ui,sans-serif;
  color:#E6E9EE;-webkit-font-smoothing:antialiased}
-.rd{border-radius:16px;padding:14px 14px 10px;background:linear-gradient(180deg,#0d1016,#07090d);
+.rd{border-radius:16px;padding:14px 14px 12px;background:linear-gradient(180deg,#0d1016,#07090d);
  border:1px solid rgba(217,184,119,.24);box-shadow:inset 0 1px 0 rgba(255,236,190,.06)}
-.hd{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+.hd{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
  color:#D9B877;white-space:nowrap}
-.hd .tt{overflow:hidden;text-overflow:ellipsis}
-.hd .dot{width:7px;height:7px;border-radius:50%;background:#D9B877;box-shadow:0 0 8px rgba(217,184,119,.8)}
+.hd .dot{width:7px;height:7px;border-radius:50%;background:#D9B877;box-shadow:0 0 8px rgba(217,184,119,.8);flex:none}
 .hd .clk{margin-left:auto;font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#8d96a5;letter-spacing:0;
  text-transform:none}
-.ph{margin-top:10px;font-size:15px;font-weight:600;line-height:1.3}
-.ph small{display:block;font-size:11.5px;font-weight:400;color:#9AA3B2;margin-top:3px}
-.lq{display:flex;align-items:center;gap:9px;margin-top:10px}
-.lq .bars{display:flex;gap:3px}
-.lq .bars i{width:15px;height:6px;border-radius:2px;background:#232833;transition:background .4s}
-.lq .lv{font-size:11.5px;color:#C4CAD4}
-.sec{margin-top:13px;margin-bottom:2px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6E7787}
-.ev{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12.5px}
-.ev:last-child{border-bottom:0}
-.k{width:7px;height:7px;border-radius:50%;flex:none}
-.ev .t{color:#8d96a5;font:500 11px "JetBrains Mono",ui-monospace,monospace;min-width:40px;white-space:nowrap}
-.ev .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ev .n.ov{color:#D9B877}
-.ev .c{font:600 11.5px "JetBrains Mono",ui-monospace,monospace;color:#E6E9EE;white-space:nowrap}
-.ss{display:grid;grid-template-columns:auto 1fr auto;gap:5px 8px;align-items:center;font-size:12px;margin-top:6px}
-.ss .h{font:500 11.5px "JetBrains Mono",ui-monospace,monospace;color:#C4CAD4;text-align:right}
-.ss .x{color:#6E7787}
-.ft{margin-top:10px;font-size:10.5px;color:#5E6676;line-height:1.45}
-.wc{display:grid;grid-template-columns:1fr;margin-top:4px}
-.wr{display:flex;align-items:center;gap:9px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.045);font-size:12.5px}
+.sub{margin-top:4px;font-size:11.5px;color:#7E8796}
+.grp{margin:14px 0 2px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#B89A62;
+ display:flex;align-items:center;gap:8px}
+.grp::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(217,184,119,.28),transparent)}
+.wr{display:flex;align-items:center;gap:10px;height:40px;border-bottom:1px solid rgba(255,255,255,.045)}
 .wr:last-child{border-bottom:0}
-.wr img{width:20px;height:14px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12);flex:none}
-.wr .cn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wr .of{font:500 10.5px "JetBrains Mono",ui-monospace,monospace;color:#6E7787;min-width:44px;text-align:right}
-.wr .tm{font:600 12.5px "JetBrains Mono",ui-monospace,monospace;color:#E6E9EE;min-width:66px;text-align:right}
-.wr .dn{width:14px;text-align:center;font-size:11px;color:#D9B877}.wr .dn.n{color:#5E6676}
+.wr img{width:22px;height:15px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12);flex:none}
+.wr .nm{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.wr .nm b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr .nm i{font-style:normal;font-size:10.5px;color:#6E7787;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wr .tt{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.wr .tm{font:600 13px "JetBrains Mono",ui-monospace,monospace;color:#E6E9EE}
+.wr .mt{font:500 10.5px "JetBrains Mono",ui-monospace,monospace;color:#6E7787}
+.wr .mt .d{color:#D9B877}.wr .mt .n{color:#5E6676}
+.ft{margin-top:12px;font-size:10.5px;color:#5E6676;line-height:1.45}
 </style></head><body>
 <div class="rd">
-  <div class="hd"><span class="dot"></span><span class="tt">Global Session</span><span class="clk" id="clk"></span></div>
-  <div class="ph" id="ph"></div>
-  <div class="lq"><span class="bars" id="bars"><i></i><i></i><i></i><i></i><i></i></span><span class="lv" id="lv"></span></div>
-  <div class="sec">Next up</div><div id="evs"></div>
-  <div class="sec" id="ssh">Today</div><div class="ss" id="ss"></div>
-  <div class="sec">World clock</div><div class="wc" id="wc"></div>
-  <div class="ft">Regular hours · official holiday calendars · times in your local time · ☀ / ☾ = local day / night</div>
+  <div class="hd"><span class="dot"></span><span>World Clock</span><span class="clk" id="clk"></span></div>
+  <div class="sub" id="sub"></div>
+  <div id="wc"></div>
+  <div class="ft">Live local time in each city · offset to your time · ☀ day / ☾ night there</div>
 </div>
 <script>
 (function(){
   var NS = "http://www.w3.org/2000/svg";
 __SESS_JS__
+  // v5.47 (Besitzer): nur noch Weltuhr — keine Wiederholung der vier Uhr-Börsen (London, Frankfurt, New York, Tokio)
   var LTZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "Europe/Berlin";
   var DN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var BY = {}; C.forEach(function(c){ BY[c.id] = c; });
-  var LC = ["#3a4252", "#5B8DEF", "#2FA8FF", "#19C2AE", "#D9B877", "#F5B544"];
-  function spans(c, now, days){                 // Handelsabschnitte (UTC) ab heute (Börsendatum) für n Tage
-    var p = parts(c.tz, now), out = [];
-    for (var dd = -1; dd < days; dd++) {
-      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd);
-      g.list.forEach(function(L, i){
-        out.push({a: wallToUtc(c.tz, t.y, t.mo, t.d, L[0]), b: wallToUtc(c.tz, t.y, t.mo, t.d, L[1]), i: i, n: g.list.length});
-      });
-    }
-    return out;
-  }
-  function dayHull(c, now, days){               // pro Börsentag erster Beginn – letztes Ende (für Overlaps)
-    var p = parts(c.tz, now), out = [];
-    for (var dd = -1; dd < days; dd++) {
-      var t = addDays(p.y, p.mo, p.d, dd), g = segs(c, t.y, t.mo, t.d, t.wd), L = g.list;
-      if (L.length) out.push({a: wallToUtc(c.tz, t.y, t.mo, t.d, L[0][0]),
-        b: wallToUtc(c.tz, t.y, t.mo, t.d, L[L.length - 1][1])});
-    }
-    return out;
-  }
-  function lt(ms, now){                          // Uhrzeit in Nutzer-Ortszeit, anderer Tag mit Wochentag
-    var p = parts(LTZ, ms), q = parts(LTZ, now);
-    return (p.d !== q.d ? DN[p.wd] + " " : "") + z2(p.h) + ":" + z2(p.m);
-  }
-  var OVS = [{a: "FRA", b: "LON", n: "FRA × LDN"}, {a: "LON", b: "NYC", n: "LDN × NY"}];
-  function events(now){
-    var E = [];
-    C.forEach(function(c){
-      spans(c, now, 4).forEach(function(s){
-        E.push({t: s.a, n: c.name + (s.i > 0 ? " reopens" : " opens"), col: c.col});
-        E.push({t: s.b, n: c.name + (s.i < s.n - 1 ? " lunch break" : " closes"), col: c.col});
-      });
-    });
-    OVS.forEach(function(o){
-      var A = dayHull(BY[o.a], now, 4), B = dayHull(BY[o.b], now, 4);
-      A.forEach(function(x){ B.forEach(function(y){
-        var a = Math.max(x.a, y.a), b = Math.min(x.b, y.b);
-        if (b > a) { E.push({t: a, n: o.n + " overlap", ov: true}); E.push({t: b, n: o.n + " overlap ends", ov: true}); }
-      }); });
-    });
-    E = E.filter(function(e){ return e.t > now; }).sort(function(x, y){ return x.t - y.t; });
-    var seen = {}, out = [];
-    for (var i = 0; i < E.length && out.length < 4; i++) {
-      var k = E[i].t + E[i].n; if (seen[k]) continue; seen[k] = 1; out.push(E[i]);
-    }
-    return out;
-  }
-  function phase(S){
-    var o = function(id){ return S[id].open; };
-    if (o("LON") && o("NYC")) return ["London × New York overlap", "Peak liquidity — deepest order books of the day", 5];
-    var w = (o("NYC") ? 3 : 0) + (o("LON") ? 2 : 0) + (o("FRA") ? 1.5 : 0) + (o("TYO") ? 1.2 : 0) + (S.TYO.lunch ? .4 : 0);
-    var lv = w <= 0 ? 0 : w <= 1.3 ? 1 : w <= 2.6 ? 2 : w <= 3.6 ? 3 : 4;
-    if (o("FRA") && o("LON")) return ["Frankfurt + London open", "Europe sets the pace", lv];
-    if (o("NYC")) return ["New York open", "Europe has closed", lv];
-    if (o("LON") || o("FRA")) return [(o("LON") ? "London" : "Frankfurt") + " open", "Europe trading", lv];
-    if (o("TYO")) return ["Tokyo open", "Asia trading", lv];
-    if (S.TYO.lunch) return ["Tokyo lunch break", "Asia pauses", lv];
-    var wk = C.every(function(c){ return (S[c.id].why || "") === "Weekend"; });
-    return [wk ? "Weekend" : "Between sessions", "Thin liquidity until the next open", 0];
-  }
-  var LVN = ["Thin", "Low", "Moderate", "Elevated", "High", "Peak"];
-  // v5.45 (Besitzer): Weltstädte mit Flagge und Live-Uhrzeit (Flaggen von flagcdn.com, Alt-Text = Ländercode)
-  var CITY = [["sg", "Singapore", "Asia/Singapore"], ["hk", "Hong Kong", "Asia/Hong_Kong"], ["ae", "Dubai", "Asia/Dubai"],
-    ["us", "Chicago", "America/Chicago"], ["in", "Mumbai", "Asia/Kolkata"], ["kr", "Seoul", "Asia/Seoul"],
-    ["za", "Johannesburg", "Africa/Johannesburg"], ["mx", "Mexico City", "America/Mexico_City"],
-    ["br", "São Paulo", "America/Sao_Paulo"], ["ar", "Buenos Aires", "America/Argentina/Buenos_Aires"],
-    ["co", "Bogotá", "America/Bogota"], ["tr", "Istanbul", "Europe/Istanbul"], ["gr", "Athens", "Europe/Athens"],
-    ["fi", "Helsinki", "Europe/Helsinki"], ["au", "Sydney", "Australia/Sydney"]];
+  var G = [
+    ["Americas", [["us", "Los Angeles", "United States", "America/Los_Angeles"], ["us", "Chicago", "United States", "America/Chicago"],
+      ["mx", "Mexico City", "Mexico", "America/Mexico_City"], ["co", "Bogotá", "Colombia", "America/Bogota"],
+      ["ca", "Toronto", "Canada", "America/Toronto"], ["ar", "Buenos Aires", "Argentina", "America/Argentina/Buenos_Aires"],
+      ["br", "São Paulo", "Brazil", "America/Sao_Paulo"]]],
+    ["Europe", [["ch", "Zurich", "Switzerland", "Europe/Zurich"], ["gr", "Athens", "Greece", "Europe/Athens"],
+      ["fi", "Helsinki", "Finland", "Europe/Helsinki"], ["tr", "Istanbul", "Türkiye", "Europe/Istanbul"]]],
+    ["Middle East & Africa", [["eg", "Cairo", "Egypt", "Africa/Cairo"], ["za", "Johannesburg", "South Africa", "Africa/Johannesburg"],
+      ["sa", "Riyadh", "Saudi Arabia", "Asia/Riyadh"], ["ae", "Dubai", "United Arab Emirates", "Asia/Dubai"]]],
+    ["Asia-Pacific", [["in", "Mumbai", "India", "Asia/Kolkata"], ["id", "Jakarta", "Indonesia", "Asia/Jakarta"],
+      ["sg", "Singapore", "Singapore", "Asia/Singapore"], ["hk", "Hong Kong", "Hong Kong", "Asia/Hong_Kong"],
+      ["cn", "Shanghai", "China", "Asia/Shanghai"], ["kr", "Seoul", "South Korea", "Asia/Seoul"],
+      ["au", "Sydney", "Australia", "Australia/Sydney"], ["nz", "Auckland", "New Zealand", "Pacific/Auckland"]]]];
+  var $ = function(id){ return document.getElementById(id); };
   function offTxt(m){ if (!m) return "±0h"; var a = Math.abs(m), h = Math.floor(a / 60), r = a % 60;
     return (m > 0 ? "+" : "−") + h + (r ? ":" + z2(r) : "") + "h"; }
-  function buildWc(now){
-    var rows = CITY.map(function(c){ return {c: c, o: offMin(c[2], now)}; })
-      .sort(function(a, b){ return b.o - a.o; });
-    $("wc").innerHTML = rows.map(function(r){ var c = r.c;
-      return '<div class="wr"><img src="https://flagcdn.com/w40/' + c[0] + '.png" alt="" loading="lazy" ' +
-        'onerror="this.style.visibility=\'hidden\'"><span class="cn">' + c[1] + '</span><span class="dn" data-tz="' + c[2] + '"></span>' +
-        '<span class="of" data-tz="' + c[2] + '"></span><span class="tm" data-tz="' + c[2] + '"></span></div>';
+  function build(now){
+    $("wc").innerHTML = G.map(function(g){
+      var L = g[1].slice().sort(function(a, b){ return offMin(a[3], now) - offMin(b[3], now); });
+      return '<div class="grp">' + g[0] + '</div>' + L.map(function(c){
+        return '<div class="wr"><img src="https://flagcdn.com/w40/' + c[0] + '.png" alt="" loading="lazy" ' +
+          'onerror="this.style.visibility=\'hidden\'"><span class="nm"><b>' + c[1] + '</b><i>' + c[2] + '</i></span>' +
+          '<span class="tt"><span class="tm" data-tz="' + c[3] + '"></span><span class="mt" data-tz="' + c[3] +
+          '"></span></span></div>';
+      }).join("");
     }).join("");
     var im = document.querySelectorAll(".wr img");
     for (var i = 0; i < im.length; i++) im[i].addEventListener("load", fit);
   }
-  function tickWc(now){
-    var lo = offMin(LTZ, now), q = parts(LTZ, now);
-    document.querySelectorAll(".wr .tm").forEach(function(e){ var p = parts(e.dataset.tz, now);
-      e.textContent = (p.d !== q.d ? DN[p.wd] + " " : "") + z2(p.h) + ":" + z2(p.m) + ":" + z2(p.s); });
-    document.querySelectorAll(".wr .of").forEach(function(e){ e.textContent = offTxt(offMin(e.dataset.tz, now) - lo); });
-    document.querySelectorAll(".wr .dn").forEach(function(e){ var h = parts(e.dataset.tz, now).h, day = h >= 6 && h < 18;
-      e.textContent = day ? "☀" : "☾"; e.className = "dn" + (day ? "" : " n"); });
-  }
-  var $ = function(id){ return document.getElementById(id); };
-  var cache = {ev: "", ss: ""};
   function tick(){
-    var now = Math.floor(Date.now() / 1000) * 1000, S = {};
-    C.forEach(function(c){ S[c.id] = status(c, now); });
-    var lp = parts(LTZ, now);
-    $("clk").textContent = z2(lp.h) + ":" + z2(lp.m) + ":" + z2(lp.s);
-    var ph = phase(S);
-    $("ph").innerHTML = ph[0] + "<small>" + ph[1] + "</small>";
-    var bs = $("bars").children;
-    for (var i = 0; i < 5; i++) bs[i].style.background = i < ph[2] ? LC[ph[2]] : "#232833";
-    $("lv").textContent = LVN[ph[2]] + " liquidity";
-    var E = events(now);
-    $("evs").innerHTML = E.map(function(e){
-      return '<div class="ev"><span class="k" style="background:' + (e.ov ? "#D9B877" : e.col) + '"></span>' +
-        '<span class="t">' + lt(e.t, now) + '</span><span class="n' + (e.ov ? " ov" : "") + '">' + e.n + '</span>' +
-        '<span class="c">' + fmtCd((e.t - now) / 1000) + '</span></div>';
-    }).join("") || '<div class="ev"><span class="n">No session in the next days</span></div>';
-    var rows = C.map(function(c){
-      var st = S[c.id], d = st.day, p = st.p, txt;
-      if (!d.list.length) txt = '<span class="x">' + (d.hol ? "Holiday" : "Weekend") + '</span>';
-      else txt = d.list.map(function(L){
-        return lt(wallToUtc(c.tz, p.y, p.mo, p.d, L[0]), now).replace(/^\w+ /, "") + "–" +
-          lt(wallToUtc(c.tz, p.y, p.mo, p.d, L[1]), now).replace(/^\w+ /, "");
-      }).join(" · ");
-      var dot = st.open ? "#22AB94" : st.lunch ? "#F5B544" : "#3a4252";
-      return '<span class="k" style="background:' + dot + '"></span><span>' + c.name + '</span><span class="h">' + txt +
-        '</span>';
-    }).join("");
-    if (rows !== cache.ss) { cache.ss = rows; $("ss").innerHTML = rows; }
-    $("ssh").textContent = "Today's sessions · " + (tzName(LTZ, "en-GB", now) || "local time");
-    if (!$("wc").firstChild) buildWc(now);
-    tickWc(now);
+    var now = Math.floor(Date.now() / 1000) * 1000, q = parts(LTZ, now), lo = offMin(LTZ, now);
+    if (!$("wc").firstChild) build(now);
+    $("clk").textContent = z2(q.h) + ":" + z2(q.m) + ":" + z2(q.s) + " " + (tzName(LTZ, "en-GB", now) || "");
+    $("sub").textContent = "Your time · " + DN[q.wd] + " " + z2(q.d) + "." + z2(q.mo) + ".";
+    document.querySelectorAll(".wr .tm").forEach(function(e){ var p = parts(e.dataset.tz, now);
+      e.textContent = z2(p.h) + ":" + z2(p.m) + ":" + z2(p.s); });
+    document.querySelectorAll(".wr .mt").forEach(function(e){ var p = parts(e.dataset.tz, now), day = p.h >= 6 && p.h < 18;
+      e.innerHTML = DN[p.wd] + " · " + offTxt(offMin(e.dataset.tz, now) - lo) + ' <span class="' + (day ? "d" : "n") + '">' +
+        (day ? "☀" : "☾") + "</span>"; });
     fit();
   }
   function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); }
@@ -2005,8 +1907,7 @@ __SESS_JS__
   var lastH = 0;
   function fit(){ var h = Math.ceil(document.body.scrollHeight) + 2;
     if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } }
-  window.addEventListener("message", function(ev){ var d = ev.data || {};
-    if (d.type === "streamlit:render") fit(); });
+  window.addEventListener("message", function(ev){ var d = ev.data || {}; if (d.type === "streamlit:render") fit(); });
   send("streamlit:componentReady", {apiVersion: 1});
   tick(); setInterval(tick, 1000);
   window.addEventListener("resize", fit);
