@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.51"
+CHART_VERSION = "5.52"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.51"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.52"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,14 +1201,17 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="7">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap">
 <style>
 html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-system,sans-serif;color:#E6E9EE;
- -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+ -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden;
+ text-rendering:geometricPrecision;-webkit-text-size-adjust:100%}
+/* v5.52 (Besitzer): immer scharf, exakt ausgerichtet — Zifferblatt auf ganze Pixel gerastert (--cs / --pad per JS),
+   Rahmen nie abgeschnitten (iframe-Höhe aus scrollHeight), SVG ohne Kantenglättungs-Verschiebung */
 *{box-sizing:border-box}
 /* v5.36 / v5.38 — dunkle Glasfläche, Zonen-Glows (London Königsblau, Tokio Indigo, New York Azur, Frankfurt Petrol),
    Guilloché-Rosette, langsamer Lichtschimmer. Nur transform / opacity animiert (GPU, schont den iPad-Akku). */
@@ -1233,7 +1236,8 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
  rgba(120,170,255,.035) 94%,transparent 100%);animation:spin 26s linear infinite}
 @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 .inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px}
-.case{position:relative;width:min(100%,720px);aspect-ratio:1/1;border-radius:50%;padding:2.3%;
+.case{position:relative;width:var(--cs,min(100%,720px));height:var(--cs,auto);aspect-ratio:1/1;border-radius:50%;
+ padding:var(--pad,2.3%);flex:0 0 auto;
  background:radial-gradient(circle at 30% 20%,rgba(255,238,196,.42),transparent 40%),
   radial-gradient(circle at 74% 84%,rgba(12,6,0,.5),transparent 46%),
   repeating-conic-gradient(rgba(255,234,186,.2) 0 .9deg,rgba(38,20,4,.34) .9deg 1.8deg),
@@ -1243,18 +1247,18 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   inset 0 0 0 1px rgba(255,228,168,.55),inset 0 3px 4px rgba(255,240,205,.35),inset 0 -4px 6px rgba(0,0,0,.55)}
 .case::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
  background:repeating-conic-gradient(from -.7deg,rgba(28,15,2,.8) 0 1.4deg,transparent 1.4deg 30deg)}
-.dial{position:absolute;inset:2.3%;border-radius:50%;
+.dial{position:absolute;inset:var(--pad,2.3%);border-radius:50%;
  background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.06),transparent 58%),
   repeating-linear-gradient(45deg,#0c0e12 0 3px,#14171c 3px 6px),
   repeating-linear-gradient(-45deg,rgba(0,0,0,.35) 0 3px,transparent 3px 6px);
  background-blend-mode:normal,normal,multiply;
  box-shadow:0 0 0 1.5px rgba(222,186,118,.75),0 0 0 3.5px rgba(26,15,3,.85),
   inset 0 0 0 2px rgba(0,0,0,.65),inset 0 10px 30px rgba(0,0,0,.75),inset 0 -6px 18px rgba(255,255,255,.04)}
-.halos{position:absolute;inset:2.3%;border-radius:50%;overflow:hidden;pointer-events:none}
+.halos{position:absolute;inset:var(--pad,2.3%);border-radius:50%;overflow:hidden;pointer-events:none}
 .halo{position:absolute;width:46.1%;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
  mix-blend-mode:screen;will-change:transform,opacity;animation:halo 5.5s ease-in-out infinite alternate}
 @keyframes halo{0%{opacity:.5;transform:translate(-50%,-50%) scale(.97)}100%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}}
-#sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#sv{position:absolute;inset:0;width:100%;height:100%;overflow:visible;shape-rendering:geometricPrecision}
 #sv text{font-family:Inter,system-ui,sans-serif}
 /* Info-Karten: je Börse eine, gleiche Anordnung wie die Sub-Uhren */
 .cards{width:min(100%,720px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -1756,9 +1760,23 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 
   // ---------- Streamlit-Anbindung (eigene Komponente: neue Werte ohne Neuladen des iframes)
   function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); } catch (e) {} }
-  var lastH = 0;
-  function fit(){ var h = Math.ceil(document.getElementById("wrap").getBoundingClientRect().height) + 2;
-    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } }
+  var lastH = 0, lastCs = 0, fitRaf = 0;
+  function snap(){      // Zifferblatt auf gerade ganze Pixel (kein Verschwimmen, keine halben Pixel-Verschiebungen)
+    var w = document.documentElement.clientWidth || document.body.clientWidth || 0;
+    if (w < 40) return;
+    var cs = Math.max(260, Math.min(720, Math.floor((w - 20) / 2) * 2));
+    if (cs === lastCs) return;
+    lastCs = cs;
+    var st = document.documentElement.style;
+    st.setProperty("--cs", cs + "px"); st.setProperty("--pad", Math.round(cs * 0.023) + "px");
+  }
+  function fitNow(){
+    fitRaf = 0; snap();
+    var w = document.getElementById("wrap"), h = Math.ceil(Math.max(w.getBoundingClientRect().height, w.scrollHeight)) + 2;
+    if (h < 240) return;                                   // Zwischenzustand beim Umbau nie als Höhe senden
+    if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); }
+  }
+  function fit(){ if (!fitRaf) fitRaf = requestAnimationFrame(fitNow); }
   window.addEventListener("message", function(ev){
     var d = ev.data || {};
     if (d.type !== "streamlit:render") return;
@@ -1771,7 +1789,9 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   drawQuotes();
   requestAnimationFrame(frame);
   send("streamlit:componentReady", {apiVersion: 1});
-  setTimeout(fit, 60);
+  snap(); setTimeout(fit, 60); setTimeout(fit, 400); setTimeout(fit, 1500);
+  window.addEventListener("orientationchange", function(){ setTimeout(fit, 120); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
 </script></body></html>"""
 

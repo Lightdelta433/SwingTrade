@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.51"
+APP_VERSION = "5.52"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1947,6 +1947,10 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .ltq-box{margin-top:14px;padding:12px 14px 12px 10px;border-radius:10px;border:1px solid rgba(245,181,68,.45);
  background:radial-gradient(130% 160% at 0% 0%,rgba(245,181,68,.13),rgba(245,181,68,0) 58%),#111317;
  box-shadow:inset 3px 0 0 #F5B544,0 10px 28px rgba(0,0,0,.25)}
+.ltq-box.big{min-height:210px;display:flex;flex-direction:column;justify-content:center;padding:22px 20px 20px 16px}
+.ltq-box.big .ltq{padding:6px 6px 2px 10px}
+.ltq-box.big .ltq-txt{font-size:20px;line-height:1.55}
+.ltq-box.big .ltq-by{font-size:14px}
 /* v5.18 — Forex & News: rechte News-Spalte so hoch wie die linke (Top-Meldungen), die Liste scrollt darin */
 .st-key-fx_news_row [data-testid="stColumn"],
 .st-key-fx_news_row [data-testid="stColumn"] div:has(.st-key-fx_news){display:flex;flex-direction:column;flex:1 1 auto}
@@ -2760,13 +2764,11 @@ def render_sidebar():
     try:
         acct = bk.demo_get(_me())
         eq = float((acct.get("eq") or [[0, acct["start"]]])[-1][1])
-        run = sum(1 for b in acct.get("bots") or [] if b.get("on"))
         ch_ = (eq / float(acct["start"]) - 1) * 100
         body += (f'<a class="side-card" target="_self" href="{link(sec="Demo")}"><span class="sc-k">Demo · '
                  f'{esc(acct.get("name") or "Account")}</span>'
                  f'<b class="mono">{money(eq, acct["ccy"], 0)}</b><span style="color:{col(ch_)};font-size:11.5px;'
-                 f'font-weight:700">{pct(ch_)}</span><span class="sc-b"><i class="{"on" if run else ""}"></i>'
-                 f'{run} bot{"" if run == 1 else "s"} running</span></a>')
+                 f'font-weight:700">{pct(ch_)}</span></a>')   # v5.52 (Besitzer): "N bots running" entfernt
     except Exception:
         pass
     with sb:
@@ -5793,9 +5795,16 @@ def _fund_rest(b, fq, fy_labels, k_y, f, r):
         with st.container(border=True):
             H('<div class="panel-title">Shareholder Returns</div><div class="muted small">Buybacks + dividends, '
               'billions</div>')
-            plot(bar_fig(yrs, [("Buybacks", [abs(v) / 1e9 if en._ok(v) else None for v in f["buyback"]], ACCENT),
-                               ("Dividends", [abs(v) / 1e9 if en._ok(v) else None for v in f["dividends_paid"]],
-                                WARN)],
+            try:                    # v5.52 (Besitzer): Lücken und neuere Jahre (2024–2026) aus SEC-Zahlen
+                sh_y, sh_b, sh_d = en.sh_returns(f, b.get("basis"))
+            except Exception:
+                sh_y, sh_b, sh_d = [], [], []
+            if not sh_y:            # keine SEC-Werte → wie bisher die Yahoo-Jahre
+                sh_y = yrs
+                sh_b = [abs(v) if en._ok(v) else None for v in f["buyback"]]
+                sh_d = [abs(v) if en._ok(v) else None for v in f["dividends_paid"]]
+            plot(bar_fig(sh_y, [("Buybacks", [v / 1e9 if en._ok(v) else None for v in sh_b], ACCENT),
+                                ("Dividends", [v / 1e9 if en._ok(v) else None for v in sh_d], WARN)],
                          height=220, suffix=" bn", barmode="stack"), key="v_sh")
     with st.container(border=True):
         # v5.47 (Besitzer): fehlende Werte zuerst aus den Jahreszahlen nachrechnen, sonst Zeile ausblenden (kein „–“)
@@ -11093,7 +11102,7 @@ def render_forex():
         with r:
             with st.container(border=True, key="fx_news"):
                 H('<div class="muted small" style="margin-bottom:2px">Latest headlines · click one → opens on the '
-                  'source website · scroll for more</div>')
+                  'source website</div>')
 
                 def _spark(it, sc):
                     th = safe_url(it.get("thumb"))
@@ -12388,6 +12397,35 @@ _NAV_JS = """<script>
       });
       (function watch(){ var a = app(); if (a) mo.observe(a, {attributes: true, attributeOldValue: true,
         attributeFilter: ['data-test-script-state']}); else setTimeout(watch, 300); })();
+      // v5.52 (Besitzer): Forex & News — so viele Schlagzeilen, wie ganz in das Kästchen passen; Rest-Platz verteilt
+      function fitNews(){
+        var L = D.querySelector('.st-key-fx_news_list');
+        if (!L) return;
+        var rows = Array.prototype.slice.call(L.querySelectorAll('a.nw'));
+        if (!rows.length) return;
+        rows.forEach(function(r){ r.style.display = ''; r.style.paddingTop = ''; r.style.paddingBottom = ''; });
+        L.style.overflowY = 'hidden';
+        var H = L.clientHeight, top = L.getBoundingClientRect().top;
+        if (H < 160) { L.style.overflowY = ''; return; }
+        var n = 0, used = 0;
+        for (var i = 0; i < rows.length; i++) {
+          var b = rows[i].getBoundingClientRect().bottom - top;
+          if (b <= H) { n = i + 1; used = b; } else break;
+        }
+        if (n < 1) return;
+        for (var j = n; j < rows.length; j++) rows[j].style.display = 'none';
+        var pad = Math.floor(Math.max(0, H - used) / n / 2);
+        if (pad > 0) for (var k = 0; k < n; k++) {
+          var cs = W.getComputedStyle(rows[k]);
+          rows[k].style.paddingTop = (parseFloat(cs.paddingTop) + pad) + 'px';
+          rows[k].style.paddingBottom = (parseFloat(cs.paddingBottom) + pad) + 'px';
+        }
+      }
+      var fnT = null;
+      function fitSoon(){ if (fnT) clearTimeout(fnT); fnT = setTimeout(fitNews, 160); }
+      new MutationObserver(fitSoon).observe(D.body, {childList: true, subtree: true});
+      W.addEventListener('resize', fitSoon); W.addEventListener('orientationchange', fitSoon);
+      fitSoon();
     } + ')();';
     D.head.appendChild(s);
   } catch (e) {}
@@ -13238,10 +13276,11 @@ def render_peer_editor(b, sym):
                 st.rerun()
 
 
-def _quote_card(kick, text, pills, by="Warren Buffett"):
-    """v5.35: Buffett-Zitatkarte (gelber 1-px-Rahmen, Anführungszeichen oben rechts, gelbe Pills) — Valuation."""
+def _quote_card(kick, text, pills, by="Warren Buffett", big=False):
+    """v5.35: Buffett-Zitatkarte (gelber 1-px-Rahmen, Anführungszeichen oben rechts, gelbe Pills) — Valuation.
+    v5.52: big=True füllt die Karte großzügig (mehr Höhe, größere Schrift, Inhalt mittig)."""
     tags = "".join(f'<span class="on">{esc(p)}</span>' for p in pills)
-    return (f'<div class="ltq-box"><div class="ltq"><div class="ltq-mark">“</div>'
+    return (f'<div class="ltq-box{" big" if big else ""}"><div class="ltq"><div class="ltq-mark">“</div>'
             f'<div class="ltq-kick">{esc(kick)}</div><div class="ltq-txt">“{esc(text)}”</div>'
             f'<div class="ltq-foot"><span class="ltq-by">— {esc(by)}</span><span class="ltq-tags">{tags}</span>'
             f'</div></div></div>')
@@ -13482,8 +13521,8 @@ def render_value_cycle(b):
                 H('<div class="muted">Not enough data for a comparison.</div>')
             # v5.51 (Besitzer): Buffett-Zitat direkt unter „<Aktie> and S&P 500“ — in derselben Karte, ruhig, kein
             #   eigener Block mehr zwischen den Abschnitten (vorher `.qmid` vor dem Forward-P/E-Vergleich)
-            H(f'<div class="vq-in"><span class="vq-t">“{esc(md.VAL_QUOTE_WONDERFUL)}”</span>'
-              f'<span class="vq-by">— Warren Buffett</span></div>')
+            # v5.52 (Besitzer): Karte füllt den Platz großzügig, gleiches Gelb (#F5B544) und Stil wie die übrigen Zitate
+            H(_quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ["Wonderful company", "Fair price"], big=True))
     c3, c4 = st.columns([1.15, 1], gap="medium")
     with c3:
         with st.container(border=True):

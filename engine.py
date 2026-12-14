@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.51"
+ENGINE_VERSION = "5.52"
 NAN = float("nan")
 
 
@@ -2759,6 +2759,48 @@ def yoy(series):
         a, b = series[i - 1], series[i]
         out.append(((b / a - 1) * 100) if (a == a and b == b and a > 0) else NAN)
     return out
+
+
+def sh_returns(f, basis):
+    """v5.52 — Shareholder Returns je Geschäftsjahr: Yahoo-Jahre, Lücken aus SEC (Jahreswerte), neuere Jahre und
+    die letzten 12 Monate aus SEC. Rückgabe (labels, buybacks, dividends) in USD (positiv) — None = kein Wert."""
+    f = f or {}
+    an_ = (basis or {}).get("annual") or {}
+    its = (basis or {}).get("items") or {}
+    sb_, sd_ = an_.get("buyback") or {}, an_.get("divpaid") or {}
+
+    def near(m, ts):
+        for e_, v in m.items():
+            try:
+                if abs((pd.Timestamp(e_) - ts).days) <= 25:
+                    return abs(float(v))
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def ok(x):
+        return x is not None and x == x
+    cols = []                                   # (Zeitpunkt, Label, buyback, dividend)
+    for i, ts in enumerate(f.get("dates") or []):
+        bb, dv = f["buyback"][i], f["dividends_paid"][i]
+        bb = abs(bb) if ok(bb) else near(sb_, ts)
+        dv = abs(dv) if ok(dv) else near(sd_, ts)
+        cols.append((ts, str(ts.year), bb, dv))
+    last = cols[-1][0] if cols else None
+    for e_ in sorted(set(list(sb_) + list(sd_))):               # SEC-Geschäftsjahre nach dem letzten Yahoo-Jahr
+        ts = pd.Timestamp(e_)
+        if last is not None and (ts - last).days > 25:
+            cols.append((ts, str(ts.year), near(sb_, ts), near(sd_, ts)))
+            last = ts
+    tb, td = its.get("bb_ttm"), its.get("div_ttm")
+    m_ = re.search(r"(\d{4}-\d{2}-\d{2})", str((tb or td or {}).get("as_of") or ""))
+    if m_ and "last 12" in str((tb or td or {}).get("as_of") or ""):
+        ts = pd.Timestamp(m_.group(1))
+        if last is None or (ts - last).days > 60:
+            cols.append((ts, f"{ts.year} TTM", abs(tb["val"]) if tb else None, abs(td["val"]) if td else None))
+    cols = [c for c in cols if ok(c[2]) or ok(c[3])][-6:]
+    return ([c[1] for c in cols], [c[2] if ok(c[2]) else None for c in cols],
+            [c[3] if ok(c[3]) else None for c in cols])
 
 
 def fin_ratios(f, detail=None):

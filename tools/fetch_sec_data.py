@@ -94,7 +94,7 @@ def main(out_dir, prev_dir=None):
             fl = []
         acc = fl[0]["acc"] if fl else None
         age = (now - time.mktime(time.strptime(prev["t"], "%Y-%m-%dT%H:%MZ"))) / 86400 if prev and prev.get("t") else 99
-        if prev and acc and prev.get("acc") == acc and age < MAX_AGE_DAYS:
+        if prev and acc and prev.get("acc") == acc and age < MAX_AGE_DAYS and prev.get("v", 1) >= 2:   # v5.52: Format 2
             rec = prev
             stats["kept"] += 1
         else:
@@ -112,7 +112,7 @@ def main(out_dir, prev_dir=None):
                 else:
                     continue
             else:
-                rec = {"v": 1, "t": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "ticker": t, "cik": cik,
+                rec = {"v": 2, "t": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "ticker": t, "cik": cik,
                        "acc": acc, "q": _clean(md.sec_pack(q)) if (q or {}).get("src") == "real" else None,
                        "rb": _clean(rb) if (rb or {}).get("src") == "real" else None}
                 stats["new"] += 1

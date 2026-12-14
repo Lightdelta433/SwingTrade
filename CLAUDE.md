@@ -230,6 +230,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `get_valuation.__wrapped__`, ≤ every 5 min per symbol, else `_val_disk` copy marked `src="disk"`), and renders
   nothing — not even header / "Edit peers" — when map, table and Forward P/E all lack data (a custom peer list
   without data is reset to the automatic peers).
+- v5.52 (owner): world clock — `snap()` in `_CLOCK_HTML` writes `--cs` (even integer px, ≤ 720) and `--pad` so the
+  dial sits on whole pixels; `fit()` sends the iframe height from `scrollHeight` (ignores < 240 px); look unchanged.
+  Shareholder Returns: `en.sh_returns(f, basis)` merges Yahoo years, SEC annual `buyback` / `divpaid` (new
+  `_SEC_Q_CONCEPTS`, `get_latest_basis` → `annual` + `bb_ttm` / `div_ttm`) and a "<year> TTM" column; mirror files
+  carry `v: 2`. Sidebar demo card has no bot count. Forex & News list: `fitNews()` in `_NAV_JS` hides rows that do not
+  fit `.st-key-fx_news_list` and spreads the free height as row padding (no scrolling). The Buffett "wonderful company"
+  card is `_quote_card(..., big=True)` (`.ltq-box.big`, gold #F5B544 like the other quotes).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

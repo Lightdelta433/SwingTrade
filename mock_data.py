@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.51"
+DATA_VERSION = "5.52"
 
 try:
     import yfinance as yf
@@ -4363,6 +4363,9 @@ _SEC_Q_CONCEPTS = {
     "da": ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet",
            "DepreciationAndAmortization"],
     "dil_shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"],
+    # v5.52: Shareholder Returns für die jüngsten Jahre (Yahoo liefert 2024+ oft nicht)
+    "buyback": ["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"],
+    "divpaid": ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends", "PaymentsOfOrdinaryDividends"],
 }
 # Bilanço (an) değerleri: yalnızca "end" tarihi olur
 _SEC_INSTANT = {
@@ -6206,10 +6209,11 @@ def get_latest_basis(t):
         if sec.get("via") == "Alpha Vantage":          # v5.28: yedek kaynak adıyla
             tag = "Alpha Vantage quarterly statements"
         for k, m in (("rev_ttm", "revenue"), ("op_ttm", "op_income"), ("ni_ttm", "net_income"), ("ocf_ttm", "ocf"),
-                     ("capex_ttm", "capex"), ("da_ttm", "da")):
+                     ("capex_ttm", "capex"), ("da_ttm", "da"), ("bb_ttm", "buyback"), ("div_ttm", "divpaid")):
             x = _sec_ttm(ser.get(m))
             if x:
-                put(k, abs(x["val"]) if k == "capex_ttm" else x["val"], f'{x["kind"]} to {x["end"]}', tag)
+                put(k, abs(x["val"]) if k in ("capex_ttm", "bb_ttm", "div_ttm") else x["val"],
+                    f'{x["kind"]} to {x["end"]}', tag)
         ds = ser.get("dil_shares") or {}
         q = [(pd.Timestamp(e_), v) for (s_, e_), v in ds.items()
              if (pd.Timestamp(e_) - pd.Timestamp(s_)).days <= 100]
@@ -6233,7 +6237,8 @@ def get_latest_basis(t):
             end = max(x["end"] for x in debt)
             put("debt", sum(x["val"] for x in debt if x["end"] == end), f"as of {end}",
                 f'SEC {debt[0].get("form") or "filing"} balance sheet')
-        out["annual"] = {"revenue": _sec_annual(ser.get("revenue")), "op_income": _sec_annual(ser.get("op_income"))}
+        out["annual"] = {"revenue": _sec_annual(ser.get("revenue")), "op_income": _sec_annual(ser.get("op_income")),
+                         "buyback": _sec_annual(ser.get("buyback")), "divpaid": _sec_annual(ser.get("divpaid"))}
         out["src"] = "sec"
     # Yahoo'nun çeyrek bilançosu (şirketin raporundan): toplam borç ve nakit — SEC etiketleri eksikse
     if _HAS_YF and ("debt" not in out["items"] or "cash" not in out["items"]):
