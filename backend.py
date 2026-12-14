@@ -38,7 +38,7 @@ try:
 except Exception:  # pragma: no cover
     requests = None
 
-BACKEND_VERSION = "5.50"
+BACKEND_VERSION = "5.51"
 
 # v5.19 — importlib.reload (App lädt nach einem Update die Module selbst neu, ohne „Reboot app“): Laufzeit-Zustand
 #   bleibt erhalten — Datenspeicher, Sperren, Monitor-Thread, Einmal-Codes, Posteingang, letzte Aufträge, Broker-Hooks.

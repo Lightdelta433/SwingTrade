@@ -220,6 +220,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (left) so low yields are not squeezed. `render_value_peers`: map card only when `peer_scatter` returns a figure,
   Multiples Comparison only with ≥ 2 companies that have a value (rows without any value dropped); one card alone
   takes the full width; no "Not enough peer multiples" / "Could not build a peer list" texts; `_cell` hides "n/a".
+- v5.51 (owner): live intraday candles — `chart_tail_live` (5-s fragment under the Markets chart, container
+  `ch_tail`, only for 1m–1h and while `_tail_open`) calls `md.get_live_tail` (Yahoo chart API, range 1d, 4-s shared
+  cache, last candle pulled to `meta.regularMarketPrice`) and posts `{type:"pulse:tail"}` to every `pulse_chart`
+  iframe. `pulse_chart` `onTail` / `mergeTail` tweens the live candle, appends new ones, follows the right edge,
+  extends SMA / RSI (`extendInd`) and re-merges the last tail after every `applyArgs`; `countdown()` draws the bar's
+  remaining time under the last-price tag. The Buffett "wonderful company" quote sits inside the "<sym> and S&P 500"
+  card (`.vq-in`), no `.qmid` block. `render_value_peers` first calls `md.peer_refill` (second fetch via
+  `get_valuation.__wrapped__`, ≤ every 5 min per symbol, else `_val_disk` copy marked `src="disk"`), and renders
+  nothing — not even header / "Edit peers" — when map, table and Forward P/E all lack data (a custom peer list
+  without data is reset to the automatic peers).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

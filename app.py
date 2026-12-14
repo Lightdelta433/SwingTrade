@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.50"
+APP_VERSION = "5.51"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1086,6 +1086,11 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 /* v5.45 — Buffett-Zitat mittig vor dem Forward-P/E-Vergleich */
 .qmid{display:flex;justify-content:center;margin:26px 0 18px}
 .qmid>*{width:min(100%,720px);margin:0 !important}
+/* v5.51 — Buffett-Zitat ruhig in der Karte „<Aktie> and S&P 500“ (dünne Goldkante, kein eigener Block) */
+.vq-in{margin:14px 0 2px;padding:4px 0 4px 12px;border-left:2px solid rgba(217,184,119,.75);display:flex;
+ flex-direction:column;gap:5px}
+.vq-in .vq-t{font-size:13px;line-height:1.5;font-style:italic;color:#C9CED6}
+.vq-in .vq-by{font-size:11.5px;color:#D9B877;letter-spacing:.02em}
 .an-list>.an-ci:first-child{border-top:0}
 .an-cl{min-width:0;display:flex;flex-direction:column;gap:2px}
 .an-cl b{font-size:13px;color:#ECEEF1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2043,6 +2048,8 @@ body.pnav::before{content:"";position:fixed;z-index:1000002;top:0;left:0;right:0
  background:linear-gradient(90deg,rgba(16,227,154,0),rgba(16,227,154,.9) 50%,rgba(16,227,154,0));background-size:45% 100%;
  background-repeat:no-repeat;animation:pnbar 1.1s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes pnbar{from{background-position:-50% 0}to{background-position:150% 0}}
+/* v5.51 — unsichtbarer Live-Kerzen-Bote unter dem Chart (nimmt keinen Platz ein) */
+.st-key-ch_tail{position:absolute !important;width:1px !important;height:0 !important;overflow:hidden;pointer-events:none}
 .navbar a,.stButton button,[data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-segmented_control"]{
  transition:color .2s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
 @media (hover:hover) and (pointer:fine){
@@ -2641,6 +2648,53 @@ else:
     pulse_live = _pulse_live_impl
 
 
+# v5.51 (Besitzer: 1-Minuten-Kerzen sollen sich live und flüssig bewegen, auch rund um die New Yorker Eröffnung) —
+#   ein 5-s-Fragment holt nur die letzten Kerzen (md.get_live_tail, 4 s gemeinsamer Cache) und reicht sie per
+#   postMessage an das laufende Chart-iframe weiter. Das Chart selbst wird dabei nicht neu gesendet (kein Flackern,
+#   Zoom / Verschiebung bleiben); es zieht die aktuelle Kerze weich nach und hängt neue Minuten an.
+_TAIL_JS = """<script>(function(){try{var m=__MSG__,P=window.parent.document;
+P.querySelectorAll('iframe').forEach(function(f){var s=(f.getAttribute('src')||'')+' '+(f.getAttribute('title')||'');
+if(s.indexOf('pulse_chart')<0)return;try{f.contentWindow.postMessage(m,'*');}catch(e){}});}catch(e){}})();</script>"""
+
+
+def _tail_open(sym):
+    """Lohnt sich das Nachladen gerade? Krypto / FX / Futures immer; Auslandsbörsen immer (Cache begrenzt die Last);
+    US-Werte und Indizes während der regulären Sitzung (1 Minute Vorlauf, 2 Minuten Nachlauf)."""
+    s_ = str(sym).upper()
+    if s_.endswith(("-USD", "-USDT", "-EUR", "=X", "=F")) or ("." in s_ and not s_.startswith("^")):
+        return True
+    try:
+        now = pd.Timestamp.now(tz=md.ET)
+        h_ = md.us_hours(now)
+        m_ = now.hour * 60 + now.minute
+        return bool(h_) and h_[0] - 1 <= m_ <= h_[1] + 2
+    except Exception:
+        return False
+
+
+def _chart_tail_body(sym, tf):
+    tfn = ch.norm_tf(tf)
+    spec = ch.INTERVALS.get(tfn) or {}
+    if not spec.get("src") or spec.get("agg") or not _tail_open(sym):
+        return
+    try:
+        bars = md.get_live_tail(sym, spec["src"][1])
+    except Exception:
+        bars = []
+    if bars:
+        msg = json.dumps({"type": "pulse:tail", "sym": sym, "interval": tfn, "bars": bars}).replace("</", "<\\/")
+        components.html(_TAIL_JS.replace("__MSG__", msg), height=0)
+
+
+if _frag0 is not None:
+    try:
+        chart_tail_live = _frag0(run_every=5)(_chart_tail_body)
+    except TypeError:
+        chart_tail_live = None
+else:
+    chart_tail_live = None
+
+
 def account_body():
     H(f'<div style="font-size:13px;font-weight:800">Account</div>'
       f'<div class="muted small">Local session · <span class="mono">{esc(SID)}</span></div>'
@@ -3099,6 +3153,9 @@ def render_chart_panel(sym):
     if note:
         H(f'<div class="muted small" style="color:{WARN};margin:4px 0">{esc(note)}</div>')
     render_big_chart(sym, tf, height=CHART_H, tf_key="w_tf", lb=lb)
+    if chart_tail_live is not None and ch.is_intraday(ch.norm_tf(tf)) and intr:     # v5.51: Live-Kerzen
+        with st.container(key="ch_tail"):
+            chart_tail_live(sym, tf)
     earnings_card(sym, d, cur)        # v4.1: grafiğin hemen altında, kompakt
     with st.expander("Chart controls · period statistics"):
         H(f'<div style="display:flex;flex-wrap:wrap;gap:6px 20px;font-size:12px;margin:2px 0 6px 0">'
@@ -13216,11 +13273,17 @@ def _is_fin(d, sym=None):
 
 def render_value_peers(b, sym):
     vals, peers, pm = b["vals"], b["peers"], b["pm"]
-    H('<div class="sec-head" style="margin-top:18px"><span class="sec-no">03</span>'
-      '<h3>Versus Peers</h3><span class="muted">Above the line: expensive for its growth</span></div>')
-    render_peer_editor(b, sym)
     if not peers:
         return
+    # v5.51 (Besitzer): fehlende Peer-Kennzahlen gezielt nachladen (md.peer_refill: ein zweiter Abruf pro leerem Peer,
+    #   am Cache vorbei, sonst die letzte gute Kopie von der Platte); danach die Mediane neu bilden
+    try:
+        if md.peer_refill(vals, [sym] + list(peers)):
+            for k in list(pm):
+                xs = [vals[p][k] for p in peers if p in vals and en._ok(vals[p].get(k)) and vals[p][k] > -1e6]
+                pm[k] = float(np.median(xs)) if xs else float("nan")
+    except Exception:
+        pass
     # v5.50 (Besitzer): Karte / Tabelle nur, wenn genug belastbare Werte da sind — sonst kein leerer Kasten und keine
     #   Hinweis-Leiche; steht nur eine der beiden, nimmt sie die volle Breite. Firmen ganz ohne Kennzahl fallen weg.
     fig, smode = peer_scatter(sym, vals, peers)
@@ -13230,6 +13293,23 @@ def render_value_peers(b, sym):
              and any(en._ok(vals[t].get(k)) for t in shown_)]
     shown_ = [t for t in shown_ if any(en._ok(vals[t].get(k)) for k in cols_)]
     show_mult = bool(cols_) and len(shown_) >= 2 and len([t for t in shown_ if t != sym]) >= 1
+    names = [t for t in [sym] + list(peers) if vals.get(t)]
+    order = sorted([t for t in names if en._ok(vals[t].get("fwd_pe")) and vals[t]["fwd_pe"] > 0],
+                   key=lambda t: vals[t]["fwd_pe"])
+    # v5.51 (Besitzer): kommt trotz Nachladen nichts Belastbares zusammen, entfällt der ganze Abschnitt — samt
+    #   Überschrift und „Edit peers“ (keine Peer-Zeile ohne Grafik)
+    if fig is None and not show_mult and len(order) < 2:
+        if (ss.get("peer_ovr") or {}).get(sym):      # eigene Liste ohne Daten → automatische Peers (sonst gesperrt)
+            po_ = dict(ss.get("peer_ovr") or {})
+            po_.pop(sym, None)
+            ss.peer_ovr = po_
+            ss.pop(f"peer_txt_{sym}", None)
+            st.toast("No data came back for your peer list — switched back to the automatic peers.")
+            st.rerun()
+        return
+    H('<div class="sec-head" style="margin-top:18px"><span class="sec-no">03</span>'
+      '<h3>Versus Peers</h3><span class="muted">Above the line: expensive for its growth</span></div>')
+    render_peer_editor(b, sym)
     if fig is not None and show_mult:
         c1, c2 = st.columns([1, 1.25], gap="medium")
     else:
@@ -13263,6 +13343,8 @@ def render_value_peers(b, sym):
                          + "".join(_cell(v.get(k), pm.get(k), *_PSPEC[k], mark=_vmark(v, k), why=_nm(v, k))
                                    for k in cols_)
                          + "</tr>")
+                if v.get("src") == "disk":
+                    marks_.add("disk")
                 for k_ in cols_:
                     mk_ = _vmark(v, k_)
                     if mk_:
@@ -13287,6 +13369,8 @@ def render_value_peers(b, sym):
                 leg_.append("† fallback: analysts' next-year EPS growth, or EV/sales in place of P/S")
             if "nm" in marks_:
                 leg_.append("loss / neg. growth = the ratio is not meaningful for negative earnings or growth")
+            if "disk" in marks_:
+                leg_.append("some peers show their last saved figures — the source did not answer just now")
             H(f'<div class="muted small" style="margin-top:6px">{" · ".join(leg_)}</div>')
             me = vals.get(sym, {})
             note = ""          # v5.50: ohne Vergleichswerte kein Hinweistext
@@ -13314,14 +13398,9 @@ def render_value_peers(b, sym):
                   f'of recent years</span></div><div class="muted small">Band {tr(band["low"], 1)}x – '
                   f'{tr(band["high"], 1)}x, median {tr(band["median"], 1)}x '
                   f'({min(band["years"])}–{max(band["years"])}).</div>')
-    names = [t for t in [sym] + list(peers) if vals.get(t)]
-    # v5.45 (Besitzer): Buffett-Zitat etwas tiefer, exakt mittig direkt vor dem Forward-P/E-Vergleich
-    H('<div class="qmid">' + _quote_card("On quality", md.VAL_QUOTE_WONDERFUL, ("Wonderful company", "Fair price"))
-      + '</div>')
+    # v5.51 (Besitzer): das Buffett-Zitat steht jetzt direkt unter „<Aktie> and S&P 500“ (render_value_cycle)
     # v4.4: "Growth and Net Margin" kaldırıldı — ileriye dönük F/K karşılaştırması tam genişlikte
     # v5.47 (Besitzer): nur Firmen mit Forward-P/E zeigen (keine leeren „n/a“-Balken); unter 2 Werten keine Karte
-    order = sorted([t for t in names if en._ok(vals[t].get("fwd_pe")) and vals[t]["fwd_pe"] > 0],
-                   key=lambda t: vals[t]["fwd_pe"])
     if len(order) < 2:
         return
     with st.container(border=True):
@@ -13401,6 +13480,10 @@ def render_value_cycle(b):
                       f'<b style="color:{col(diff)}">{tr(diff, 1)} points</b>.</div>')
             else:
                 H('<div class="muted">Not enough data for a comparison.</div>')
+            # v5.51 (Besitzer): Buffett-Zitat direkt unter „<Aktie> and S&P 500“ — in derselben Karte, ruhig, kein
+            #   eigener Block mehr zwischen den Abschnitten (vorher `.qmid` vor dem Forward-P/E-Vergleich)
+            H(f'<div class="vq-in"><span class="vq-t">“{esc(md.VAL_QUOTE_WONDERFUL)}”</span>'
+              f'<span class="vq-by">— Warren Buffett</span></div>')
     c3, c4 = st.columns([1.15, 1], gap="medium")
     with c3:
         with st.container(border=True):

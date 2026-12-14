@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.50">
+<meta name="pulse-ui" content="5.51">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -287,7 +287,103 @@ function send(kind,payload){
 window.addEventListener("message",function(e){
   const d=e.data||{};
   if(d.type==="streamlit:render") applyArgs(d.args||{});
+  else if(d.type==="pulse:tail") onTail(d);
 });
+
+/* ---------------------------------------------------------------- v5.51: Live-Kerzen (TradingView-Gefühl)
+   Python schickt alle ~5 s die letzten Kerzen (Yahoo-Chart-API) per postMessage. Die laufende Kerze gleitet weich zum
+   neuen Kurs (~320 ms), neue Minuten werden angehängt und die Ansicht läuft mit, wenn sie am rechten Rand stand.
+   Ein späterer voller Rerun mit älteren (zwischengespeicherten) Daten springt nicht zurück: der letzte Tail wird
+   nach jedem applyArgs erneut eingemischt. */
+function onTail(d){
+  if(!S.ready||d.sym!==S.sym||d.interval!==S.interval||!Array.isArray(d.bars)) return;
+  S.tail={sym:d.sym,interval:d.interval,bars:d.bars};
+  mergeTail(d.bars,true);
+}
+function mergeTail(rows,anim){
+  const B=S.bars; if(!B.length||!rows||!rows.length) return false;
+  let changed=false, added=0, tw=null;
+  for(const r of rows){
+    if(!r||r.length<5||!(r[4]>0)) continue;
+    const nb={t:r[0],o:r[1],h:r[2],l:r[3],c:r[4],v:r[5]||0}, L=B[B.length-1];
+    if(nb.t>L.t){ B.push(nb); added++; changed=true; continue; }
+    for(let k=B.length-1;k>=Math.max(0,B.length-12);k--){
+      const b=B[k]; if(b.t!==nb.t) continue;
+      if(b.c!==nb.c||b.h!==nb.h||b.l!==nb.l||b.v!==nb.v){
+        if(anim&&k===B.length-1&&!added){ tw={b:b,from:b.c,to:nb.c}; b.o=nb.o; b.h=Math.max(nb.h,b.c); b.l=Math.min(nb.l,b.c); b.v=nb.v; }
+        else { b.o=nb.o; b.h=nb.h; b.l=nb.l; b.c=nb.c; b.v=nb.v; }
+        changed=true;
+      }
+      break;
+    }
+  }
+  if(!changed) return false;
+  extendInd(B.length-added-1);
+  if(added){
+    const v=S.view;
+    if(v&&v.b>=B.length-added-1){ v.a+=added; v.b+=added; if(S.fitSig){ S.fitSig[0]+=added; S.fitSig[1]+=added; } }
+  }
+  S.ha=heikin(B);
+  if(tw){
+    const t0=performance.now(), b=tw.b, H0=b.h, L0=b.l, hiT=Math.max(H0,tw.to), loT=Math.min(L0,tw.to);
+    if(S.tween) cancelAnimationFrame(S.tween);
+    const step=function(now){
+      const k=Math.min(1,(now-t0)/320), e=1-Math.pow(1-k,3);
+      b.c=tw.from+(tw.to-tw.from)*e; b.h=Math.max(H0,b.c); b.l=Math.min(L0,b.c);
+      if(k>=1){ b.c=tw.to; b.h=hiT; b.l=loT; S.tween=null; } else S.tween=requestAnimationFrame(step);
+      S.ha=heikin(B);
+      reqDraw();
+    };
+    S.tween=requestAnimationFrame(step);
+  } else reqDraw();
+  return true;
+}
+/* Gleitende Durchschnitte und RSI für die neuen / laufenden Kerzen im Browser fortschreiben (der volle Satz kommt mit
+   dem nächsten Rerun vom Server); andere Indikatoren bleiben bis dahin am letzten Serverwert stehen. */
+function extendInd(from){
+  const B=S.bars, n=B.length, ind=S.ind||{}; from=Math.max(0,from);
+  for(const k in ind){
+    const a=ind[k]; if(!Array.isArray(a)) continue;
+    const m=/^sma(\d+)$/.exec(k);
+    if(m){
+      const p=+m[1];
+      for(let i=from;i<n;i++){
+        if(i<p-1){ a[i]=a[i]==null?null:a[i]; continue; }
+        let sum=0; for(let j=i-p+1;j<=i;j++) sum+=B[j].c;
+        a[i]=sum/p;
+      }
+    } else if(k==="rsi"){
+      const L=(S.cfg.rsi&&S.cfg.rsi.len)||14; if(n<=L+1) continue;
+      let g=0,l=0;
+      for(let i=1;i<=L;i++){ const d=B[i].c-B[i-1].c; if(d>0) g+=d; else l-=d; }
+      g/=L; l/=L;
+      for(let i=L+1;i<n;i++){
+        const d=B[i].c-B[i-1].c;
+        g=(g*(L-1)+(d>0?d:0))/L; l=(l*(L-1)+(d<0?-d:0))/L;
+        if(i>=from) a[i]=l===0?100:100-100/(1+g/l);
+      }
+    } else {
+      while(a.length<n) a.push(null);
+    }
+  }
+}
+/* Restzeit bis zum Schluss der laufenden Kerze (mm:ss bzw. h:mm:ss) — nur gün içi, nur für die aktuelle Kerze */
+function barStep(){
+  const B=S.bars, n=B.length; if(n<3) return 0;
+  let m=Infinity; for(let i=Math.max(1,n-8);i<n;i++){ const d=B[i].t-B[i-1].t; if(d>0&&d<m) m=d; }
+  return isFinite(m)?m:0;
+}
+function countdown(){
+  if(!S.intraday||!S.bars.length) return "";
+  const st=barStep(), L=S.bars[S.bars.length-1]; if(!st) return "";
+  const left=L.t+st-Date.now(); if(left<=0||left>st) return "";
+  const s_=Math.floor(left/1000), h=Math.floor(s_/3600), m=Math.floor(s_%3600/60), sec=s_%60;
+  const z=function(x){ return (x<10?"0":"")+x; };
+  return h?h+":"+z(m)+":"+z(sec):z(m)+":"+z(sec);
+}
+setInterval(function(){
+  if(S.ready&&S.intraday&&!document.hidden&&!S.drag) reqDraw();
+},1000);
 
 function applyArgs(a){
   setPalette(!!a.light);
@@ -310,6 +406,8 @@ function applyArgs(a){
     S.sel=null; S.undo=[]; S.redo=[];
   }
   S.rev=dataRev;
+  if(S.tail&&S.tail.sym===S.sym&&S.tail.interval===S.interval) mergeTail(S.tail.bars,false);
+  else S.tail=null;
   S.ha=heikin(S.bars);
   buildPanes();
   S.height=fitHeight(a);
@@ -753,6 +851,13 @@ function drawScales(){
     }
     ctx.fillStyle=t.bg; roundRect(S.plotW+2,top,PSW-4,TAG_H,3); ctx.fill();
     ctx.fillStyle=t.fg; ctx.fillText(t.text,S.plotW+7,t.ry+0.5);
+    if(t.kind==="last"){            // v5.51: Restzeit der laufenden Kerze unter dem Kurs (wie TradingView)
+      const cd=countdown();
+      if(cd&&top+TAG_H+16<=pp.top+pp.h){
+        ctx.fillStyle="#2A2F37"; roundRect(S.plotW+2,top+TAG_H,PSW-4,15,3); ctx.fill();
+        ctx.save(); ctx.font="10.5px sans-serif"; ctx.fillStyle="#C9D1DC"; ctx.fillText(cd,S.plotW+7,top+TAG_H+8); ctx.restore();
+      }
+    }
     S.drawn.push({kind:"tag:"+t.kind,text:t.text,x:S.plotW+2,y:top,w:PSW-4,h:TAG_H,
                   tw:ctx.measureText(t.text).width});
   }

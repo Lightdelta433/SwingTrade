@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.50 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.51 · Backtest Lab v1.6.1
+
+## Neu in v5.51 (Deutsch) — Live-Kerzen, Buffett-Zitat unter dem S&P-Vergleich, Versus Peers mit Nachladen
+
+**Dateien:** `app.py`, `mock_data.py` (`get_live_tail`, `peer_refill`, `_val_disk`), `pulse_chart/index.html`
+(Meta 5.51), übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Markets-Chart (1m bis 1h): Ein 5-s-Fragment holt nur die letzten Kerzen über die Yahoo-Chart-API (4 s gemeinsamer
+  Cache) und schickt sie per postMessage ins laufende Chart. Die aktuelle Kerze gleitet weich zum neuen Kurs, neue
+  Minuten werden angehängt, die Ansicht läuft am rechten Rand mit; SMA und RSI werden im Browser fortgeschrieben.
+  Unter dem Kursetikett steht die Restzeit der Kerze (mm:ss) wie bei TradingView. US-Werte während der regulären
+  Sitzung (inkl. Eröffnung), Krypto / FX / Futures / Auslandsbörsen immer. Zoom und Verschiebung bleiben erhalten.
+* Valuation: Das Buffett-Zitat „wonderful company at a fair price“ steht ruhig in der Karte „<Aktie> and S&P 500“
+  (dünne Goldkante) statt als eigener Block vor dem Forward-P/E-Vergleich.
+* Versus Peers: Leere Peers werden ein zweites Mal abgerufen (am Cache vorbei, höchstens alle 5 min je Symbol), sonst
+  zeigt Pulse die letzte gespeicherte Kopie (`.pulse_data/vals/`, im Legendentext erwähnt). Karte und Tabelle stehen
+  wieder nebeneinander, sobald Daten da sind. Kommt nichts Belastbares zusammen, entfällt der ganze Abschnitt samt
+  „Edit peers“; eine eigene Peer-Liste ohne Daten wird auf die automatischen Peers zurückgesetzt.
 
 ## Neu in v5.50 (Deutsch) — ruhiges Logo, Dividendenrendite-Chart voll ausgefahren, keine leeren Peer-Kästen
 
