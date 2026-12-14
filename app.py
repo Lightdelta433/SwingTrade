@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.53"
+APP_VERSION = "5.54"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -2692,7 +2692,7 @@ def _chart_tail_body(sym, tf):
 
 if _frag0 is not None:
     try:
-        chart_tail_live = _frag0(run_every=5)(_chart_tail_body)
+        chart_tail_live = _frag0(run_every=3)(_chart_tail_body)   # v5.54: 3 s (Yahoo-Cache 4 s) → Kerze bewegt sich öfter
     except TypeError:
         chart_tail_live = None
 else:

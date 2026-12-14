@@ -241,6 +241,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (Safari / iPad drew horizontal streaks between the dials); `.halos` is clipped with `clip-path`, halos pulse in
   opacity only. `fitNews()` (`_NAV_JS`) now handles both `fx_news_list` and `mk_news_list`; `get_watchlist_news` fetches
   6 per ticker for 8 tickers so the tall Watchlist News card fills.
+- v5.54 (owner): minute charts — `pulse_chart` `fitView` shows only as many candles as fit at ~6 px (`wantBars`, min 60,
+  never all 2700 of 7 days of 1m); `resize()` keeps the candle width in pixels and the right edge when the width changes
+  (fullscreen on / off), so nothing is squeezed left and no black void appears; right margin for price tags ≤ 16 % of the
+  plot for intraday; `autoScale` counts SMA lines only within half a candle range of the candles; the live candle tweens
+  1.4 s; `chart_tail_live` runs every 3 s.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
