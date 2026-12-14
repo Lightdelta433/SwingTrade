@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.49"
+APP_VERSION = "5.50"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4843,6 +4843,7 @@ def _cell(v, med, dec=1, lower_better=True, suffix="", mark="", why=""):
     kaynak (v5.28). why: değer anlamsızsa nedeni ('loss', 'neg. growth' …) çizgi yerine küçük yazıyla."""
     if not en._ok(v):
         # v5.47 (Besitzer): ohne Grund (loss, neg. EBITDA …) bleibt die Zelle leer statt „n/a“
+        why = "" if str(why).strip().lower() in ("n/a", "na", "—", "-", "none") else why     # v5.50
         return (f'<td style="color:{MUT};font-size:10.5px;white-space:nowrap" title="not meaningful / not reported">'
                 f'{esc(why)}</td>')
     c, bg = TXT, "transparent"
@@ -11130,7 +11131,9 @@ ENTRY_CSS = ("<style>"
 _ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
 # v5.45 (Besitzer): Logo-Badge mit endlos laufender EKG-Linie + sanftem Mint-Glow / Ring-Impuls (nur CSS, kein Rerun)
 #   v5.47 (Besitzer): Linie kräftig grün mit Glow, darüber ein heller Schimmer, der durchläuft; Logo exakt mittig
-ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i><i class="ering"></i><i class="ering r2"></i>'
+#   v5.50 (Besitzer: zu hektisch): die nach außen laufenden Ring-Wellen (`.ering`) sind entfernt; Kreis, Puls-Linie
+#   innen und der weiche Glow bleiben (Glow ohne Skalierung, nur ruhige Deckkraft)
+ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i>'
                    '<i class="eshine"></i>'
                    '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
                    '<circle cx="28" cy="28" r="26" stroke="#1F5F49" stroke-width="1.5"></circle>'
@@ -11149,7 +11152,6 @@ ENTRY_ANIM_CSS = (
     ".elogo i{position:absolute;inset:0;border-radius:50%;pointer-events:none}"
     ".elogo .eglow{inset:-18px;background:radial-gradient(circle closest-side,rgba(16,227,154,.42),"
     "rgba(16,185,129,0) 72%);opacity:.6}"
-    ".elogo .ering{border:1.5px solid rgba(16,227,154,.6);opacity:0}"
     ".elogo .ekg{opacity:0}"
     # v5.48: feiner Schimmer, der um den Ring läuft; Lichtkegel im Raum; atmende Fläche unter der Linie
     ".elogo .eshine{z-index:2;background:conic-gradient(from 0deg,rgba(167,243,208,0) 0 72%,rgba(167,243,208,.95) 86%,"
@@ -11172,9 +11174,7 @@ ENTRY_ANIM_CSS = (
     "@media (prefers-reduced-motion:no-preference){"
     ".elogo .ekg{opacity:1;stroke-dasharray:22 78;animation:ekgrun 1.9s cubic-bezier(.45,0,.55,1) infinite}"
     ".elogo .ekb{animation:ekbeat 1.9s ease-in-out infinite}"
-    ".elogo .eglow{animation:eglow 1.9s ease-in-out infinite}"
-    ".elogo .ering{animation:ering 1.9s cubic-bezier(.22,.61,.36,1) infinite}"
-    ".elogo .ering.r2{animation-delay:.95s}"
+    ".elogo .eglow{animation:eglow 3.8s ease-in-out infinite}"
     ".entry-bg .eb-bars{animation:ebscroll 70s linear infinite}"
     ".entry-bg .eb-tick{animation:ebscroll 38s linear infinite}"
     ".entry-bg .eb-line{animation:ebfloat 14s ease-in-out infinite}"
@@ -11195,8 +11195,7 @@ ENTRY_ANIM_CSS = (
     "@keyframes ebglow{0%,100%{opacity:.85}50%{opacity:1}}"
     "@keyframes ekgrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
     "@keyframes ekbeat{0%,100%{opacity:.82}40%{opacity:1}}"
-    "@keyframes eglow{0%,100%{opacity:.4;transform:scale(.92)}40%{opacity:1;transform:scale(1.06)}}"
-    "@keyframes ering{0%{opacity:.6;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.5)}}"
+    "@keyframes eglow{0%,100%{opacity:.45}50%{opacity:.75}}"
     "@keyframes ebscroll{from{transform:translateX(0)}to{transform:translateX(-1440px)}}"
     "@keyframes ebfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}"
     "@keyframes ebrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
@@ -12466,18 +12465,23 @@ def yield_fig(divst, tnx_w, height=560):
     fig = go.Figure(go.Scatter(x=ys.index, y=ys.values, mode="lines", name="Dividend yield (TTM)",
                                line=dict(color=UP, width=2), hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
     vals = [float(v) for v in ys.values if en._ok(v)]
+    # v5.50 (Besitzer: Kurve unten „eingeklemmt“, z. B. META 0,3 % gegen 10Y 4–5 %): die Dividendenrendite füllt die
+    #   linke Achse allein; die US-10Y-Rendite läuft auf einer eigenen linken Achse (gleiche Einheit, eigener Maßstab)
+    t2 = False
     if tnx_w is not None and len(tnx_w):
         t_ = tnx_w[tnx_w.index >= ys.index[0]]
         if len(t_):
-            fig.add_trace(go.Scatter(x=t_.index, y=t_.values, mode="lines", name="US 10Y yield",
-                                     line=dict(color=MUT, width=1.3, dash="dot"),
-                                     hovertemplate="%{x|%b %Y}: %{y:.2f}%<extra></extra>"))
-            vals += [float(v) for v in t_.values if en._ok(v)]
+            fig.add_trace(go.Scatter(x=t_.index, y=t_.values, mode="lines", name="US 10Y yield (left axis)",
+                                     line=dict(color=MUT, width=1.3, dash="dot"), yaxis="y2",
+                                     hovertemplate="%{x|%b %Y}: %{y:.2f}% (US 10Y)<extra></extra>"))
+            t2 = True
     zones = [(divst["y_p75"], "cheap zone", UP), (divst["y_med"], "median", MUT), (divst["y_p25"], "expensive zone", DOWN)]
     zones = sorted([z for z in zones if en._ok(z[0])], key=lambda z: -z[0])
     vals += [z[0] for z in zones]
     lo, hi = (min(vals), max(vals)) if vals else (0.0, 1.0)
-    ppu = (height - 60) / max(1e-9, (hi - lo) * 1.1)          # Pixel pro Prozentpunkt (geschätzt)
+    pad = max((hi - lo) * 0.12, hi * 0.04, 0.02)
+    lo, hi = max(0.0, lo - pad), hi + pad
+    ppu = (height - 60) / max(1e-9, hi - lo)                  # Pixel pro Prozentpunkt (feste Achse)
     placed = []                                                # (Seite, Mitte der Beschriftung in px)
     for v, lab, c_ in zones:
         px_ = (hi - v) * ppu
@@ -12492,10 +12496,15 @@ def yield_fig(divst, tnx_w, height=560):
         fig.add_hline(y=v, line=dict(color=c_, width=1, dash="dash"), annotation_text=f"{lab} {tr(v)}%",
                       annotation_position=pos, annotation_font=dict(color=c_, size=12),
                       annotation_bgcolor="rgba(10,11,13,.72)")
-    fig.update_yaxes(ticksuffix="%", tickfont=dict(size=11))
+    fig.update_yaxes(ticksuffix="%", tickfont=dict(size=11), range=[lo, hi])
     fig.update_layout(legend=dict(orientation="h", y=1.06, x=0),
                       hoverlabel=dict(font=dict(size=13), bgcolor="#14171C", bordercolor="#2A2F37"))
-    return _layout(fig, height, legend=True, margin=dict(l=2, r=4, t=30, b=2))
+    out = _layout(fig, height, legend=True, margin=dict(l=40 if t2 else 2, r=4, t=30, b=2))
+    if t2:      # Dividendenrendite rechts (wie alle Pulse-Charts), US 10Y auf der linken Zusatzachse
+        out.update_layout(yaxis2=dict(overlaying="y", side="left", showgrid=False, ticksuffix="%", tickformat=".1f",
+                                      nticks=6,
+                                      tickfont=dict(size=10, color=MUT), zeroline=False, fixedrange=True))
+    return out
 
 
 def debt_fig(f, height=260):
@@ -13140,8 +13149,9 @@ def render_peer_editor(b, sym):
         v = b["vals"].get(t) or {}
         nm = v.get("name") or md.company_name(t)
         names.append(f"{t} ({nm})" if nm and nm != t else t)
-    H(f'<div class="muted small" style="margin:0 0 6px">Peer source: <b>{esc(b.get("peer_src") or "—")}</b>'
-      f' · {esc(", ".join(names)) or "—"}</div>')
+    if names:      # v5.50: keine „—“-Platzhalter
+        src_ = f'Peer source: <b>{esc(b["peer_src"])}</b> · ' if b.get("peer_src") else "Peers: "
+        H(f'<div class="muted small" style="margin:0 0 6px">{src_}{esc(", ".join(names))}</div>')
     with st.expander("Edit peers"):
         H('<div class="muted small">Separate with commas. Foreign exchanges use the Yahoo symbol: SK Hynix '
           '<span class="mono">000660.KS</span>, Samsung <span class="mono">005930.KS</span>, Nanya '
@@ -13210,33 +13220,35 @@ def render_value_peers(b, sym):
       '<h3>Versus Peers</h3><span class="muted">Above the line: expensive for its growth</span></div>')
     render_peer_editor(b, sym)
     if not peers:
-        H('<div class="muted">Could not build a peer list for this symbol.</div>')
         return
-    c1, c2 = st.columns([1, 1.25], gap="medium")
-    with c1:
-        with st.container(border=True):
+    # v5.50 (Besitzer): Karte / Tabelle nur, wenn genug belastbare Werte da sind — sonst kein leerer Kasten und keine
+    #   Hinweis-Leiche; steht nur eine der beiden, nimmt sie die volle Breite. Firmen ganz ohne Kennzahl fallen weg.
+    fig, smode = peer_scatter(sym, vals, peers)
+    shown_ = [t for t in [sym] + list(peers) if vals.get(t)]
+    # v5.45 (Besitzer): Spalte ohne einen einzigen belastbaren Wert fällt weg; bei Banken / Fintechs EV/EBITDA
+    cols_ = [k for k in _PCOLS if not (k == "ev_ebitda" and _is_fin(b["d"], sym))
+             and any(en._ok(vals[t].get(k)) for t in shown_)]
+    shown_ = [t for t in shown_ if any(en._ok(vals[t].get(k)) for k in cols_)]
+    show_mult = bool(cols_) and len(shown_) >= 2 and len([t for t in shown_ if t != sym]) >= 1
+    if fig is not None and show_mult:
+        c1, c2 = st.columns([1, 1.25], gap="medium")
+    else:
+        c1 = c2 = st.container()
+    if fig is not None:
+        with c1, st.container(border=True):
             H('<div class="sec-head"><h3 style="font-size:15px">Growth / Multiple Map</h3>'
               '<span class="muted small" style="margin-left:auto">Circle size = market cap</span></div>')
-            fig, smode = peer_scatter(sym, vals, peers)
-            if fig is not None:
-                plot(fig, key="v_scatter")
-                H('<div class="muted small">' + ('Horizontal: forward EPS growth (next fiscal-year estimate ÷ trailing 12 '
-                  'months) · Vertical: forward P/E.' if smode == "eps" else 'Too few analyst EPS forecasts — shown on '
-                  'sales instead: horizontal revenue growth, vertical P/S.')
-                  + ' The dashed line is the peers\' average trend.</div>')
-            else:
-                H('<div class="muted small" style="padding:8px 0">The map needs growth and a multiple for at least three '
-                  'companies — Yahoo and SEC returned too few for this peer group. Add peers under “Edit peers”.</div>')
-    with c2:
-        with st.container(border=True):
+            plot(fig, key="v_scatter")
+            H('<div class="muted small">' + ('Horizontal: forward EPS growth (next fiscal-year estimate ÷ trailing 12 '
+              'months) · Vertical: forward P/E.' if smode == "eps" else 'Too few analyst EPS forecasts — shown on '
+              'sales instead: horizontal revenue growth, vertical P/S.')
+              + ' The dashed line is the peers\' average trend.</div>')
+    if show_mult:
+        with c2, st.container(border=True):
             H('<div class="sec-head"><h3 style="font-size:15px">Multiples Comparison</h3>'
               '<span class="muted small" style="margin-left:auto">Coloured against the peer median</span>'
               '</div>')
             rows, marks_ = "", set()
-            shown_ = [t for t in [sym] + list(peers) if vals.get(t)]
-            # v5.45 (Besitzer): Spalte ohne einen einzigen belastbaren Wert fällt weg; bei Banken / Fintechs EV/EBITDA
-            cols_ = [k for k in _PCOLS if not (k == "ev_ebitda" and _is_fin(b["d"], sym))
-                     and any(en._ok(vals[t].get(k)) for t in shown_)]
             for t in shown_:
                 v = vals.get(t)
                 me = " me" if t == sym else ""
@@ -13277,7 +13289,7 @@ def render_value_peers(b, sym):
                 leg_.append("loss / neg. growth = the ratio is not meaningful for negative earnings or growth")
             H(f'<div class="muted small" style="margin-top:6px">{" · ".join(leg_)}</div>')
             me = vals.get(sym, {})
-            note = "Not enough peer multiples for a comparison."
+            note = ""          # v5.50: ohne Vergleichswerte kein Hinweistext
             if en._ok(me.get("fwd_pe")) and en._ok(pm.get("fwd_pe")) and pm["fwd_pe"]:
                 prem = (me["fwd_pe"] / pm["fwd_pe"] - 1) * 100
                 if abs(prem) < 3:
@@ -13293,7 +13305,8 @@ def render_value_peers(b, sym):
                                  else " It trades at a discount despite above-median growth — worth a closer look."
                                  if (prem < 0 and daha)
                                  else " The discount fits its low growth.")
-            H(f'<div class="gtext">{esc(note)}</div>')
+            if note:
+                H(f'<div class="gtext">{esc(note)}</div>')
             band = b["band"]
             if band and band.get("pctile") is not None:
                 H(f'<div class="planrow"><span class="l">Versus its own history</span>'
