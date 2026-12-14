@@ -1,4 +1,22 @@
-# Pulse — Market Dashboard (Streamlit) · v5.47 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.48 · Backtest Lab v1.6.1
+
+## Neu in v5.48 (Deutsch) — mehr Bewegung, weichere Übergänge, Cheap Companies ohne „None“
+
+**Dateien:** `app.py`, `mock_data.py` (`get_value_stocks`), übrige Module nur Versionsnummer, `pulse_chart/index.html`
+(Meta 5.48), `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Startseite: um den Logo-Ring läuft ein feiner Licht-Schimmer, ein schräger Lichtkegel gleitet langsam durch den
+  Raum, die Fläche unter der grünen Linie atmet, die Linie selbst glüht leicht auf und ab. Formular und Footer
+  bleiben ruhig.
+* Übergänge: Beim Reiterwechsel / Neuladen werden alte Inhalte nur leicht gedimmt (statt fast grau); Lade-Platzhalter
+  schimmern weich statt grauer Blöcke; neue Zeilen, Charts und Komponenten blenden sanft ein.
+* Mikro-Interaktionen: „live data“-Punkt pulsiert; KPI-/Kennzahl-Karten, Analysten-Karten, Index-Kacheln u. a.
+  heben sich mit Maus leicht an (goldener Glow), auf dem iPad gibt es beim Tippen ein kurzes Eindrück-Feedback.
+  Animiert werden nur Deckkraft und Transform (kein Ruckeln), `prefers-reduced-motion` wird beachtet.
+* Long Term – Cheap Companies: EPS-Wachstum aus Forward-/TTM-EPS des Screeners, fehlende Marge / Wachstum / PEG aus
+  der Peer-Bewertung (Yahoo → SEC), PEG notfalls Forward-P/E ÷ Wachstum. Was dann noch fehlt, bleibt eine leere Zelle
+  statt „None“; ganz leere Spalten fallen weg.
+* Fair Value (IREN u. a.): die robuste Blend-Logik aus v5.47 bleibt die Grundlage.
 
 ## Neu in v5.47 (Deutsch) — englische Startseite, lebendiger Hintergrund, robuster Fair Value, World Clock
 

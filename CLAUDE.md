@@ -196,6 +196,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (OCF / net income, last buyback / dividend), rows without a value hidden, balance-sheet ratios hidden for `_is_fin`.
   Forward P/E Comparison plots only companies with a value (card hidden below 2). `_cell` shows an empty cell instead
   of "n/a" (reasons like "loss" stay). `render_revenue_mix` renders nothing without SEC segment data.
+- Motion (v5.48, owner — "more life, no jank on iPad"): global CSS animates only opacity / transform. Stale elements
+  stay at opacity .9 (no grey flash), `stSkeleton` shimmers, `stHorizontalBlock` / Plotly / component iframes fade in
+  on mount (opacity only — a transform would break `position:fixed` children like `.entry-bg`). `src_chip("real")` has
+  a pulsing `.lvdot`. Card classes (`.kpi`, `.tile`, `.an-card`, `.idx`, …) lift with a gold glow on hover only
+  under `(hover:hover) and (pointer:fine)`; touch gets `:active` scale. Bordered `st.container`s have no stable
+  selector in Streamlit 1.68 (same testid as plain blocks) — style our own HTML classes instead. Login adds `.eshine`
+  (conic shimmer around the ring), `.eb-beam` (light cone), breathing `.eb-area` / `.eb-main`.
+- Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
+  growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
+  instead of "None") and drops all-empty columns.
 - Login (v5.47, owner): footer (`imprint_html`) in English — Imprint / Disclaimer / Data & Privacy, legal references
   kept. Logo centred, EKG line strong green (`.ekb` glow) with a running highlight (`.ekg`); background `_entry_bg`:
   bars and a second price line scroll endlessly (`ebscroll`, two seamless copies, `_eb_wave` periodic), main line
