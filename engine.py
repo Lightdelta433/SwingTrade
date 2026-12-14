@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.50"
+ENGINE_VERSION = "5.51"
 NAN = float("nan")
 
 

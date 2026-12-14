@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.50"
+DATA_VERSION = "5.51"
 
 try:
     import yfinance as yf
@@ -632,6 +632,55 @@ def get_intraday(t, period="5d", interval="5m"):
     df = pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
     df.attrs["src"] = "none"
     return df
+
+
+# v5.51 (Besitzer: 1-Minuten-Kerzen sollen sich live bewegen, auch zur New Yorker Eröffnung) — nur die letzten Kerzen
+#   über die Yahoo-Chart-API (eine kleine Anfrage, ohne yfinance), 4 s gemeinsam für alle Nutzer zwischengespeichert.
+#   Die laufende Kerze wird mit dem letzten Kurs (meta.regularMarketPrice) nachgezogen. Liefert [[ms, o, h, l, c, v], …]
+#   oder [] — nie Beispieldaten.
+import threading as _threading  # noqa: E402
+_TAIL = globals().get("_TAIL") or {}
+_TAIL_LOCK = globals().get("_TAIL_LOCK") or _threading.Lock()
+
+
+def get_live_tail(t, interval="1m", n=6, ttl=4.0):
+    key, now = (t, interval), time.time()
+    with _TAIL_LOCK:
+        c = _TAIL.get(key)
+        if c and now - c[0] < ttl:
+            return c[1]
+        _TAIL[key] = (now, c[1] if c else [])          # gleichzeitige Aufrufe warten nicht auf dieselbe Anfrage
+    out = []
+    if _HAS_REQ:
+        for host in ("query1", "query2"):
+            try:
+                r = requests.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{t}", headers=_HEADERS,
+                                 timeout=4, params={"range": "1d", "interval": interval, "includePrePost": "false"})
+                res = ((((r.json() or {}).get("chart") or {}).get("result")) or [None])[0]
+                if not res or not res.get("timestamp"):
+                    continue
+                ts = res["timestamp"]
+                q = (((res.get("indicators") or {}).get("quote")) or [{}])[0]
+                o_, h_, l_, c_, v_ = (q.get(k) or [] for k in ("open", "high", "low", "close", "volume"))
+                for i in range(min(len(ts), len(c_)))[-n:]:
+                    vals = [o_[i] if i < len(o_) else None, h_[i] if i < len(h_) else None,
+                            l_[i] if i < len(l_) else None, c_[i]]
+                    if any(x is None for x in vals):
+                        continue
+                    vol = v_[i] if i < len(v_) and v_[i] is not None else 0
+                    out.append([int(ts[i]) * 1000] + [round(float(x), 6) for x in vals] + [float(vol)])
+                meta = res.get("meta") or {}
+                lp, lt = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+                if out and lp and lt and int(lt) * 1000 >= out[-1][0]:
+                    b = out[-1]
+                    b[4] = round(float(lp), 6)
+                    b[2], b[3] = max(b[2], b[4]), min(b[3], b[4])
+                break
+            except Exception:
+                continue
+    with _TAIL_LOCK:
+        _TAIL[key] = (time.time(), out)
+    return out
 
 
 def add_emas(df, periods=(20, 50, 100, 200)):
@@ -3466,6 +3515,8 @@ def get_valuation(t):
         _val_alt(t, out)
     except Exception:
         pass
+    if not _val_empty(out) and not out.get("stale"):          # v5.51: letzte gute Kopie für peer_refill
+        _val_disk(t, out)
     return out
 
 
@@ -3511,6 +3562,71 @@ def _val_alt(t, out):
     for k in ("pe", "fwd_pe", "ev_ebitda", "growth", "net_margin", "ps", "roe"):
         if not _okv(out.get(k)) and k not in nm:
             nm[k] = "n/a"
+
+
+# v5.51 (Besitzer: Peer-Daten gezielt nachladen, sonst Abschnitt sauber ausblenden) — letzte gute Kennzahlen je
+#   Symbol auf der Platte (`.pulse_data/vals/`), zweiter Abruf für leere Peers höchstens alle 5 Minuten je Symbol.
+_VAL_DIR = os.path.join(os.path.dirname(_DIV_DIR), "vals")
+_VAL_NUM = ("market_cap", "pe", "fwd_pe", "peg", "ev_ebitda", "growth", "rev_growth", "net_margin", "ev_sales", "ps",
+            "roe", "eps_ttm", "eps_fwd")
+_REFILL_AT = globals().get("_REFILL_AT") or {}
+
+
+def _val_empty(v):
+    return not any(_okv((v or {}).get(k)) for k in ("market_cap", "pe", "fwd_pe", "ps", "ev_sales", "ev_ebitda",
+                                                     "growth", "roe"))
+
+
+def _val_disk(t, v=None):
+    import json
+    fn = os.path.join(_VAL_DIR, re.sub(r"[^A-Za-z0-9._-]", "_", str(t)) + ".json")
+    if v is None:
+        try:
+            with open(fn, encoding="utf-8") as fh:
+                js = json.load(fh)
+            return js if isinstance(js, dict) else None
+        except (OSError, ValueError, TypeError):
+            return None
+    try:
+        os.makedirs(_VAL_DIR, exist_ok=True)
+        keep = {k: float(v[k]) for k in _VAL_NUM if _okv(v.get(k))}
+        keep.update({"name": v.get("name") or "", "t": time.strftime("%Y-%m-%d")})
+        tmp = fn + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(keep, fh)
+        os.replace(tmp, fn)
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def peer_refill(vals, ticks):
+    """Leere Peers erneut abrufen (am 30-min-Cache vorbei, je Symbol höchstens alle 5 min), sonst die letzte gute
+    Kopie von der Platte (markiert stale). True, wenn sich etwas geändert hat."""
+    now, changed = time.time(), False
+    miss = [t for t in dict.fromkeys(ticks) if t and _val_empty(vals.get(t))]
+    retry = [t for t in miss if now - _REFILL_AT.get(t, 0) > 300][:6]
+    for t in retry:
+        _REFILL_AT[t] = now
+    fresh = {}
+    if retry:
+        try:
+            fresh = {v["ticker"]: v for v in _pmap(get_valuation.__wrapped__, retry, workers=3)}
+        except Exception:
+            fresh = {}
+    for t in miss:
+        v = fresh.get(t)
+        if v and not _val_empty(v):
+            vals[t], changed = v, True
+            continue
+        dk = _val_disk(t)
+        if dk:
+            base = dict(vals.get(t) or v or {"ticker": t, "calc": [], "est": []})
+            base.update({k: dk[k] for k in _VAL_NUM if k in dk})
+            base["name"] = base.get("name") or dk.get("name") or t
+            base["ticker"], base["stale"], base["src"] = t, True, "disk"
+            vals[t], changed = base, True
+    return changed
 
 
 def get_valuations(tickers):
