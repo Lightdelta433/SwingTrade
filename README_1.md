@@ -1,4 +1,22 @@
-# Pulse — Market Dashboard (Streamlit) · v5.51 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.52 · Backtest Lab v1.6.1
+
+## Neu in v5.52 (Deutsch) — scharfe Weltuhr, Shareholder Returns 2024–2026, Sidebar, News-Anzahl, Buffett-Karte
+
+**Dateien:** `app.py`, `chart.py` (Uhr, Meta pulse-clock 8), `engine.py` (`sh_returns`), `mock_data.py` (SEC-Konzepte
+`buyback` / `divpaid`, `get_latest_basis`), `tools/fetch_sec_data.py` (Spiegel-Format 2), übrige Module nur
+Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Global Trading Clocks: Optik unverändert. Das Zifferblatt wird per JS auf gerade ganze Pixel gerastert (`--cs`,
+  `--pad`), die iframe-Höhe kommt aus `scrollHeight` (mehrere Nachmessungen, Zwischenwerte < 240 px werden ignoriert) —
+  kein Verschwimmen, Verrutschen oder Abschneiden beim Scrollen, Drehen oder Wechseln.
+* Valuation → Shareholder Returns: Lücken der Yahoo-Jahre werden aus SEC-Jahreswerten gefüllt, neuere Geschäftsjahre
+  und die letzten 12 Monate („2026 TTM“) kommen aus den SEC-Quartalen (`en.sh_returns`). Der tägliche SEC-Spiegel
+  baut dafür einmalig alle Dateien neu auf (Format 2); bis dahin gilt der direkte SEC-Abruf.
+* Sidebar: „N bots running“ in der Demo-Karte entfernt.
+* Forex & News: Die rechte Schlagzeilenliste zeigt so viele Einträge, wie ganz in das Kästchen passen; der Rest-Platz
+  wird gleichmäßig auf die Zeilen verteilt (kein Scrollen, keine Lücke).
+* Valuation: Die Buffett-Karte unter „<Aktie> and S&P 500“ nutzt das Zitat-Design der übrigen Karten (Gelb #F5B544,
+  Anführungszeichen, Pills), größer und mit mittig gesetztem Inhalt.
 
 ## Neu in v5.51 (Deutsch) — Live-Kerzen, Buffett-Zitat unter dem S&P-Vergleich, Versus Peers mit Nachladen
 
