@@ -130,7 +130,15 @@ PARAM_SPEC = {
         _n("max_atr", "Max. distance to Kijun (× ATR)", 0.5, 6.0, 0.25, 2.0),
         _n("adx_min", "Min. ADX (0 = off)", 0.0, 40.0, 1.0, 0.0),
     ],
-    "ai": [_n("min_rr", "Min. reward / risk", 0.5, 5.0, 0.1, 1.5)],
+    "ai": [_n("min_rr", "Min. reward / risk", 0.5, 5.0, 0.1, 1.5),
+           # v1.7 — Pulse-Regeln 2026/27 (Short Term v5.58): 0 = aus (ältere Läufe bleiben gleich)
+           _n("buf_atr", "Fakeout buffer · close ≥ line + X × ATR (0 = off)", 0.0, 3.0, 0.05, 0.0,
+              help="Fresh breakouts only: the signal close must sit at least X ATR beyond the pattern line. Retests "
+                   "are not affected."),
+           _n("chase_atr", "Chase guard · close ≤ line + X × ATR (0 = off)", 0.0, 10.0, 0.1, 0.0,
+              help="Fresh breakouts only: no entry when the close already sits more than X ATR beyond the line."),
+           _n("close_pos", "Breakout close · position in the day's range ≥ (0 = off)", 0.0, 1.0, 0.05, 0.0,
+              help="Fresh breakouts on the signal day only: 0.5 = the close sits in the upper half of the candle.")],
     "cloud_bo": [          # v1.6: sahibin stratejisi — Senkou A / B bulutuna giriş, bir yana kırılım (gün içi mumlar)
         _c("tf", "Entry candles", CLOUD_TF, "4h",
            help="Candles that build the cloud and trigger entries and exits. Crypto from Bitstamp (since 2011), else "
@@ -274,6 +282,13 @@ EXIT_SPEC = [
        "strategy"),
     _n("be_r", "Break-even after (R)", 0.25, 20.0, 0.25, 1.0, show=[("breakeven", ("r",))]),
     _i("time", "Time stop (days, 0 = off)", 0, 1000, 1, 0),
+    _c("time_mode", "Time stop applies", {"always": "Always — the whole position leaves after N days",
+                                          "no_tp1": "Only while TP1 is not reached (Pulse rule 2026/27)"}, "always",
+       show=[("time", "nonzero")]),
+    _n("stop_min_atr", "Strategy stop at least (× ATR from entry, 0 = off)", 0.0, 10.0, 0.25, 0.0,
+       show=[("stop", ("strategy",))],
+       help="v1.7 stop-run guard: a strategy stop closer than X ATR is moved out to X ATR (the risk distance grows, "
+            "so the risk-based model buys less)."),
     _c("reverse", "Opposite signal", {"strategy": "Strategy default", "on": "Exit (and reverse if allowed)",
                                       "off": "Ignore"}, "strategy"),
 ]
@@ -284,8 +299,15 @@ RANKS = {"mom_vol": "Momentum + volume (average rank)", "momentum": "Strongest 3
 SIZING_SPEC = [
     _c("model", "Portfolio model", {"equal": "Equal split across open signals (all-in when only one is open)",
                                     "risk": "Risk-based like the Pulse bot: risk X % of the account to the stop",
-                                    "vol": "Volatility target per position (Zarattini 2025)"},
+                                    "vol": "Volatility target per position (Zarattini 2025)",
+                                    "fixed": "Fixed amount per trade (e.g. 10,000 $ of a 100,000 $ account, no compounding)",
+                                    "pct": "Percent of the account per trade (compounding)"},
        "equal"),
+    _n("capital", "Starting capital ($)", 1000.0, 100_000_000.0, 1000.0, 100000.0, show=[("model", ("fixed",))],
+       help="Fixed amount: each trade buys 'Amount per trade' of this account while cash is left; profits are not "
+            "reinvested into bigger positions."),
+    _n("pos_pct", "Position size (% of the account)", 0.5, 100.0, 0.5, 10.0, show=[("model", ("pct",))],
+       help="Each trade gets this share of the account's current value while cash is left (compounding)."),
     _n("vt_target", "Target volatility per position (% p.a.)", 2.0, 200.0, 1.0, 25.0, show=[("model", ("vol",))],
        help="Position = target ÷ the asset's realized volatility, as a share of its slot. Slots = symbols × "
             "sub-positions (ensemble: 9), so every coin and lookback gets an equal capital share."),
@@ -300,7 +322,8 @@ SIZING_SPEC = [
             help="Paper: 20 % — saves trading costs (about 1 % a year at 50 bps)."), also=[("vt_resize", ("daily",))]),
     _n("risk_pct", "Risk per trade (% of the account)", 0.1, 10.0, 0.1, 1.0, show=[("model", ("risk",))]),
     _n("max_pos", "Max. size per position (% of the account)", 1.0, 100.0, 1.0, 10.0, show=[("model", ("risk",))]),
-    _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0, show=[("model", ("risk",))]),
+    _n("max_gross", "Max. total exposure (% of the account)", 10.0, 300.0, 5.0, 100.0,
+       show=[("model", ("risk", "fixed", "pct"))]),
     _n("heat", "Max. total open risk (% of the account, 0 = off)", 0.0, 50.0, 0.5, 0.0, show=[("model", ("risk",))],
        help="Sum of all open positions' risk to their entry stops. Correlated signals (e.g. 5 coins on the same "
             "day) then share one risk budget instead of each adding a full one."),
@@ -308,7 +331,8 @@ SIZING_SPEC = [
        show=[("model", ("risk",))],
        help="A stop that sits very close to the entry would make the position huge. Sizing then uses at least this "
             "distance; the real stop is unchanged."),
-    _c("rank", "Same-day signals — who gets the money first", RANKS, "mom_vol", show=[("model", ("risk", "vol"))],
+    _c("rank", "Same-day signals — who gets the money first", RANKS, "mom_vol",
+       show=[("model", ("risk", "vol", "fixed", "pct"))],
        help="Matters only when the account has no room for every signal. Uses data up to the signal day's close."),
     _c("dd_ctrl", "Drawdown control", {"off": "Off", "on": "Smaller new positions while the account is in a drawdown "
                                                         "(Grossman–Zhou)"}, "off", show=[("model", ("risk",))]),
@@ -316,7 +340,9 @@ SIZING_SPEC = [
     _n("dd_floor", "Drawdown control · min. size (%)", 0.0, 100.0, 5.0, 25.0, show=[("dd_ctrl", ("on",))]),
     _n("amount", "Amount per trade ($)", 100.0, 10_000_000.0, 1000.0, 10000.0),
     _c("volscale", "Volatility sizing", {"off": "Off — full amount on every trade",
-                                         "on": "Smaller positions in high volatility (× min(1, target ÷ VIX), rest cash)"},
+                                         "on": "Smaller positions in high volatility (× min(1, target ÷ VIX), rest cash)",
+                                         "regime": "Pulse rule 2026/27: VIX < VIX3M and eVRP > 0 → ×1 · eVRP ≤ 0 → ×½ · "
+                                                   "VIX ≥ VIX3M → no new longs · VIX > 30 → max ×½ · shorts ×½"},
        "off"),
     _n("vs_target", "Sizing · target VIX", 5.0, 100.0, 0.5, 20.0, show=[("volscale", ("on",))], asset="equity"),
     _n("vs_target_rv", "Sizing · target volatility (% p.a.)", 5.0, 300.0, 1.0, 50.0, show=[("volscale", ("on",))],

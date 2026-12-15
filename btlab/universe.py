@@ -118,6 +118,26 @@ def parse_iwm(text):
     return out
 
 
+def offline_lists(key):
+    """v1.7: S&P-500- / Nasdaq-100-Listen ohne Netz — aus der Datei in BTLAB_UNIVERSE (universe.json der Action
+    .github/workflows/btlab-data.yml: {"sp500": {"cur": [...], "chg": [[datum, added, removed], ...]}, "asof": ...}).
+    Döner (cur, chg) oder None."""
+    import json
+    import os
+    path = os.environ.get("BTLAB_UNIVERSE") or ""
+    if not path or not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            u = json.load(fh).get(key)
+        if not u:
+            return None
+        chg = [(pd.Timestamp(d).normalize(), a or "", r or "") for d, a, r in u["chg"]]
+        return list(u["cur"]), sorted(chg, key=lambda z: z[0], reverse=True)
+    except Exception:
+        return None
+
+
 def _cached(key, fn):
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < TTL:
@@ -136,16 +156,21 @@ def resolve(key, start, end, tickers=None, fetch=True):
             "asof": pd.Timestamp.today().strftime("%Y-%m-%d"), "index": INDEX_FOR.get(key, "SPY"), "error": ""}
     if key in WIKI:
         try:
-            if not fetch:
+            off = None if fetch else offline_lists(key)          # v1.7: Liste aus universe.json (Daten-Action)
+            if not fetch and off is None:
                 raise RuntimeError("offline")
             cur_url, chg_url = WIKI[key]
-            cur = _cached(key + ":cur", lambda: parse_constituents(_get(cur_url)))
-            chg = _cached(key + ":chg", lambda: parse_changes(_get(chg_url)))
+            if off is not None:
+                cur, chg = off
+            else:
+                cur = _cached(key + ":cur", lambda: parse_constituents(_get(cur_url)))
+                chg = _cached(key + ":chg", lambda: parse_changes(_get(chg_url)))
             mem = reconstruct(cur, chg)
             tick = sorted(t for t, iv in mem.items()
                           if any((a is None or a <= en_) and (b is None or b > st) for a, b in iv))
             first = min((d for d, _, _ in chg), default=None)
-            info.update(tickers=tick, members=mem, pit=True, source=f"Wikipedia ({len(cur)} current, {len(chg)} changes)",
+            src_ = "Wikipedia" if off is None else "Wikipedia via btlab-data (offline copy)"
+            info.update(tickers=tick, members=mem, pit=True, source=f"{src_} ({len(cur)} current, {len(chg)} changes)",
                         survivorship=("Point-in-time membership rebuilt from Wikipedia's change list (nearly complete "
                                       "since about 2011, partial before). Delisted stocks are often missing at Yahoo, "
                                       "so a small survivorship bias remains."),

@@ -73,7 +73,8 @@ def strat_params(key, sym, cfg_params):
             P["adx_min"] = float(p["adx_min"])
         return P
     if key == "ai":
-        return {"min_rr": float(p.get("min_rr", 1.5))}
+        return {"min_rr": float(p.get("min_rr", 1.5)), "buf_atr": float(p.get("buf_atr", 0.0) or 0.0),
+                "chase_atr": float(p.get("chase_atr", 0.0) or 0.0), "close_pos": float(p.get("close_pos", 0.0) or 0.0)}
     return dict(en.strat_params(key, p))
 
 
@@ -394,6 +395,10 @@ class Gen(_Base):
         return plan(sg, px, self.P)
 
 
+_AI_CANDS = {}           # v1.7: (sembol, veri, pencere, engine sürümü) → Pattern breakout adayları
+_AI_MAX = 3000
+
+
 class AIGen(_Base):
     """Pattern breakout (Pulse AI botu): aday günlerde en.ai_evaluate son 252 mum üzerinde (botun period='1y' gibi),
     en.bot_signal_ai kararı; strateji kuralı olarak piyasa filtresi (SPY ve QQQ EMA50 üstünde) ve min. R/R."""
@@ -406,6 +411,14 @@ class AIGen(_Base):
         self.sym, self.P = sym, P
         self.mkt = ctx.get("ai_regime") if ctx else None
         self.cfg = en.bot_cfg({"need_c15": False, "regime": True, "min_rr": 1.0, "max_chase": 1.0})
+        # v1.7: Kandidaten hängen nur von Daten + Fenster ab (nicht von min_rr / Puffer / Chase / Schlusskerze) →
+        # zwischengespeichert, eine Parameteränderung rechnet die teuren en.ai_evaluate-Aufrufe nicht neu
+        ck = (sym, str(df.index[0].date()), str(df.index[-1].date()), len(df), round(float(df["Close"].iloc[-1]), 6),
+              int(i_from), getattr(en, "ENGINE_VERSION", ""))
+        hit = _AI_CANDS.get(ck)
+        if hit is not None:
+            self.cands = hit
+            return
         c = df["Close"]
         flag = ((c > c.shift(1) * 1.0001) & (c >= 3.0) & (c > c.ewm(span=21, adjust=False).mean())
                 & (c > c.ewm(span=50, adjust=False).mean())).to_numpy(bool)
@@ -421,16 +434,41 @@ class AIGen(_Base):
             if not s:
                 continue
             b = r.get("best") or {}
+            lv = b.get("level")
             self.cands[i] = {"stop": float(s["stop"]), "tp1": float(s["tp1"]), "tp2": float(s["tp2"]),
                              "atr": float(s.get("atr") or 0.0), "name": b.get("name") or "Pattern",
                              "state": b.get("state") or "", "rr1": float((r.get("plan") or {}).get("rr1") or 0.0),
-                             "score": r.get("score")}
+                             "score": r.get("score"), "level": float(lv) if lv is not None else None,
+                             "bars_since": int(b.get("bars_since") or 0)}
+        if len(_AI_CANDS) >= _AI_MAX:
+            _AI_CANDS.pop(next(iter(_AI_CANDS)))
+        _AI_CANDS[ck] = self.cands
+
+    def _rules26(self, i, cd):
+        """v1.7 — Pulse-Regeln 2026/27 (nur frische Ausbrüche; Retests unberührt). Nur Daten bis zum Kapanış i."""
+        buf, chase, cpos = (float(self.P.get(k, 0.0) or 0.0) for k in ("buf_atr", "chase_atr", "close_pos"))
+        if cd.get("state") != "breakout" or not (buf > 0 or chase > 0 or cpos > 0):
+            return True
+        a, lv = cd.get("atr") or 0.0, cd.get("level")
+        if a > 0 and lv is not None:
+            ext = (self.c[i] - lv) / a
+            if buf > 0 and ext < buf:
+                return False
+            if chase > 0 and ext > chase:
+                return False
+        if cpos > 0 and int(cd.get("bars_since") or 0) == 0:
+            rng = self.h[i] - self.l[i]
+            if rng > 0 and (self.c[i] - self.l[i]) / rng < cpos:
+                return False
+        return True
 
     def at(self, i):
         cd = self.cands.get(i)
         if not cd or cd["rr1"] < float(self.P.get("min_rr", 1.5)):
             return None
         if self.mkt is not None and not asof_true(self.mkt, self.dates[i]):
+            return None
+        if not self._rules26(i, cd):
             return None
         return {"long": True, "stop": cd["stop"], "tp1": cd["tp1"], "tp2": cd["tp2"], "atr": cd["atr"],
                 "kind": cd["name"], "ai": True,

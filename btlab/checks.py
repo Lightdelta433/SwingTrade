@@ -81,7 +81,7 @@ def lookahead_market(build, idx_df, n_cut=3):
             a, b = m_full.state(d), m_cut.state(d)
             keys = ("trend", "trend_band", "trend_f", "band_f", "vol", "panic", "chop")
             diffs = [k for k in keys if a[k] != b[k]]
-            for k in ("vix_ratio", "vix_rank", "term", "er_f"):          # sayısal filtre değerleri
+            for k in ("vix_ratio", "vix_rank", "term", "er_f", "evrp"):  # sayısal filtre değerleri (v1.7: eVRP)
                 x, y = a[k], b[k]
                 if (x == x) != (y == y) or (x == x and abs(x - y) > 1e-9 * max(1.0, abs(x))):
                     diffs.append(k)

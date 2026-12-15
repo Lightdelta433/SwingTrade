@@ -11,6 +11,8 @@ from .data import realized_vol
 VOL_EQ = (20.0, 30.0)          # VIX eşikleri
 VOL_CRYPTO = (50.0, 80.0)      # BTC 30 günlük gerçekleşen vola (yıllık %)
 ER_CUT = (0.10, 0.25)          # Kaufman efficiency ratio (100 gün)
+EVRP_N = 10                    # v1.7: eVRP-Fenster (Tage)
+REGIME_VIX_CAP = 30.0          # v1.7: darüber höchstens halbe Größe (Bloch 2025)
 
 
 def hysteresis(close, sma, band=0.02, confirm=3):
@@ -64,6 +66,9 @@ class Market:
         self.term = None
         if vix3m_df is not None and not crypto and vix_df is not None:
             self.term = self.vol / vix3m_df["Close"].reindex(c.index).ffill()
+        self.evrp = None                # v1.7: erwartete Vola-Prämie = VIX − 10-Tage-Vola des Index (Zarattini 2025)
+        if not crypto and vix_df is not None:
+            self.evrp = self.vol - realized_vol(c, EVRP_N, 252)
         ps = int(p["panic_sma"])
         sma_p = self.sma200 if ps == 200 else c.rolling(ps, min_periods=ps).mean()
         lvl = float(p["panic_rv"] if crypto else p["panic_vix"])
@@ -117,6 +122,7 @@ class Market:
             "vol": "n/a" if v != v else ("calm" if v < self.cuts[0] else ("elevated" if v <= self.cuts[1] else "stress")),
             "vix_ratio": num(self._at(self.vix_ratio, d)), "vix_rank": num(self._at(self.vix_rank, d)),
             "term": num(self._at(self.term, d)) if self.term is not None else np.nan,
+            "evrp": num(self._at(self.evrp, d)) if self.evrp is not None else np.nan,
             "panic": bool(pn) if pn == pn else False,
             "er": num(er), "er_f": num(erf),
             "chop": "n/a" if er != er else ("choppy" if er < ER_CUT[0] else ("normal" if er < ER_CUT[1] else "trending")),
@@ -192,3 +198,22 @@ def vol_scale(ms, crypto=False, target=None):
         return 1.0
     t = float(target) if target else (50.0 if crypto else 20.0)
     return float(min(1.0, t / v))
+
+
+def regime_size(ms, long_, crypto=False):
+    """v1.7 — Pulse-Regel 2026/27 (Short Term v5.58, aus Zarattini/Mele/Aziz 2025 und Panchal 2026):
+    VIX ≥ VIX3M (Backwardation) → keine neuen Longs (0) · eVRP ≤ 0 → ½ · sonst 1 · VIX > 30 → höchstens ½ ·
+    Shorts immer ½. Ohne Daten (kein VIX3M und kein eVRP) → 1. Krypto → 1 (keine VIX-Struktur)."""
+    if crypto:
+        return 1.0
+    t, e, v = ms.get("term", np.nan), ms.get("evrp", np.nan), ms.get("vix", np.nan)
+    m = 1.0
+    if t == t and t >= 1.0:
+        m = 0.0
+    elif e == e and e <= 0:
+        m = 0.5
+    if v == v and v > REGIME_VIX_CAP:
+        m = min(m, 0.5)
+    if not long_:
+        m = 0.5
+    return float(m)

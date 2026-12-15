@@ -7,6 +7,10 @@ Volatiliteye göre küçültme açıksa slotun yalnız bir kısmı yatırılır,
 Total Return / CAGR / Max Drawdown / Sharpe / Sortino bu getiri serisinden; Win Rate / Profit Factor / süre işlemlerden.
 Long ve Short aynı yöntemle ayrı ayrı.
 
+v1.7: "fixed" = fester Betrag je Trade (amount von capital, Gewinne werden nicht in größere Positionen gesteckt),
+"pct" = fester Prozentsatz des aktuellen Kontos je Trade (Zinseszins). Beide über risk_returns: ein Konto, Bargeld-
+grenze max_gross, Reihenfolge gleicher Tage nach rank, nicht genommene Signale zählen nicht in Win rate / PF.
+
 İkinci model (sizing.model = "risk", Pulse botu gibi): her işleme girişte hesabın risk_pct %'si stopa kadar risk edilir
 (ağırlık = risk_pct / stop mesafesi %, en fazla max_pos %, toplam açık pozisyon en fazla max_gross %). Hesap tek bir
 özsermaye serisidir; kalan para nakit. İsteğe bağlı drawdown kontrolü (Grossman & Zhou 1993 fikri): strateji
@@ -188,6 +192,9 @@ def risk_returns(trades, cal, sz, taken=None):
     sinyaller Win rate / Profit factor'a girmesin (v1.4 düzeltmesi).
     v1.4: heat = toplam açık risk sınırı (% hesap, girişteki stop mesafesiyle; 0 = kapalı), min_stop_atr = boyutlamada
     en küçük stop mesafesi (× ATR; çok yakın stop pozisyonu şişirmesin), rank = aynı gün sinyallerinin sırası."""
+    model = sz.get("model", "risk")
+    fixed_w = float(sz.get("amount", 10000.0)) / max(1.0, float(sz.get("capital", 100000.0)))   # v1.7
+    pct_w = float(sz.get("pos_pct", 10.0)) / 100.0                                              # v1.7
     risk = float(sz.get("risk_pct", 1.0)) / 100.0
     max_pos = float(sz.get("max_pos", 10.0)) / 100.0
     max_gross = float(sz.get("max_gross", 100.0)) / 100.0
@@ -210,9 +217,14 @@ def risk_returns(trades, cal, sz, taken=None):
             sd_pct = t.get("_sd", 0.0) / ep if ep else 0.0
             if min_atr > 0 and ep and (t.get("_atr") or 0) > 0:
                 sd_pct = max(sd_pct, min_atr * t["_atr"] / ep)
-            w = min(max_pos, risk / sd_pct) if sd_pct > 0 else max_pos
+            if model == "fixed":        # v1.7: fester Dollarbetrag je Trade (Anteil am heutigen Konto), kein Zinseszins
+                w = fixed_w / eq if eq > 0 else 0.0
+            elif model == "pct":        # v1.7: fester Prozentsatz des heutigen Kontos (Zinseszins)
+                w = pct_w
+            else:
+                w = min(max_pos, risk / sd_pct) if sd_pct > 0 else max_pos
             w *= t.get("invest_frac", 1.0)
-            if ddc:
+            if ddc and model == "risk":
                 w *= max(floor, 1.0 - (1.0 - eq / peak) / dd_max)
             live = [o for o in open_ if _live(o[5], t)]
             used = sum(o[3] for o in live) / eq if eq > 0 else 1.0
@@ -334,8 +346,8 @@ def side_returns(trades, cal, sz):
     açtığı işlemler {yön: [işlem]} (eşit modelde her sinyal açılır → bütün işlemler)."""
     sides = {s: [t for t in trades if s == "all" or t["side"].lower() == s] for s in ("all", "long", "short")}
     model = (sz or {}).get("model", "equal")
-    if model in ("risk", "vol"):
-        fn = risk_returns if model == "risk" else vol_returns
+    if model in ("risk", "vol", "fixed", "pct"):           # v1.7: fixed / pct laufen über risk_returns (eigene Größe)
+        fn = vol_returns if model == "vol" else risk_returns
         out, gross, taken = {}, None, {}
         for s in ("all", "long", "short"):
             ids = set()

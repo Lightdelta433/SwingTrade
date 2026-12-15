@@ -69,6 +69,11 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         stop = -np.inf if lng else np.inf
     if not sd > 0:
         sd = 2.0 * a
+    k_min = float(ex.get("stop_min_atr") or 0.0)  # v1.7 Stop-Run-Schutz: Strateji-Stop mindestens k × ATR weg
+    if smode == "strategy" and k_min > 0 and a > 0 and key not in ("crypto_trend", "cloud_bo") and np.isfinite(stop):
+        if (entry - stop) * sgn < k_min * a:
+            stop = entry - sgn * k_min * a
+        sd = max(sd, (entry - stop) * sgn)
 
     # ---- hedefler
     tmode = ex.get("target", "strategy")
@@ -98,6 +103,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     rev = rv == "on" or (rv == "strategy" and key == "donch_atr" and int(P.get("reverse", 1)) == 1)
     days = int(ex.get("time") or 0)
     t_end = dates[ei] + pd.Timedelta(days=days) if days > 0 else None
+    t_tp1 = ex.get("time_mode", "always") == "no_tp1"
     nx = int(P.get("n_exit", 20)) if key == "donchian2" else 20
     kij = G.ichi["kij"] if key == "ichimoku" and getattr(G, "ichi", None) is not None else None
     ma_s = G.ma(ex.get("ma_kind", "ema"), ex.get("ma_n", 20)) if trmode == "ma" else None
@@ -137,7 +143,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if cl is not None and cl["add_at"] == j:   # aşama 2: kırılım kapanışından sonraki açılışta kalan pay
             parts.append((j, o[j], -cl["add"], "Add", False, None))
             qty += cl["add"]
-        if t_end is not None and dates[j] >= t_end:
+        if t_end is not None and dates[j] >= t_end and not (t_tp1 and done1):     # v1.7: no_tp1 = nur ohne TP1
             parts.append((j, o[j], qty, "Time", False, None))
             return parts, j, stop0, sd
         if struct and key == "donchian2":
@@ -393,7 +399,7 @@ def why_text(key, why, ex, P=None, long_=True):
     if why in ("TP1", "TP2") and ex.get("target") == "partial":
         return f"{why} {_g(ex.get('part_r') if why == 'TP1' else ex.get('part_r2'))} R"
     if why == "Time":
-        return f"Time stop ({ex.get('time')} days)"
+        return f"Time stop ({ex.get('time')} days{', TP1 not reached' if ex.get('time_mode') == 'no_tp1' else ''})"
     if why == "CloudExit" and key == "cloud_bo":
         return CLOUD_WHY.get(P.get("exit", "kijun"), WHY_TEXT["CloudExit"]).format("below" if long_ else "above")
     if why == "MA":

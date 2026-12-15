@@ -1,0 +1,45 @@
+# Backtest Lab v1.7 — Kursdaten (Yahoo, S&P-500-Mitgliedschaft von Wikipedia) für Backtests auf Rechnern ohne
+# Yahoo-Zugang (Claudes Sandbox, Cowork-VM). Schreibt nur den Branch "btlab-data" (ein Commit, Force-Push);
+# main bleibt unberührt → kein Neustart der App. Start: manuell oder per Push auf den Branch "btlab-fetch".
+name: btlab-data
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [btlab-fetch]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btlab-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0" "numpy>=1.26" "yfinance>=0.2.54" lxml html5lib requests
+      - name: Fetch prices and S&P 500 membership
+        run: python3 src/tools/fetch_btlab_data.py out 12
+      - name: Publish to branch "btlab-data"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b btlab-data
+          git add market.pkl.gz universe.json
+          git commit -q -m "Backtest Lab data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" btlab-data

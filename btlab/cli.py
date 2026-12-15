@@ -72,6 +72,7 @@ def main(argv=None):
             p.add_argument("--intra", help="v1.6: pickle with '<SYM>@<tf>' intraday candles (else Bitstamp / Binance / "
                                            "Yahoo, live)")
             p.add_argument("--no-checks", action="store_true")
+            p.add_argument("--workers", type=int, default=1, help="v1.7: build signals in N processes")
         if name == "ledger":
             p.add_argument("--strategy")
         if name in ("show", "compare", "holdout"):
@@ -94,7 +95,8 @@ def main(argv=None):
         src = D.YahooSource() if a.yahoo else D.PickleSource(a.pickle)
         out = sim.run(cfg, src, store=st, parent=parent, source_tag="claude", fetch_universe=a.yahoo,
                       progress=lambda f, s: print(f"  {f * 100:5.1f} %  {s}", file=sys.stderr),
-                      run_checks=not a.no_checks, intraday=D.PickleIntraday(a.intra) if a.intra else None)
+                      run_checks=not a.no_checks, intraday=D.PickleIntraday(a.intra) if a.intra else None,
+                      workers=a.workers)
         r = out["rec"]
         print(json.dumps({"run_id": r["run_id"], "verdict": r["verdict"], "change": [c["text"] for c in r["change"]],
                           "dev": {k: {m: round(v, 3) for m, v in r["metrics"]["dev"][k].items() if isinstance(v, float)}

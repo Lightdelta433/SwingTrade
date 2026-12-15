@@ -32,11 +32,66 @@ _GEN_MAX = 1500
 _GEN_BIG = 2               # v1.6: gün içi generator'lar büyük (15 dk × 10 yıl ≈ 350 bin mum) — en fazla 2 tanesi önbellekte
 
 
+def _gen_key(key, df, sym, P, direction, i0, ctx_tag):
+    import json
+    return (key, json.dumps(P, sort_keys=True, default=str), direction, sym, str(df.index[0].date()),
+            str(df.index[-1].date()), len(df), round(float(df["Close"].iloc[-1]), 6), int(i0), ctx_tag)
+
+
+def _make_one(a):
+    """v1.7: Prozess-Worker — ein Generator (für _prewarm)."""
+    key, df, sym, P, direction, ctx, i0 = a
+    try:
+        return stg.make(key, df, sym, P, direction, ctx, i0)
+    except Exception:
+        return None
+
+
+def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None):
+    """v1.7: fehlende Generatoren parallel bauen (ProcessPool) und in _GEN_CACHE legen — Ergebnis identisch mit dem
+    seriellen Weg (gleicher Schlüssel, gleiche Funktion). Pattern-breakout-Kandidaten landen zusätzlich im
+    Kandidaten-Cache, damit spätere Läufe mit anderen Regeln sie wiederverwenden."""
+    from concurrent.futures import ProcessPoolExecutor
+    jobs, keys = [], []
+    for sym in have:
+        df = data[sym]
+        i0 = int(df.index.searchsorted(start))
+        if i0 >= len(df) - 1:
+            continue
+        P = stg.strat_params(key, sym, cfg["params"])
+        for Pv in stg.variants(key, P):
+            gk = _gen_key(key, df, sym, Pv, cfg["direction"], i0, ctx_tag)
+            if gk in _GEN_CACHE:
+                continue
+            if key == "ai":
+                ck = (sym, str(df.index[0].date()), str(df.index[-1].date()), len(df),
+                      round(float(df["Close"].iloc[-1]), 6), int(i0), getattr(stg.en, "ENGINE_VERSION", ""))
+                if ck in stg._AI_CANDS:
+                    continue
+            jobs.append((key, df, sym, Pv, cfg["direction"], ctx, i0))
+            keys.append(gk)
+    if not jobs:
+        return
+    done = 0
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        for gk, g in zip(keys, ex.map(_make_one, jobs, chunksize=4)):
+            done += 1
+            if g is not None:
+                if len(_GEN_CACHE) >= _GEN_MAX:
+                    _GEN_CACHE.pop(next(iter(_GEN_CACHE)))
+                _GEN_CACHE[gk] = g
+                if key == "ai" and getattr(g, "cands", None) is not None:
+                    df = g.df
+                    ck = (g.sym, str(df.index[0].date()), str(df.index[-1].date()), len(df),
+                          round(float(df["Close"].iloc[-1]), 6), int(gk[8]), getattr(stg.en, "ENGINE_VERSION", ""))
+                    stg._AI_CANDS[ck] = g.cands
+            if prog and done % 25 == 0:
+                prog(done / len(jobs))
+
+
 def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
     """Aynı strateji + parametre + veri → aynı sinyaller (önbellekten). Anahtar veriyi de içerir (tarih aralığı, son kapanış)."""
-    import json
-    k = (key, json.dumps(P, sort_keys=True, default=str), direction, sym, str(df.index[0].date()),
-         str(df.index[-1].date()), len(df), round(float(df["Close"].iloc[-1]), 6), int(i0), ctx_tag)
+    k = _gen_key(key, df, sym, P, direction, i0, ctx_tag)
     g = _GEN_CACHE.get(k)
     if g is None:
         g = stg.make(key, df, sym, P, direction, ctx, i0)
@@ -72,7 +127,7 @@ def _noop(*_a, **_k):
 
 
 def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", fetch_universe=True, run_checks=True,
-        intraday=None):
+        intraday=None, workers=1):
     t_start = time.time()
     prog = progress or _noop
     cfg = C.normalize(cfg)
@@ -85,8 +140,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     crypto = bool(tickers) and all(t.endswith("-USD") for t in tickers)
     idx_sym = "BTC-USD" if crypto else uni["index"]
     fl = cfg["filters"]
+    need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime") and not crypto   # v1.7
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
-        (["^VIX3M"] if fl["vix_term"] != "off" and not crypto else [])
+        (["^VIX3M"] if need3m else [])
     warm = start - pd.Timedelta(days=WARMUP_DAYS)
     tf = stg.timeframe(key, cfg["params"])                       # v1.6: Cloud breakout gün içi mumlarla
     prog(0.05, f"Prices for {len(tickers)} symbols")
@@ -112,7 +168,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     closes = None
     if len(have) >= 20:
         closes = pd.DataFrame({t: data[t]["Close"] for t in have}).reindex(idx_df.index).ffill(limit=5)
-    vix3m_df = data.get("^VIX3M") if fl["vix_term"] != "off" and not crypto else None
+    vix3m_df = data.get("^VIX3M") if need3m else None
     market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None, p=fl, vix3m_df=vix3m_df)
     ctx = {"ai_regime": market.ai_regime}
     span = end - start
@@ -137,6 +193,10 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     t_sig = time.time()
     vol_model = cfg["sizing"].get("model") == "vol"            # v1.5: volatilite hedefi için günlük gerçekleşen vola
     vt_n, ann_v = int(cfg["sizing"].get("vt_n", 90)), (365 if crypto else 252)
+    regime_sz = cfg["sizing"].get("volscale") == "regime"       # v1.7: Pulse-Regel 2026/27
+    if int(workers or 1) > 1 and intra is None:                 # v1.7: Signale parallel vorberechnen (nur CLI)
+        _prewarm(key, cfg, data, have, start, ctx, ctx_tag, int(workers),
+                 lambda f: prog(0.40 + 0.30 * f, f"Signals (parallel) {int(f * 100)} %"))
     for k, sym in enumerate(have):
         if k % 10 == 0:
             prog(0.40 + 0.40 * k / max(1, len(have)), f"Signals {k} / {len(have)} ({C.strat_label(key)})")
@@ -188,6 +248,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     av_ = G.atr_avg(fl["atr_n"], fl["atr_avg_n"])[i]
                     stock["atr_ratio"] = float(G.atr_n(fl["atr_n"])[i] / av_) if av_ == av_ and av_ > 0 else None
                 ok, why, nd = flt.allow(fl, sg["long"], ms, stock, gap_atr, crypto)
+                if ok and regime_sz and flt.regime_size(ms, sg["long"], crypto) <= 0:
+                    ok, why = False, "vol_regime"                # VIX ≥ VIX3M → keine neuen Longs
                 if is_dev:
                     n_eval += 1
                     for k_ in nd:
@@ -406,6 +468,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     sz = cfg["sizing"]
     qty = float(sz["amount"]) / entry
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
+    if sz["volscale"] == "regime":               # v1.7: ×1 / ×½ (eVRP ≤ 0, VIX > 30, Shorts)
+        inv = flt.regime_size(ms, lng, crypto)
     inv *= float(sg.get("part", 1.0))            # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar
     held0 = float(sg.get("held0", 1.0))          # v1.6: aşama 1 → girişte pozisyonun yalnız bu payı alınır
     qty *= inv
