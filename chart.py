@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.55"
+CHART_VERSION = "5.56"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.55"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.56"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="9">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="10">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1234,9 +1234,11 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
  background:conic-gradient(from 0deg,transparent 0 38%,rgba(255,255,255,.045) 46%,transparent 54%,transparent 88%,
  rgba(120,170,255,.035) 94%,transparent 100%);animation:spin 26s linear infinite}
 @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px}
+.inner{position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;opacity:0}
+/* v5.56 (Besitzer: immer derselbe Hintergrund, keine Zwischenzustände): erst zeigen, wenn Größe / Pixelraster gesetzt sind */
+html.rdy .inner{opacity:1;transition:opacity .28s ease}
 .case{position:relative;width:var(--cs,min(100%,720px));height:var(--cs,auto);aspect-ratio:1/1;border-radius:50%;
- padding:var(--pad,2.3%);flex:0 0 auto;
+ padding:var(--pad,2.3%);flex:0 0 auto;align-self:flex-start;margin-left:var(--off,0px);
  background:radial-gradient(circle at 30% 20%,rgba(255,238,196,.42),transparent 40%),
   radial-gradient(circle at 74% 84%,rgba(12,6,0,.5),transparent 46%),
   repeating-conic-gradient(rgba(255,234,186,.2) 0 .9deg,rgba(38,20,4,.34) .9deg 1.8deg),
@@ -1760,15 +1762,21 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
 
   // ---------- Streamlit-Anbindung (eigene Komponente: neue Werte ohne Neuladen des iframes)
   function send(t, d){ try { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: t}, d || {}), "*"); } catch (e) {} }
-  var lastH = 0, lastCs = 0, fitRaf = 0;
+  var lastH = 0, lastCs = "", fitRaf = 0;
   function snap(){      // Zifferblatt auf gerade ganze Pixel (kein Verschwimmen, keine halben Pixel-Verschiebungen)
-    var w = document.documentElement.clientWidth || document.body.clientWidth || 0;
-    if (w < 40) return;
-    var cs = Math.max(260, Math.min(720, Math.floor((w - 20) / 2) * 2));
-    if (cs === lastCs) return;
-    lastCs = cs;
-    var st = document.documentElement.style;
-    st.setProperty("--cs", cs + "px"); st.setProperty("--pad", Math.round(cs * 0.023) + "px");
+    var wr = document.getElementById("wrap");
+    var inner = (wr ? wr.clientWidth : 0) - 20;                // Innenbreite zwischen den 10-px-Polstern (ohne Rand)
+    if (inner < 40) return;
+    var cs = Math.max(260, Math.min(720, Math.floor(inner / 2) * 2));
+    var off = Math.max(0, Math.floor((inner - cs) / 2));      // ganzzahliger Abstand links → Schraffur / Rand nie auf halben Pixeln
+    var key = cs + ":" + off;
+    if (key !== lastCs) {
+      lastCs = key;
+      var st = document.documentElement.style;
+      st.setProperty("--cs", cs + "px"); st.setProperty("--pad", Math.round(cs * 0.023) + "px");
+      st.setProperty("--off", off + "px");
+    }
+    document.documentElement.classList.add("rdy");
   }
   function fitNow(){
     fitRaf = 0; snap();
@@ -1790,6 +1798,7 @@ html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-sys
   requestAnimationFrame(frame);
   send("streamlit:componentReady", {apiVersion: 1});
   snap(); setTimeout(fit, 60); setTimeout(fit, 400); setTimeout(fit, 1500);
+  setTimeout(function(){ document.documentElement.classList.add("rdy"); }, 900);   // Rückfall: nie unsichtbar bleiben
   window.addEventListener("orientationchange", function(){ setTimeout(fit, 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
@@ -1841,8 +1850,9 @@ def world_clock(quotes, key="world_clock"):
 #   Sessions / „Next up“ / heutigen Handelszeiten mehr (die stehen schon in der Uhr). Zeit-Helfer (parts, offMin, tzName,
 #   z2) kommen weiter aus _CLOCK_HTML (_SESS_JS).
 _SESS_JS = _CLOCK_HTML[_CLOCK_HTML.index("  var C = ["):_CLOCK_HTML.index("  // ---------- Guilloché")]
-_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="4">
+_RADAR_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-radar" content="5">
 <style>
+body{opacity:0}html.rdy body{opacity:1;transition:opacity .25s ease}
 html,body{margin:0;padding:0;background:transparent;overflow:hidden;font-family:Inter,"Source Sans 3",system-ui,sans-serif;
  color:#E6E9EE;-webkit-font-smoothing:antialiased}
 .rd{border-radius:16px;padding:14px 14px 12px;background:linear-gradient(180deg,#0d1016,#07090d);
@@ -1929,6 +1939,8 @@ __SESS_JS__
     if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); } }
   window.addEventListener("message", function(ev){ var d = ev.data || {}; if (d.type === "streamlit:render") fit(); });
   send("streamlit:componentReady", {apiVersion: 1});
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ document.documentElement.classList.add("rdy"); }); });
+  setTimeout(function(){ document.documentElement.classList.add("rdy"); }, 900);
   tick(); setInterval(tick, 1000);
   window.addEventListener("resize", fit);
 })();

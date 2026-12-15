@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.55"
+APP_VERSION = "5.56"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1219,6 +1219,20 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .gtext b{color:#ECEEF1}
 /* değer analizi */
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+/* v5.56 (Besitzer): Kennzahlen-Kacheln reichen bis unten in die Box, oben steht der Firmenname in Markenfarbe */
+.st-key-vhead [data-testid="stHorizontalBlock"]{align-items:stretch}
+.st-key-vhead [data-testid="stColumn"]{display:flex;flex-direction:column}
+.st-key-vhead [data-testid="stColumn"]>[data-testid="stVerticalBlock"]{flex:1 1 auto}
+.st-key-vhead [data-testid="stElementContainer"]:has(.vright){flex:1 1 auto;min-height:0}
+.st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdown"],
+.st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdownContainer"]{height:100%;margin-bottom:0 !important}
+.vright{display:flex;flex-direction:column;height:100%;gap:10px}
+.vright .vgrid{flex:1 1 auto;grid-auto-rows:1fr}
+.vright .tile{justify-content:center}
+.vname{font-family:"Playfair Display","Didot","Bodoni 72","Palatino Linotype",Georgia,serif;font-size:36px;font-weight:600;
+ letter-spacing:.01em;line-height:1.1;padding:2px 0 8px 0;border-bottom:1px solid rgba(255,255,255,.07);
+ text-shadow:0 0 22px var(--bc,#fff3);color:var(--bc,#ECEEF1);overflow-wrap:anywhere}
+@media (max-width:900px){.vname{font-size:28px}}
 .ptab{width:100%;border-collapse:collapse;font-size:12.5px}
 .ptab th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#8D96A5;font-weight:700;
  padding:9px 8px;text-align:right;border-bottom:1px solid #22262D;white-space:nowrap}
@@ -5024,12 +5038,51 @@ def render_value():
         render_value_quality(b)
 
 
+_BRAND = {"NVDA": "#76B900", "AAPL": "#C7CCD1", "MSFT": "#00A4EF", "GOOGL": "#4285F4", "GOOG": "#4285F4",
+          "AMZN": "#FF9900", "META": "#0A84FF", "TSLA": "#E8383D", "NFLX": "#E50914", "AMD": "#ED1C24",
+          "INTC": "#2B8EF0", "ORCL": "#F44B3C", "CRM": "#00A1E0", "ADBE": "#FF3B30", "AVGO": "#E0243D",
+          "QCOM": "#4A6CF7", "MU": "#2F7BD9", "TSM": "#E94B4B", "ASML": "#3AA0FF", "PLTR": "#B7BCC4",
+          "JPM": "#6FA3D9", "BAC": "#E31837", "V": "#5B7CFA", "MA": "#F79E1B", "PYPL": "#3B9BEA", "SOFI": "#2FB6F2",
+          "DIS": "#4F7BFF", "KO": "#F40009", "PEP": "#3D7FD9", "WMT": "#2E8BEA", "COST": "#E31837", "NKE": "#F2F2F2",
+          "SBUX": "#2EA36B", "MCD": "#FFC72C", "UBER": "#E8E8E8", "SHOP": "#95BF47", "COIN": "#3B7BFF",
+          "IREN": "#4FA3FF", "SMCI": "#52B7F2", "ARM": "#2EA8E0", "SNOW": "#29B5E8", "NOW": "#62D84E", "XOM": "#ED1B2D",
+          "CVX": "#3B82C4", "JNJ": "#E8452C", "PFE": "#3E7BFA", "LLY": "#E4312B", "UNH": "#3FA2E0", "BRK.B": "#C9A24A"}
+
+
+def _brand_color(sym):
+    """Unternehmensfarbe für den Namen in der Valuation-Kopfkarte: bekannte Markenfarbe, sonst eine feste Farbe aus dem
+    Kürzel (wie das Logo-Abzeichen). Dunkle Farben werden aufgehellt, damit sie auf Schwarz leuchten."""
+    import colorsys
+    t = str(sym or "?").upper()
+    c = _BRAND.get(t) or _BRAND.get(t.split(".")[0])
+    if c:
+        r, g, b_ = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        h, lig, s = colorsys.rgb_to_hls(r, g, b_)
+        lig = max(lig, 0.58)
+    else:
+        h, lig, s = (sum(ord(ch) for ch in t) % 360) / 360.0, 0.66, 0.62
+    r, g, b_ = colorsys.hls_to_rgb(h, lig, s)
+    return "#%02X%02X%02X" % (int(r * 255), int(g * 255), int(b_ * 255))
+
+
+def _full_name(name, sym):
+    """„NVIDIA Corporation“ → „NVIDIA“ (Rechtsform / Klassenzusatz weg), sonst der Name unverändert."""
+    n = str(name or "").strip()
+    for _ in range(3):
+        n2 = re.sub(r"[,\s]+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|Limited|PLC|N\.V\.|S\.A\.|AG|SE"
+                    r"|Holdings?|Class [A-C]|Common Stock|Ordinary Shares)\s*$", "", n, flags=re.I)
+        if n2 == n:
+            break
+        n = n2.strip(" ,.")
+    return n or str(name or sym or "")
+
+
 def render_value_head(b, sym):
     d, g = b["d"], b["grade"]
     d = md.live_detail(sym, d)       # v5.27: Markets başlığıyla aynı tek canlı kurs
     cur = d.get("currency") or "USD"
     dec = pdec(sym, d["last"])
-    with st.container(border=True):
+    with st.container(border=True, key="vhead"):
         c1, c2 = st.columns([1.5, 2.2], gap="medium")
         with c1:
             H(f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">{avatar(sym, 32)}'
@@ -5096,15 +5149,19 @@ def render_value_head(b, sym):
                              if en._ok(e.get("growth")))
             if aeg:
                 tiles.insert(6, ("Analyst EPS growth", aeg))
-            H('<div class="vgrid">' + "".join(
-                f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
-                for k, v in tiles) + "</div>")
+            # v5.56 (Besitzer): oben der ausgeschriebene Firmenname in Markenfarbe, darunter die Kacheln gleichmäßig bis
+            #   unten in die Box (CSS .vright / .vgrid streckt sie auf die Höhe der linken Spalte)
+            tgt_ = ""
             if en._ok(an.get("target_mean")):
                 up = (an["target_mean"] / d["last"] - 1) * 100
-                H(f'<div class="planrow" style="margin-top:10px"><span class="l">Analyst target'
-                  f'{" · " + str(an["n"]) + " analysts" if an.get("n") else ""}</span>'
-                  f'<span class="v">{tr(an["target_mean"], dec)} '
-                  f'<span style="color:{col(up)}">({pct(up)})</span></span></div>')
+                tgt_ = (f'<div class="planrow"><span class="l">Analyst target'
+                        f'{" · " + str(an["n"]) + " analysts" if an.get("n") else ""}</span>'
+                        f'<span class="v">{tr(an["target_mean"], dec)} '
+                        f'<span style="color:{col(up)}">({pct(up)})</span></span></div>')
+            H(f'<div class="vright"><div class="vname" style="--bc:{_brand_color(sym)}">'
+              f'{esc(_full_name(d.get("name"), sym))}</div><div class="vgrid">' + "".join(
+                  f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
+                  for k, v in tiles) + "</div>" + tgt_ + "</div>")
 
 
 def _qv(v, kind, dec=2):
@@ -12712,6 +12769,52 @@ def yield_fig(divst, tnx_w, height=560):
     return out
 
 
+def football_fig(ms, price, bl, dec=2):
+    """v5.56 (Besitzer: Chart im Valuation Model wiederherstellen): „Valuation Range by Method“ — je Methode ein Balken
+    low–high, Raute = Base-Wert, gepunktete Linie = heutiger Kurs, gestrichelte Linie = Blended Fair Value. Methoden,
+    die nicht in den Mix eingehen, sind grau. Werte weiter als 4× vom Kurs entfernt bleiben draußen (Skala)."""
+    if not en._ok(price) or price <= 0:
+        return None
+    rows = [m for m in (ms or []) if m and all(en._ok(m.get(k_)) for k_ in ("low", "base", "high"))
+            and price / 4 <= m["base"] <= price * 4]
+    if not rows:
+        return None
+    rows.sort(key=lambda m: m["base"], reverse=True)          # höchster Wert oben
+    fig = go.Figure()
+    seen = set()
+    for m in rows:
+        nm = m["name"] if m["name"] not in seen else m["name"] + " "
+        seen.add(nm)
+        used = (m.get("weight") or 0) > 0 and not m.get("excluded")
+        c_ = ACCENT if used else MUT
+        lo_, ba_, hi_ = float(m["low"]), float(m["base"]), float(m["high"])
+        tip = (f"<b>{esc(m['name'])}</b><br>Low {tr(lo_, dec)} · Base {tr(ba_, dec)} · High {tr(hi_, dec)}"
+               f"<br>{pct((ba_ / price - 1) * 100)} vs price" + ("" if used else "<br>not part of the blend"))
+        fig.add_trace(go.Bar(y=[nm], x=[max(hi_ - lo_, price * 0.002)], base=[lo_], orientation="h", width=0.46,
+                             marker=dict(color=rgba(c_, 0.5 if used else 0.28), line=dict(color=c_, width=1)),
+                             showlegend=False, hovertemplate=tip + "<extra></extra>"))
+        fig.add_trace(go.Scatter(x=[ba_], y=[nm], mode="markers", showlegend=False,
+                                 marker=dict(symbol="diamond", size=11, color=c_, line=dict(color="#0A0B0D", width=1)),
+                                 hovertemplate=tip + "<extra></extra>"))
+    fv = float(bl["value"]) if bl and en._ok(bl.get("value")) else None
+    left_first = fv is None or price <= fv
+    fig.add_vline(x=price, line=dict(color=SOFT, width=1.5, dash="dot"), annotation_text=f"Price {tr(price, dec)}",
+                  annotation_position="top left" if left_first else "top right",
+                  annotation_font=dict(size=11, color=SOFT))
+    if fv is not None:
+        fig.add_vline(x=fv, line=dict(color=UP if fv >= price else DOWN, width=1.5, dash="dash"),
+                      annotation_text=f"Fair value {tr(fv, dec)}",
+                      annotation_position="top right" if left_first else "top left",
+                      annotation_font=dict(size=11, color=UP if fv >= price else DOWN))
+    xs = [float(m[k_]) for m in rows for k_ in ("low", "high")] + [price] + ([fv] if fv is not None else [])
+    lo, hi = min(xs), max(xs)
+    pad = (hi - lo) * 0.08 or price * 0.05
+    fig.update_xaxes(range=[max(0.0, lo - pad), hi + pad], showgrid=True, zeroline=False)
+    fig.update_yaxes(automargin=True, tickfont=dict(size=11), showgrid=False, autorange="reversed")
+    fig.update_layout(barmode="overlay", bargap=0.35)
+    return _layout(fig, max(230, 96 + 46 * len(rows)), legend=False, margin=dict(l=4, r=10, t=40, b=4))
+
+
 def debt_fig(f, height=260):
     yrs = [str(y) for y in f["years"]]
     fig = go.Figure()
@@ -12950,6 +13053,13 @@ def render_value_model(b, sym):
             else:
                 H('<div class="muted" style="margin-top:6px">Not enough data for the methods of this type. '
                   'Try another model type above.</div>')
+    ff_ = football_fig(ms_all, price, bl, dec)               # v5.56: Chart „Valuation Range by Method“ wieder da
+    if ff_ is not None:
+        with st.container(border=True):
+            H('<div class="panel-title">Valuation Range by Method</div><div class="muted small">Bar = low–high, '
+              'diamond = base case · dotted line today\'s price, dashed line blended fair value · grey methods are '
+              'shown for reference only</div>')
+            plot(ff_, key="v_ff")
     with st.container(border=True):
         title = {"cyclical": "Cycle Checks", "defensive": "Growth, Margins &amp; Dividend Safety",
                  "growth": "Growth Quality", "capital": "Debt, Profit Growth &amp; Consistency"}[vt]

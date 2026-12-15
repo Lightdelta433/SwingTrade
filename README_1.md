@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.55 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.56 · Backtest Lab v1.6.1
+
+## Neu in v5.56 (Deutsch) — Valuation-Kopfkarte, Model-Chart, Uhr, ruhiges Öffnen
+
+**Dateien:** `app.py`, `chart.py`, `pulse_chart/index.html`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`,
+`README_1.md`.
+
+* Valuation-Kopfkarte (alle Unternehmen): Oben rechts steht der ausgeschriebene Firmenname (z. B. „NVIDIA“) in einer
+  edlen Serifenschrift und der Unternehmensfarbe (bekannte Markenfarbe, sonst eine feste Farbe aus dem Kürzel), dezent
+  leuchtend. Die Kennzahlen-Kacheln verteilen sich gleichmäßig bis unten in die Box.
+* Valuation Model: Der Chart „Valuation Range by Method“ ist zurück — je Methode ein Balken low–high, Raute = Base,
+  gepunktete Linie = Kurs, gestrichelte Linie = Blended Fair Value, grau = nicht im Mix.
+* Trading-Uhr: Das Zifferblatt sitzt auf einem ganzzahligen Pixelraster (auch der Abstand links), und die Uhr wird erst
+  eingeblendet, wenn dieses Raster gesetzt ist. Schraffur und Rosette sehen so bei jedem Öffnen gleich aus. Länder,
+  Zeiten, Sessions und Berechnungen sind unverändert.
+* Öffnen: Uhr, Global-Session-Panel und Chart blenden sich erst ein, wenn Größe und Sichtfenster feststehen.
 
 ## Neu in v5.55 (Deutsch) — Yield-Chart, lebendige Equity curve, größeres Zitat, IBKR-Kachel
 
