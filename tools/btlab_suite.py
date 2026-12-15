@@ -85,6 +85,9 @@ def main():
     ap.add_argument("--budget", type=float, default=140.0, help="seconds for --prewarm")
     ap.add_argument("--max-runs", type=int, default=0, help="stop after N new runs (0 = all)")
     ap.add_argument("--cache", default="", help="disk cache folder for signals (BTLAB_CACHE_DIR)")
+    ap.add_argument("--solo", action="store_true", help="each rule alone, parent = baseline (no chain)")
+    ap.add_argument("--base-sizing", action="store_true", help="sizing methods on the baseline (rules off)")
+    ap.add_argument("--best", default="", help="strategy:step1|step2 — baseline + only these rules (one per run)")
     ap.add_argument("--out", default="suite_results.json")
     a = ap.parse_args()
     if a.universe_file:
@@ -140,11 +143,29 @@ def main():
               f"Sharpe {fmt(al.get('sharpe'), 2)} · {rr['verdict']} · {time.time() - t0:.0f} s", flush=True)
         return out["rec"]
 
+    rules = {lab: ch for lab, ch in [REGIME] + [x for v in CHAINS.values() for x in v]}
     try:
         for key in only:
             cfg = C.default_cfg(strategy=key, universe=a.universe, years=a.years, holdout=a.holdout,
                                 sizing=BASE_SIZING, tickers=[t for t in a.tickers.split(",") if t])
-            rec = run(cfg, None, key, "Baseline (strategy as in Pulse, 1 % risk per trade)", "rules")
+            base = run(cfg, None, key, "Baseline (strategy as in Pulse, 1 % risk per trade)", "rules")
+            if a.solo or a.base_sizing or a.best:
+                if a.solo:                      # jede Regel allein gegen die Basis
+                    for label, ch in CHAINS[key]:
+                        run(C.normalize(apply(base["cfg"], ch)), base, key, "Solo: " + label, "solo")
+                if a.base_sizing:               # Anlagemethoden auf der Strategie wie in Pulse
+                    for label, ch in SIZING:
+                        run(C.normalize(apply(base["cfg"], ch)), base, key, "Base sizing: " + label, "base_sizing")
+                if a.best:
+                    pick = dict(x.split(":", 1) for x in a.best.split(";") if ":" in x).get(key)
+                    if pick:
+                        rec = base
+                        for label in pick.split("|"):
+                            rec = run(C.normalize(apply(rec["cfg"], rules[label])), rec, key, "Best: " + label, "best")
+                        for label, ch in SIZING:
+                            run(C.normalize(apply(rec["cfg"], ch)), rec, key, "Best sizing: " + label, "best_sizing")
+                continue
+            rec = base
             steps = [REGIME] + CHAINS[key]
             for label, ch in steps:
                 rec = run(C.normalize(apply(rec["cfg"], ch)), rec, key, label, "rules")

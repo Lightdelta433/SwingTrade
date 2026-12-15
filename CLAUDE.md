@@ -309,7 +309,20 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.6.1)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.7)
+- v1.7 (owner — Pulse rules 2026/27 + sizing methods): `params.buf_atr` / `chase_atr` / `close_pos` for `ai` (0 = off;
+  applied in `AIGen._rules26`, fresh breakouts only; candidates cached in `strategies._AI_CANDS` independent of these
+  params), `sizing.volscale = "regime"` (`filters.regime_size`: VIX ≥ VIX3M → no new longs (blocked `vol_regime`),
+  eVRP ≤ 0 → ½, VIX > 30 → max ½, shorts ½; `Market.evrp` = VIX − 10-day index vol; loads ^VIX3M), `exits.time_mode`
+  (`no_tp1` = time stop only before TP1), `exits.stop_min_atr` (strategy stop moved out to ≥ k × ATR; `_sd` grows),
+  sizing models `fixed` (`amount` of `capital`, no compounding) and `pct` (`pos_pct` of the account) via
+  `metrics.risk_returns`. All new fields default to old behaviour. Pattern detection already demands ≥ 0.25 ATR past
+  the line, so `buf_atr` 0.25 changes nothing. Without Yahoo (Claude's sandbox, the owner's Cowork VM): GitHub Action
+  `.github/workflows/btlab-data.yml` (`tools/fetch_btlab_data.py`, pandas < 3, trigger = push to branch `btlab-fetch`)
+  writes `market.pkl.gz` + `universe.json` (S&P 500 lists → `BTLAB_UNIVERSE`, `universe.offline_lists`) to branch
+  `btlab-data`. Cowork VM: one call ≤ 180 s and no background processes → `BTLAB_CACHE_DIR` disk cache
+  (`strategies.disk_get` / `disk_put`), `sim.run(..., workers, prewarm_only, budget)`, `tools/btlab_suite.py`
+  (`--prewarm --budget`, `--max-runs`, resumable via `--out`): chains of one change each per strategy + sizing runs.
 - v1.6: lab-only strategy `cloud_bo` (owner's Senkou A / B cloud breakout, long + short) on intraday candles. Param
   `tf` (15m / 30m / 1h / 4h default / 1d, `strategies.timeframe`); `sim.run(..., intraday=)` loads them via
   `data.IntradaySource` (Bitstamp → Binance `data-api.binance.vision` → Yahoo, chunked + parallel; `used` / `label()`;

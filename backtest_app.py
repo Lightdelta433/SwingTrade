@@ -682,6 +682,15 @@ def model_note(c, ex):
                 f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %). "
                 f"Same-day signals: {rk.lower()}. Win rate, profit factor and positions count only the trades the "
                 f"account could take.{dd}")
+    if sz.get("model") in ("fixed", "pct"):           # v1.7
+        how = (f"{fmt(sz.get('amount'), '{:,.0f}')} $ per trade of a {fmt(sz.get('capital'), '{:,.0f}')} $ account "
+               f"(profits are not put into bigger positions)" if sz.get("model") == "fixed" else
+               f"{sz.get('pos_pct')} % of the account's current value per trade (compounding)")
+        rg_ = (" Volatility rule 2026/27: ×1 / ×½, no new longs while the VIX is above the VIX3M."
+               if sz.get("volscale") == "regime" else "")
+        return (f"Returns: {how}, max. {sz.get('max_gross')} % invested in total; on average "
+                f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %). Win rate, "
+                f"profit factor and positions count only the trades the account could take.{rg_}")
     if sz.get("model") == "vol":
         rs = (f"resized daily, changes under {sz.get('vt_band')} % skipped" if sz.get("vt_resize") == "daily"
               else "sized at entry only")
