@@ -20,7 +20,7 @@ import streamlit.components.v1 as components
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
 _BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.checks", "btlab.sim", "btlab.chartdata",
+               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.checks", "btlab.sim", "btlab.chartdata",
                "btlab.cli")
 
 
