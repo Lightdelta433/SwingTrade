@@ -152,6 +152,8 @@ def main():
             if a.solo or a.base_sizing or a.best:
                 if a.solo:                      # jede Regel allein gegen die Basis
                     for label, ch in CHAINS[key]:
+                        if "fakeout buffer" in label:      # in der Formationserkennung schon enthalten → identisch
+                            continue
                         run(C.normalize(apply(base["cfg"], ch)), base, key, "Solo: " + label, "solo")
                 if a.base_sizing:               # Anlagemethoden auf der Strategie wie in Pulse
                     for label, ch in SIZING:
