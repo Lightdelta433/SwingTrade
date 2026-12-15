@@ -23,6 +23,7 @@ FILES = [
     ("btlab/universe.py", "Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)"),
     ("btlab/data.py", "Backtest Lab: Kursdaten (Yahoo / Pickle), Fingerabdruck"),
     ("btlab/strategies.py", "Backtest Lab: Signale 1:1 aus engine.py (Gen.at), Pattern breakout (AIGen)"),
+    ("btlab/paper.py", "Backtest Lab v1.8: Studien-Strategien (VIX ETN, ORB-Retest, VP-MACD, KAMA) — PaperGen"),
     ("btlab/exits.py", "Backtest Lab: Ausstiegsmotor (Strategie-Standard + Stop / Ziel / Trailing / Zeit)"),
     ("btlab/filters.py", "Backtest Lab: Marktregime (nur Vergangenheitsdaten) und Einstiegsfilter"),
     ("btlab/sim.py", "Backtest Lab: ein Lauf (Universum → Daten → Signale → Filter → Ausstieg → Kennzahlen → Regime)"),

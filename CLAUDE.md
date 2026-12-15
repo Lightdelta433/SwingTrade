@@ -309,7 +309,19 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.7)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.8)
+- v1.8 (owner — strategies from his studies, lab only, `btlab/paper.py` `PaperGen`): `vix_etn` (Zarattini, Mele & Aziz
+  2025: eVRP = ^VIX − SPY 10-day vol, contango VIX < ^VIX3M; rules passive / evrp / boc / sized; `pair` chooses the ETNs
+  and REPLACES the universe in `sim.run`; context via `paper.vix_ctx` in sim and chartdata; trade size `sg["size"]` →
+  `invest_frac`; target change > `rebal` points = "Resize" close + reopen), `orb_retest` (Pineda 2026, intraday 5m /
+  15m / 30m / 1h, New York session from UTC bars: OR from 9:30, first break, min. excursion, retest ± tol within window,
+  entry next open, stop other OR side, target = pre-retest extreme `sg["full"]`, `hold_min` from the entry candle,
+  "Session" exit at the last candle's close), `vp_macd` (Wang 2026: P* = Σ(C·V·σ·r) ÷ ΣV over t−N…t−1, entry cross of
+  λ × signal, exit classic cross), `kama` (Mariani 2025: z of close − KAMA, fixed or dynamic threshold, or trend mode).
+  Strategy exits: `close_exit(j, long, i, sg)` → reasons Signal / Resize / Cross / Z (in `exits.RESUME`, only while
+  Trailing stop = Strategy default); `sg["nostop"]` = no strategy stop (R = nominal 2 × ATR). Universes `etf3` (SPY,
+  QQQ, DIA) and `qqq`. Data Action also fetches DIA, VIX ETNs, crypto and `intraday.pkl.gz` (QQQ / SPY / DIA 5m–1h,
+  keys `SYM@tf`). ORB targets are 0.2–0.4 % — run it with costs ≈ 0.01 % per side.
 - v1.7 (owner — Pulse rules 2026/27 + sizing methods): `params.buf_atr` / `chase_atr` / `close_pos` for `ai` (0 = off;
   applied in `AIGen._rules26`, fresh breakouts only; candidates cached in `strategies._AI_CANDS` independent of these
   params), `sizing.volscale = "regime"` (`filters.regime_size`: VIX ≥ VIX3M → no new longs (blocked `vol_regime`),

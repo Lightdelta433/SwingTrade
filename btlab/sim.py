@@ -515,7 +515,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
     if sz["volscale"] == "regime":               # v1.7: ×1 / ×½ (eVRP ≤ 0, VIX > 30, Shorts)
         inv = flt.regime_size(ms, lng, crypto)
-    inv *= float(sg.get("part", 1.0)) * float(sg.get("size", 1.0))   # v1.8: VIX ETN — Größe aus der Regel            # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar
+    # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar · v1.8: VIX ETN — Größe aus der Regel
+    inv *= float(sg.get("part", 1.0)) * float(sg.get("size", 1.0))
     held0 = float(sg.get("held0", 1.0))          # v1.6: aşama 1 → girişte pozisyonun yalnız bu payı alınır
     qty *= inv
     rate = (cfg["costs"]["comm"] + cfg["costs"]["slip"]) / 100.0

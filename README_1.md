@@ -1,4 +1,22 @@
-# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.7
+# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.8
+
+## Neu in Backtest Lab v1.8 (Deutsch) — vier Strategien aus den Studien
+
+**Dateien:** `btlab/paper.py` (neu), `btlab/config.py`, `btlab/strategies.py`, `btlab/exits.py`, `btlab/sim.py`,
+`btlab/chartdata.py`, `btlab/data.py`, `btlab/universe.py`, `btlab/__init__.py`, `backtest_app.py`,
+`tools/fetch_btlab_data.py`, `.github/workflows/btlab-data.yml`, `CLAUDE.md`, `CODEMAP.md`, `README_1.md`.
+
+* **VIX ETN (Zarattini, Mele & Aziz 2025):** eVRP = VIX − 10-Tage-Vola des SPY, Terminstruktur VIX gegen VIX3M. Regeln
+  1–4 (Passiv · eVRP · eVRP + Terminstruktur · Größe = VIX %), Instrument wählbar (VIXY, VXX, SVXY + VIXY, SVIX + VXX),
+  Größe in %, VIX-Teiler, Vola-Fenster und Umschicht-Schwelle einstellbar.
+* **Opening-Range-Retest (Pineda 2026, intraday):** Kerzen 5 / 15 / 30 Min. oder 1 Std., Länge der Opening Range,
+  Mindestlauf, Toleranz, Retest-Fenster, „nur schnelle Retests“, max. Lauf vor dem Retest, Ziel, Stop, Haltedauer;
+  Ausstieg spätestens 16:00 New York. Yahoo liefert nur ~60 Tage 5-Min.-Kerzen und ~2 Jahre Stundenkerzen.
+* **VP-MACD (Wang 2026):** MACD auf dem volumen-/volatilitätsgewichteten Preis oder dem Schlusskurs, EMA-Längen,
+  VP-Fenster und λ einstellbar. **KAMA (Mariani 2025):** z-Score um KAMA mit festem oder dynamischem Schwellwert, oder
+  Trendmodus.
+* Neue Universen „Index ETFs (SPY, QQQ, DIA)“ und „QQQ only“; Handelsgrafik zeigt Opening Range, KAMA, MACD-Panel
+  und VIX/VIX3M/eVRP. Die Daten-Action lädt zusätzlich DIA, VIX-ETNs, Krypto und Intraday-Kerzen.
 
 ## Neu in Backtest Lab v1.7 (Deutsch) — Regeln 2026/27 und Anlagemethoden testbar
 

@@ -360,7 +360,8 @@ WHY_TEXT = {
     "Z": "z-score back at the exit level — closed at the next open",
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
-RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z")      # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer
+# kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
+RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z")
 
 
 def _g(x):
