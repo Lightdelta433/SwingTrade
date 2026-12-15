@@ -1,4 +1,4 @@
-# Backtest Lab v1.7 — Kursdaten (Yahoo, S&P-500-Mitgliedschaft von Wikipedia) für Backtests auf Rechnern ohne
+# Backtest Lab v1.8 — Kursdaten (Yahoo, S&P-500-Mitgliedschaft von Wikipedia) für Backtests auf Rechnern ohne
 # Yahoo-Zugang (Claudes Sandbox, Cowork-VM; pandas < 3, damit auch Python 3.10 die Datei lesen kann). Schreibt nur den Branch "btlab-data" (ein Commit, Force-Push);
 # main bleibt unberührt → kein Neustart der App. Start: manuell oder per Push auf den Branch "btlab-fetch".
 name: btlab-data
@@ -40,6 +40,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q -b btlab-data
-          git add market.pkl.gz universe.json
+          git add market.pkl.gz universe.json intraday.pkl.gz
           git commit -q -m "Backtest Lab data $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" btlab-data

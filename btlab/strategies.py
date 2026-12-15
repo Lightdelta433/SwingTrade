@@ -21,7 +21,7 @@ ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (
 CT_LOOKBACKS = (5, 10, 20, 30, 60, 90, 150, 250, 360)     # Zarattini, Pagani & Barbon (2025)
 
 
-TF_NAME = {"15m": "15-min", "30m": "30-min", "1h": "1-hour", "4h": "4-hour", "1d": "daily"}
+TF_NAME = {"5m": "5-min", "15m": "15-min", "30m": "30-min", "1h": "1-hour", "4h": "4-hour", "1d": "daily"}
 
 
 def timeframe(key, cfg_params):

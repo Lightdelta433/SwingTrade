@@ -106,12 +106,12 @@ class YahooSource:
 
 
 # ---------------------------------------------------------------- v1.6: gün içi mumlar (kripto)
-TF_SEC = {"15m": 900, "30m": 1800, "1h": 3600, "4h": 14400}
-TF_LABEL = {"1d": "daily", "4h": "4-hour", "1h": "1-hour", "30m": "30-minute", "15m": "15-minute"}
+TF_SEC = {"5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400}          # v1.8: 5m (ORB retest)
+TF_LABEL = {"1d": "daily", "4h": "4-hour", "1h": "1-hour", "30m": "30-minute", "15m": "15-minute", "5m": "5-minute"}
 BITSTAMP = {"BTC-USD": "btcusd", "ETH-USD": "ethusd", "SOL-USD": "solusd", "XRP-USD": "xrpusd", "LTC-USD": "ltcusd"}
 BINANCE = {"BTC-USD": "BTCUSDT", "ETH-USD": "ETHUSDT", "SOL-USD": "SOLUSDT", "XRP-USD": "XRPUSDT", "BNB-USD": "BNBUSDT",
            "LTC-USD": "LTCUSDT"}
-YH_DAYS = {"15m": 59, "30m": 59, "1h": 729, "4h": 729}      # Yahoo: gün içi geçmiş sınırı
+YH_DAYS = {"5m": 59, "15m": 59, "30m": 59, "1h": 729, "4h": 729}      # Yahoo: gün içi geçmiş sınırı
 
 
 def clean_intraday(df):
@@ -236,7 +236,7 @@ class IntradaySource:
         import yfinance as yf
         lim = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.Timedelta(days=YH_DAYS.get(tf, 59))
         s0 = max(st, lim)
-        iv = {"15m": "15m", "30m": "30m", "1h": "60m", "4h": "60m"}.get(tf)
+        iv = {"5m": "5m", "15m": "15m", "30m": "30m", "1h": "60m", "4h": "60m"}.get(tf)
         if iv is None or s0 >= en_:
             return None
         raw = yf.download(t, start=s0.strftime("%Y-%m-%d"), end=en_.strftime("%Y-%m-%d"), interval=iv,
