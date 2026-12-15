@@ -264,6 +264,20 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   left out). World clock: `snap()` writes `--cs`, `--pad` and the integer left offset `--off` (case is `align-self:flex-start`),
   `.inner` fades in only after the first snap (`html.rdy`, fallback 900 ms) — same hatch / rosette on every open, data and
   session code untouched. Same fade-in for the Global Session panel and for `pulse_chart` canvases (first draw with bars).
+- v5.57 (owner): `pulse_fx.js` (repo root) is injected once into the parent document together with `_NAV_JS`
+  (`_FX_JS` / `_fx_loader`, script id `pulse-fx-js`, `data-v` = APP_VERSION; a new version stops the old one via
+  `window.__pulseFx.stop`). It loads GSAP 3.15.1 and Lenis 1.3.30 from cdn.jsdelivr.net (fallbacks: CSS keyframes,
+  native scrolling). Valuation head: `.vright` = `.vhero` stage (aurora `.vaur`, dot grid `.vdots`, beam `.vbeam`,
+  running price line `_VWAVE`, name `.vname` built by `_vname_html` as `.vw` / `.vc` spans with `--i`, `.vsub` ticker
+  pill + sector) above `.vgrid` (`margin-top:auto`). JS sets `.vright` min-height to the row bottom (tiles end at the
+  box bottom), fits the font size (offsetWidth of the words, ≤ 2 lines, 30–104 px), plays the GSAP intro once per
+  name (chars rise with blur, tiles stagger) and a hover magnet on desktop. `.vw` and `.vgrid` start hidden and show
+  via `vsafe` after 2.4 s if JS never runs. `_NAME_FIX` gives a name when the source returns only the ticker.
+  Scroll reveal: Plotly charts (fade + clip wipe), `.ltq-box`, `.an-card`, `.tile` that are below the fold when first
+  seen fade in on entering the viewport; elements on screen at first paint are never hidden. Lenis only with
+  `(hover:hover) and (pointer:fine)` (wrapper `stMain`, `allowNestedScroll`, news lists / data frames / popovers
+  excluded); iPad touch keeps native scrolling. React Bits is React-only — its effects (split text, shiny text,
+  aurora, magnet) are rebuilt in vanilla JS / CSS. Never add or remove child nodes of React-owned elements from JS.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

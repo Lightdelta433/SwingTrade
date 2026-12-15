@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.56"
+APP_VERSION = "5.57"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1226,13 +1226,60 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .st-key-vhead [data-testid="stElementContainer"]:has(.vright){flex:1 1 auto;min-height:0}
 .st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdown"],
 .st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdownContainer"]{height:100%;margin-bottom:0 !important}
-.vright{display:flex;flex-direction:column;height:100%;gap:10px}
-.vright .vgrid{flex:1 1 auto;grid-auto-rows:1fr}
-.vright .tile{justify-content:center}
-.vname{font-family:"Playfair Display","Didot","Bodoni 72","Palatino Linotype",Georgia,serif;font-size:36px;font-weight:600;
- letter-spacing:.01em;line-height:1.1;padding:2px 0 8px 0;border-bottom:1px solid rgba(255,255,255,.07);
- text-shadow:0 0 22px var(--bc,#fff3);color:var(--bc,#ECEEF1);overflow-wrap:anywhere}
-@media (max-width:900px){.vname{font-size:28px}}
+/* v5.57 (Besitzer): Kacheln sitzen am unteren Rand (margin-top:auto; pulse_fx.js setzt die Höhe von .vright auf die
+   Zeilenhöhe), darüber füllt die Bühne .vhero den freien Platz: Aurora, Punktraster, Lichtstrahl, großer Name */
+.vright{display:flex;flex-direction:column;height:100%;gap:12px;--bc:#ECEEF1}
+.vright .vgrid{margin-top:auto;opacity:0;animation:vsafe .01s 2.4s forwards}
+.vhero{position:relative;flex:1 1 auto;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:12px;
+ padding:22px 24px;border-radius:16px;overflow:hidden;isolation:isolate;
+ background:linear-gradient(155deg,color-mix(in srgb,var(--bc) 10%,#07080b) 0%,#07080b 72%);
+ border:1px solid color-mix(in srgb,var(--bc) 28%,transparent);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 40px -18px color-mix(in srgb,var(--bc) 60%,transparent)}
+.vhero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(260px circle at var(--mx,-999px) var(--my,-999px),color-mix(in srgb,var(--bc) 20%,transparent),transparent 70%)}
+.vaur{position:absolute;inset:-35%;z-index:-3;pointer-events:none}
+.vaur i{position:absolute;width:62%;height:62%;border-radius:50%;opacity:.6;
+ background:radial-gradient(circle closest-side,color-mix(in srgb,var(--bc) 42%,transparent),transparent)}
+.vaur i:nth-child(1){left:8%;top:12%}
+.vaur i:nth-child(2){left:44%;top:30%;opacity:.42}
+.vaur i:nth-child(3){left:22%;top:46%;opacity:.5;background:radial-gradient(circle closest-side,rgba(255,255,255,.09),transparent)}
+.vdots{position:absolute;inset:0;z-index:-2;pointer-events:none;opacity:.55;
+ background-image:radial-gradient(rgba(255,255,255,.17) 1px,transparent 1.3px);background-size:18px 18px;
+ -webkit-mask-image:radial-gradient(ellipse at 72% 38%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 72% 38%,#000 0%,transparent 70%)}
+.vbeam{position:absolute;left:0;right:0;top:0;height:1px;overflow:hidden;pointer-events:none}
+.vbeam::after{content:"";position:absolute;top:0;left:-40%;width:40%;height:100%;
+ background:linear-gradient(90deg,transparent,var(--bc),#fff,var(--bc),transparent)}
+.vwave{position:absolute;left:0;bottom:0;width:200%;height:38%;z-index:-1;pointer-events:none;color:var(--bc);opacity:.55}
+.vsub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;font-weight:600;letter-spacing:.24em;
+ text-transform:uppercase;color:color-mix(in srgb,var(--bc) 55%,#ECEEF1)}
+.vsub b{font-family:"SF Mono",ui-monospace,monospace;letter-spacing:.12em;padding:3px 9px;border-radius:999px;
+ color:#0A0B0D;background:var(--bc);box-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent)}
+.vsub i{font-style:normal;opacity:.75}
+.vname{font-family:"Didot","Bodoni 72","Playfair Display","Bodoni MT","Palatino Linotype",Georgia,serif;
+ font-size:var(--fs,clamp(36px,5.2vw,78px));font-weight:700;line-height:1;letter-spacing:-.006em;color:var(--bc);
+ perspective:700px;overflow-wrap:normal;word-break:keep-all;margin:0}
+.vname .vw{display:inline-block;white-space:nowrap;opacity:0;animation:vsafe .01s 2.4s forwards}
+.vname .vc{display:inline-block;color:var(--bc);transform-origin:50% 100%;will-change:auto;
+ text-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent),0 0 46px color-mix(in srgb,var(--bc) 28%,transparent)}
+@keyframes vsafe{to{opacity:1}}
+@keyframes vcin{from{opacity:0;transform:translate3d(0,85%,0) rotateX(-78deg);filter:blur(12px)}
+ to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes vshine{0%,76%,100%{color:var(--bc);text-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent),
+ 0 0 46px color-mix(in srgb,var(--bc) 28%,transparent)}
+ 84%{color:#FFFFFF;text-shadow:0 0 14px rgba(255,255,255,.75),0 0 40px var(--bc),0 0 80px color-mix(in srgb,var(--bc) 50%,transparent)}}
+@keyframes vaur{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(12%,-8%,0) scale(1.16)}
+ 100%{transform:translate3d(-10%,7%,0) scale(.9)}}
+@keyframes vbeam{0%{transform:translateX(0)}55%,100%{transform:translateX(350%)}}
+@keyframes vwave{to{transform:translate3d(-50%,0,0)}}
+@media (prefers-reduced-motion:no-preference){
+ .vaur i{animation:vaur 17s ease-in-out infinite alternate}
+ .vaur i:nth-child(2){animation-duration:23s;animation-delay:-7s}
+ .vaur i:nth-child(3){animation-duration:29s;animation-delay:-13s}
+ .vbeam::after{animation:vbeam 5.5s cubic-bezier(.6,0,.4,1) infinite}
+ .vwave{animation:vwave 22s linear infinite}
+ .vname .vc{animation:vshine 7s ease-in-out infinite;animation-delay:calc(2.6s + var(--i,0) * 90ms)}}
+@media (prefers-reduced-motion:reduce){.vname .vw,.vright .vgrid{opacity:1;animation:none}}
+@media (max-width:900px){.vhero{min-height:140px;padding:18px}}
 .ptab{width:100%;border-collapse:collapse;font-size:12.5px}
 .ptab th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#8D96A5;font-weight:700;
  padding:9px 8px;text-align:right;border-bottom:1px solid #22262D;white-space:nowrap}
@@ -5046,7 +5093,43 @@ _BRAND = {"NVDA": "#76B900", "AAPL": "#C7CCD1", "MSFT": "#00A4EF", "GOOGL": "#42
           "DIS": "#4F7BFF", "KO": "#F40009", "PEP": "#3D7FD9", "WMT": "#2E8BEA", "COST": "#E31837", "NKE": "#F2F2F2",
           "SBUX": "#2EA36B", "MCD": "#FFC72C", "UBER": "#E8E8E8", "SHOP": "#95BF47", "COIN": "#3B7BFF",
           "IREN": "#4FA3FF", "SMCI": "#52B7F2", "ARM": "#2EA8E0", "SNOW": "#29B5E8", "NOW": "#62D84E", "XOM": "#ED1B2D",
-          "CVX": "#3B82C4", "JNJ": "#E8452C", "PFE": "#3E7BFA", "LLY": "#E4312B", "UNH": "#3FA2E0", "BRK.B": "#C9A24A"}
+          "CVX": "#3B82C4", "JNJ": "#E8452C", "PFE": "#3E7BFA", "LLY": "#E4312B", "UNH": "#3FA2E0", "BRK.B": "#C9A24A",
+          "MSTR": "#F7931A", "CRWV": "#6E7BFF", "NBIS": "#D6F35A", "HOOD": "#CCFF00", "RKLB": "#E8E8E8"}
+# v5.57: Name, wenn die Datenquelle nur das Kürzel liefert
+_NAME_FIX = {"MSTR": "Strategy", "CRWV": "CoreWeave", "NBIS": "Nebius", "IREN": "IREN", "HOOD": "Robinhood",
+             "RKLB": "Rocket Lab", "SOFI": "SoFi"}
+
+
+def _vwave_svg():
+    """Ruhig laufende Kurslinie am unteren Rand der Namensbühne: zwei gleiche Perioden nebeneinander, CSS schiebt um
+    50 % — nahtlos, nur transform."""
+    pts = []
+    for x in range(0, 801, 8):
+        y = 34 - 11 * math.sin(2 * math.pi * x / 400) - 6 * math.sin(2 * math.pi * x * 3 / 400 + 1.1) \
+            - 3 * math.sin(2 * math.pi * x * 7 / 400 + .4)
+        pts.append(f"{x},{y:.1f}")
+    line = "M" + " L".join(pts)
+    return ('<svg class="vwave" viewBox="0 0 800 64" preserveAspectRatio="none" aria-hidden="true">'
+            '<defs><linearGradient id="vwg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" '
+            'stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'
+            f'<path d="{line} L800,64 L0,64 Z" fill="url(#vwg)"/>'
+            f'<path d="{line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
+            '</svg>')
+
+
+_VWAVE = _vwave_svg()
+
+
+def _vname_html(nm):
+    """Firmenname als Wörter / Buchstaben-Spans (.vw / .vc mit --i) für die Animation; Leerzeichen bleiben Umbruchstellen."""
+    out, i = [], 0
+    for w in str(nm or "").split():
+        cs = ""
+        for ch in w:
+            cs += f'<span class="vc" style="--i:{i}">{esc(ch)}</span>'
+            i += 1
+        out.append(f'<span class="vw">{cs}</span>')
+    return " ".join(out)
 
 
 def _brand_color(sym):
@@ -5158,8 +5241,17 @@ def render_value_head(b, sym):
                         f'{" · " + str(an["n"]) + " analysts" if an.get("n") else ""}</span>'
                         f'<span class="v">{tr(an["target_mean"], dec)} '
                         f'<span style="color:{col(up)}">({pct(up)})</span></span></div>')
-            H(f'<div class="vright"><div class="vname" style="--bc:{_brand_color(sym)}">'
-              f'{esc(_full_name(d.get("name"), sym))}</div><div class="vgrid">' + "".join(
+            # v5.57 (Besitzer): Name groß auf eigener Bühne (.vhero), Buchstaben einzeln für die GSAP-Animation
+            #   (pulse_fx.js); Kacheln darunter am unteren Rand der Box
+            nm_ = _full_name(d.get("name"), sym)
+            if nm_.upper() == str(sym).upper():
+                nm_ = _NAME_FIX.get(str(sym).upper()) or _full_name((md.NAMES.get(sym) or ("",))[0], sym) or nm_
+            sub_ = " · ".join(x for x in [d.get("sector"), d.get("industry")] if x)
+            H(f'<div class="vright" style="--bc:{_brand_color(sym)}"><div class="vhero">'
+              f'<div class="vaur"><i></i><i></i><i></i></div><div class="vdots"></div><div class="vbeam"></div>{_VWAVE}'
+              f'<div class="vname" aria-label="{esc(nm_)}">{_vname_html(nm_)}</div>'
+              f'<div class="vsub"><b>{esc(sym)}</b>{"<i>" + esc(sub_) + "</i>" if sub_ else ""}</div></div>'
+              f'<div class="vgrid">' + "".join(
                   f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
                   for k, v in tiles) + "</div>" + tgt_ + "</div>")
 
@@ -12565,6 +12657,24 @@ _NAV_JS = """<script>
 </script>"""
 
 
+def _fx_loader():
+    """v5.57 (Besitzer): pulse_fx.js (GSAP-Animationen, Scroll-Reveal, Lenis) einmal ins Hauptdokument einfügen;
+    eine neue Fassung ersetzt die alte (data-v)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_fx.js"), encoding="utf-8") as f_:
+            src = f_.read()
+    except Exception:
+        return ""
+    js = json.dumps(src).replace("</", "<\\/")
+    return ('<script>(function(){try{var D=window.parent.document,v=' + json.dumps(APP_VERSION) + ';'
+            'var o=D.getElementById("pulse-fx-js");if(o&&o.getAttribute("data-v")===v)return;if(o)o.remove();'
+            'var s=D.createElement("script");s.id="pulse-fx-js";s.setAttribute("data-v",v);s.textContent=' + js + ';'
+            'D.head.appendChild(s);}catch(e){}})();</script>')
+
+
+_FX_JS = _fx_loader()
+
+
 def main():
     if not auth_valid():
         render_auth()
@@ -12580,7 +12690,8 @@ def main():
         ss["q"] = ""
     ss["_nav_sig"] = nav_sig_
     browser_vault()                          # v5.12: Browser-Sicherung (erst lesen + prüfen, dann schreiben)
-    components.html(_NAV_JS, height=0)       # v5.49: interne Links ohne Seiten-Reload
+    # v5.49: interne Links ohne Seiten-Reload; v5.57: dazu GSAP-Animationen, Scroll-Reveal, Lenis (ein iframe)
+    components.html(_NAV_JS + _FX_JS, height=0)
     components.html(getattr(ch, "NOKBD_JS", _RO_JS), height=0)   # v5.16: Markets-Filter ohne Tastatur (iPad)
     if ss.pop("_cred_store", False):
         components.html(_CRED_STORE_JS, height=0)

@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.56 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.57 · Backtest Lab v1.6.1
+
+## Neu in v5.57 (Deutsch) — Namensbühne mit GSAP, Scroll-Reveal, Lenis
+
+**Dateien:** `app.py`, neu `pulse_fx.js`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Valuation-Kopfkarte: Die Kennzahlen-Kacheln sitzen jetzt fest am unteren Rand der Box. Darüber steht eine eigene
+  Bühne mit Aurora-Licht, Punktraster, laufendem Lichtstrahl, einer ruhig wandernden Kurslinie und dem großen Firmennamen
+  in Markenfarbe. Die Buchstaben steigen beim Öffnen mit GSAP einzeln aus der Unschärfe auf, danach läuft regelmäßig
+  ein Lichtschimmer durch den Namen. Am Desktop heben sich die Buchstaben unter der Maus leicht an. Die Kacheln
+  blenden gestaffelt ein. Liefert die Quelle nur das Kürzel (z. B. MSTR), steht dort trotzdem der Name („Strategy“).
+* Scroll-Reveal: Charts und Karten, die beim Öffnen noch unterhalb des Bildschirms liegen, gleiten beim Scrollen
+  herein (Charts mit Wisch-Effekt). Was beim Öffnen schon sichtbar ist, bleibt unverändert, damit nichts springt.
+* Lenis: weiches Scrollen mit Mausrad und Trackpad am Desktop. Am iPad bleibt das native Touch-Scrollen.
+* React Bits ist eine React-Bibliothek und lässt sich in Streamlit nicht direkt einbinden. Die Effekte (Split Text,
+  Shiny Text, Aurora, Magnet) sind deshalb mit GSAP und CSS nachgebaut. Ohne CDN zeigt die Seite alles per CSS.
 
 ## Neu in v5.56 (Deutsch) — Valuation-Kopfkarte, Model-Chart, Uhr, ruhiges Öffnen
 
