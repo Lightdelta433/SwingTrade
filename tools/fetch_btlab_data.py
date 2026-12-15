@@ -22,7 +22,8 @@ from btlab import data as D          # noqa: E402
 from btlab import universe as U      # noqa: E402
 
 EXTRA = ["SPY", "QQQ", "IWM", "^VIX", "^VIX3M",
-         "DIA", "VIXY", "SVXY", "VXX", "UVXY", "SVIX", "VXZ"]          # v1.8: Index-ETFs + VIX-ETNs (VIX-ETN-Strategie)
+         "DIA", "VIXY", "SVXY", "VXX", "UVXY", "SVIX", "VXZ",          # v1.8: Index-ETFs + VIX-ETNs (VIX-ETN-Strategie)
+         "BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "BNB-USD"]        # v1.8: Krypto (KAMA-Studie: Bitcoin)
 INTRA = ["QQQ", "SPY", "DIA"]                                       # v1.8: ORB-Retest
 INTRA_TF = ("5m", "15m", "30m", "1h")
 

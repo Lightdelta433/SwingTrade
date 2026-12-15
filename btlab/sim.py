@@ -138,6 +138,8 @@ def warm_bars(key, P):
     """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
     if key == "cloud_bo":
         return int(P.get("senkou", 52)) + int(P.get("lag", 26)) + 250
+    if key == "orb_retest":              # v1.8: nur der laufende Tag zählt; ATR / SMA200 brauchen ein paar Tage
+        return 300
     return 460
 
 
@@ -166,11 +168,17 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     start = end - pd.DateOffset(years=int(cfg["years"]))
     prog(0.02, "Universe")
     uni = unv.resolve(cfg["universe"], start, end, cfg["tickers"], fetch=fetch_universe)
+    if key == "vix_etn":                 # v1.8: die ETNs wählt die Strategie (Parameter "Instrument")
+        from . import paper as pap
+        uni = dict(uni, tickers=pap.vix_symbols(cfg["params"]), members=None, pit=False, index="SPY", key="vix_etn",
+                   name="VIX ETNs (" + ", ".join(pap.vix_symbols(cfg["params"])) + ")", source="Yahoo (ETN prices)",
+                   survivorship="Listed ETNs — VXX / SVIX start late, SVXY changed from −1× to −0.5× in Feb 2018.")
+        uni["n"] = len(uni["tickers"])
     tickers = list(uni.get("tickers") or [])
     crypto = bool(tickers) and all(t.endswith("-USD") for t in tickers)
     idx_sym = "BTC-USD" if crypto else uni["index"]
     fl = cfg["filters"]
-    need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime") and not crypto   # v1.7
+    need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime" or key == "vix_etn") and not crypto
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
         (["^VIX3M"] if need3m else [])
     warm = start - pd.Timedelta(days=WARMUP_DAYS)
@@ -202,6 +210,11 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None, p=fl, vix3m_df=vix3m_df)
     ctx = {"ai_regime": market.ai_regime}
     span = end - start
+    vx_tag = ""
+    if key == "vix_etn":                 # v1.8: VIX / VIX3M / SPY für eVRP und Terminstruktur
+        from . import paper as pap
+        vxc, vx_tag = pap.vix_ctx(data)
+        ctx.update(vxc)
     cal = calendar({s_: data[s_] for s_ in have}, start, end)
     if not len(cal):
         cal = idx_df.index[(idx_df.index >= start) & (idx_df.index <= end)]
@@ -216,7 +229,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     phases_dev, xp_dev = (phases, xp_all) if not cfg["holdout"] else \
         rg.expost_phases(ic[(ic.index >= warm) & (ic.index <= dev_end)])
     members = uni.get("members")
-    ctx_tag = "" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}"
+    ctx_tag = ("" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}") + vx_tag
     blocked, h_blocked, nodata, n_eval = {}, {}, {}, 0
     trades = []
     n_sig, h_sig = 0, 0
@@ -502,7 +515,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
     if sz["volscale"] == "regime":               # v1.7: ×1 / ×½ (eVRP ≤ 0, VIX > 30, Shorts)
         inv = flt.regime_size(ms, lng, crypto)
-    inv *= float(sg.get("part", 1.0))            # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar
+    inv *= float(sg.get("part", 1.0)) * float(sg.get("size", 1.0))   # v1.8: VIX ETN — Größe aus der Regel            # v1.6: aşama 1 açık değilken kırılım yalnız kalan payı açar
     held0 = float(sg.get("held0", 1.0))          # v1.6: aşama 1 → girişte pozisyonun yalnız bu payı alınır
     qty *= inv
     rate = (cfg["costs"]["comm"] + cfg["costs"]["slip"]) / 100.0
@@ -535,10 +548,10 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     cost = sum(c_ for _, c_ in costs)
     pnl = gross - cost
     last = parts[-1]
-    at_open = last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop", "CloudExit", "CloudFail")
+    at_open = last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop", "CloudExit", "CloudFail", "Hold") + ext.RESUME
     if intr:
         b0, b1 = d[xi].strftime("%H:%M"), (d[xi] + pd.Timedelta(seconds=tfi["sec"])).strftime("%H:%M")
-        xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End") else
+        xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End", "Session") else
               f"{b0} UTC (open)" if at_open else f"{b0}–{b1} UTC (inside the candle)")
         et = d[ei].strftime("%H:%M UTC (open)")
     else:

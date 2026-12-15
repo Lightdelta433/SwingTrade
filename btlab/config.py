@@ -18,11 +18,18 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "divergence": ("Divergence", ("long", "short")),
     "crypto_trend": ("Crypto trend ensemble (Zarattini 2025)", ("long",)),
     "cloud_bo": ("Cloud breakout · Senkou A / B (intraday)", ("long", "short")),
+    # v1.8 — aus den Studien des Besitzers (nur im Lab)
+    "vix_etn": ("VIX ETN · eVRP + term structure (Zarattini 2025)", ("long", "short")),
+    "orb_retest": ("Opening-range retest (Pineda 2026, intraday)", ("long", "short")),
+    "vp_macd": ("VP-MACD · volume-price MACD + λ (Wang 2026)", ("long",)),
+    "kama": ("KAMA z-score (Mariani 2025)", ("long", "short")),
 }
-STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence")
+STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
+               "vix_etn", "orb_retest", "vp_macd", "kama")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
-             "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both"}
+             "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
+             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both"}
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -31,6 +38,8 @@ UNIVERSES = {
     "pulse175": "Pulse 175 (US large caps)",
     "btc": "Bitcoin",
     "crypto": "Crypto majors (BTC, ETH, SOL, XRP, BNB)",
+    "etf3": "Index ETFs (SPY, QQQ, DIA)",
+    "qqq": "QQQ only",
     "custom": "Custom list",
 }
 YEARS = (1, 2, 3, 5, 7, 10)
@@ -70,6 +79,19 @@ CLOUD_EXIT = {"kijun": "Close beyond the Kijun (trailing, only moved in the trad
 CLOUD_STOP = {"near": "X % beyond the cloud edge the price broke through (long: below the top of the cloud)",
               "far": "X % beyond the other side of the cloud (long: below the bottom of the cloud)",
               "off": "Off — no cloud stop"}
+
+VIX_PAIR = {"vixy": "VIXY only — short for short vol, long for long vol (1× both ways, since 2011)",
+            "vxx": "VXX only — short for short vol, long for long vol (since Jan 2018)",
+            "svxy_vixy": "SVXY for short vol + VIXY for long vol (longs only)",
+            "svix_vxx": "SVIX for short vol + VXX for long vol (longs only, since March 2022)"}
+VIX_RULE = {"passive": "1 · Passive — always short volatility",
+            "evrp": "2 · eVRP — short volatility only while eVRP > 0, else cash",
+            "boc": "3 · eVRP + term structure — full / half short vol in contango, long vol in backwardation with eVRP ≤ 0",
+            "sized": "4 · As 3, size = VIX % (dynamic)"}
+ORB_TF = {"5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour"}
+ORB_TARGET = {"mfe": "Beyond the pre-retest extreme (paper: Continuation)", "r": "R multiple of the stop distance",
+              "none": "None — time / session exit only"}
+ORB_STOP = {"or": "Other side of the opening range (paper: Failure)", "level": "X % beyond the broken level"}
 
 PARAM_SPEC = {
     "donchian2": [
@@ -166,6 +188,79 @@ PARAM_SPEC = {
         _i("senkou", "Leading Span B Length", 1, 1200, 1, 52),
         _i("lag", "Lagging Span", 1, 600, 1, 26,
            help="Displacement like TradingView: the cloud is drawn Lagging Span − 1 candles ahead (26 → 25)."),
+    ],
+    # ---- v1.8: Zarattini, Mele & Aziz (2025) — VIX-ETNs mit erwarteter Volatilitätsprämie (eVRP) + Terminstruktur
+    "vix_etn": [
+        _c("pair", "Instrument", VIX_PAIR, "vixy",
+           help="Replaces the universe. The paper trades index proxies (VIXSHORT = −1× daily, VIXLONG = 1×); listed "
+                "ETNs come closest. SVXY was −1× until 27 Feb 2018 and −0.5× since; SVIX exists since March 2022."),
+        _c("rule", "Rule", VIX_RULE, "boc"),
+        _n("size_pct", "Position size (% of the account)", 1.0, 100.0, 1.0, 20.0, show=[("rule", ("passive", "evrp", "boc"))],
+           help="Paper: 20 %; the caution state (eVRP ≤ 0, VIX < VIX3M) takes half."),
+        _n("vix_div", "Size = VIX ÷ X (%)", 25.0, 200.0, 5.0, 100.0, show=[("rule", ("sized",))],
+           help="Paper: VIX ÷ 100 (VIX 18 → 18 %); VIX ÷ 75 or ÷ 50 take more risk. Capped at 100 %."),
+        _i("evrp_n", "Realized-vol window (days)", 5, 60, 1, 10,
+           help="eVRP = VIX − realized SPY vol of the last N daily returns × √252 (paper: 10)."),
+        _n("rebal", "Resize when the target moves by more than (% points)", 0.0, 50.0, 0.5, 2.0,
+           help="The position is closed and reopened at the new size at the next open (paper: ±2 points)."),
+    ],
+    # ---- v1.8: Pineda (2026) — QQQ Opening-Range-Breakout, Retest des gebrochenen Niveaus (Intraday)
+    "orb_retest": [
+        _c("tf", "Candles", ORB_TF, "5m",
+           help="Yahoo only: 5 / 15 / 30 minutes about 60 days, 1 hour about 2 years. The paper uses 1-minute bars "
+                "over 9 years — results here rest on far fewer days."),
+        _i("or_min", "Opening range (minutes from 9:30 New York)", 5, 120, 5, 15,
+           help="Rounded up to whole candles (1-hour candles: 60 minutes or more)."),
+        _n("min_exc", "Min. excursion before the retest (%)", 0.0, 2.0, 0.05, 0.20,
+           help="After the first breakout of the day the price must first run this far beyond the level (paper 0.20 %)."),
+        _n("tol", "Retest tolerance around the level (%)", 0.0, 0.5, 0.01, 0.05),
+        _i("window", "Retest window after the breakout (minutes)", 5, 390, 5, 120),
+        _i("fast_max", "Trade only retests within … minutes (0 = whole window)", 0, 390, 5, 0,
+           help="The paper's strongest finding: retests within 10 minutes continued 69 % of the time, after 60 minutes "
+                "26 %."),
+        _n("max_mfe", "Max. excursion before the retest (%, 0 = off)", 0.0, 3.0, 0.05, 0.0,
+           help="Larger pre-retest runs continued less often (paper Table 12)."),
+        _c("confirm", "Retest candle must close back beyond the level", {0: "off", 1: "on"}, 0),
+        _c("target", "Target (strategy default)", ORB_TARGET, "mfe"),
+        _n("tgt_r", "Target (R)", 0.25, 10.0, 0.25, 1.5, show=[("target", ("r",))]),
+        _c("stop", "Stop-loss (strategy default)", ORB_STOP, "or"),
+        _n("stop_pct", "Stop distance beyond the level (%)", 0.02, 3.0, 0.01, 0.20, show=[("stop", ("level",))]),
+        _i("hold_min", "Close after … minutes (0 = at the session close)", 0, 390, 5, 60,
+           help="Paper: outcome measured 60 minutes after the retest. Every trade closes at 16:00 New York at the latest."),
+    ],
+    # ---- v1.8: Wang et al. (2026) — MACD auf volumen-/volatilitätsgewichtetem Preis, Einstieg λ × Signallinie
+    "vp_macd": [
+        _c("price", "MACD input", {"vp": "VP price (volume × range volatility × candle body)", "close": "Close (classic)"},
+           "vp", help="VP price P* = Σ(close × volume × σ × r) ÷ Σ volume over the last N days (not today), "
+                      "σ = std. of (high − low) ÷ close, r = |close − open| ÷ (high − low)."),
+        _i("vp_n", "VP window N (days)", 2, 120, 1, 20, show=[("price", ("vp",))],
+           help="The paper does not state N; 20 is the lab's default."),
+        _i("fast", "Fast EMA", 2, 50, 1, 12),
+        _i("slow", "Slow EMA", 5, 200, 1, 26),
+        _i("sig", "Signal EMA", 2, 50, 1, 9),
+        _n("lam", "λ · entry when MACD crosses above λ × signal", 0.5, 1.2, 0.01, 0.90,
+           help="λ < 1 enters before the classic crossover (paper range 0.80–1.00; chosen per index: SPY 0.88, "
+                "QQQ 0.98, DIA 0.88 for VP-MACD). Exit: classic cross below the signal line, at the next open."),
+    ],
+    # ---- v1.8: Mariani (2025) — KAMA-Residuum als z-Score (Mean Reversion; Studie: kein Vorteil nach Reality Check)
+    "kama": [
+        _c("mode", "Mode", {"revert": "Mean reversion — buy z ≤ −entry, sell short z ≥ +entry (paper)",
+                            "trend": "Trend — long while the close is above KAMA, short below"}, "revert"),
+        _i("er_n", "Efficiency-ratio window n", 2, 100, 1, 10),
+        _i("fast", "Fast span", 2, 30, 1, 2),
+        _i("slow", "Slow span", 5, 200, 1, 30),
+        _i("z_n", "z-score window w (days)", 5, 250, 1, 20, show=[("mode", ("revert",))]),
+        _c("thr", "Entry threshold", {"fixed": "Fixed |z|", "dynamic": "Dynamic: C ÷ (1 − e^(−κH)) + R (paper)"},
+           "fixed", show=[("mode", ("revert",))]),
+        _n("z_in", "Entry |z| ≥", 0.25, 5.0, 0.05, 2.0, show=[("mode", ("revert",)), ("thr", ("fixed",))]),
+        _n("c_z", "C · cost term (z units)", 0.0, 3.0, 0.05, 0.25, show=[("mode", ("revert",)), ("thr", ("dynamic",))],
+           help="The paper leaves the units of C and R open; here both are in z-score units."),
+        _i("h", "H · horizon (days)", 1, 100, 1, 10, show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
+        _n("r_z", "R · risk margin (z units)", 0.0, 5.0, 0.05, 1.5, show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
+        _i("k_n", "κ window (days, AR(1) of the residual)", 20, 500, 5, 100,
+           show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
+        _n("z_out", "Exit when z crosses back to", -2.0, 2.0, 0.05, 0.0, show=[("mode", ("revert",))],
+           help="Long: first close with z ≥ this value; short: z ≤ −value. Exit at the next open."),
     ],
 }
 
@@ -363,6 +458,9 @@ DEFAULTS = {
     "sizing": {f["key"]: f["default"] for f in SIZING_SPEC},
     "costs": {f["key"]: f["default"] for f in COST_SPEC},
 }
+for _f in PARAM_SPEC["kama"]:          # v1.8: "mode = revert" UND Schwellen-Art (show = ODER, also = UND)
+    if len(_f["show"]) == 2 and _f["show"][0][0] == "mode":
+        _f["also"], _f["show"] = [_f["show"][0]], [_f["show"][1]]
 PARAM_DEFAULTS = {k: {f["key"]: f["default"] for f in v} for k, v in PARAM_SPEC.items()}
 
 
@@ -639,6 +737,9 @@ def summary(cfg):
     fl = _active("filters", c["filters"], cr)
     ex = _active("exits", c["exits"], cr)
     sz = _active("sizing", c["sizing"], cr) + _active("costs", c["costs"], cr)
-    return (f"{strat_label(c['strategy'])} · {UNIVERSES[c['universe']]} · {c['years']}y · hold-out {c['holdout']} % · "
+    uni_ = UNIVERSES[c['universe']]
+    if c["strategy"] == "vix_etn":                    # v1.8: Instrument ersetzt das Universum
+        uni_ = "VIX ETNs (" + str(c["params"].get("pair", "vixy")).replace("_", " + ").upper() + ")"
+    return (f"{strat_label(c['strategy'])} · {uni_} · {c['years']}y · hold-out {c['holdout']} % · "
             f"{c['direction']} · params [{p}] · filters [{', '.join(fl) or 'none'}] · exits [{', '.join(ex) or 'strategy'}]"
             + (f" · sizing/costs [{', '.join(sz)}]" if sz else ""))

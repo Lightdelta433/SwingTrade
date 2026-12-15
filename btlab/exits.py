@@ -91,6 +91,9 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         frac1 = float(ex["part_pct"]) / 100.0
         tp2 = entry + sgn * float(ex["part_r2"]) * sd if float(ex["part_r2"]) > 0 else None
 
+    if tmode == "strategy" and sg.get("full") is not None:     # v1.8: ORB-Ziel (aus plan)
+        full = float(sg["full"])
+
     # ---- trailing
     trmode = ex.get("trail", "strategy")
     struct = trmode == "strategy"
@@ -113,6 +116,12 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     if key == "crypto_trend" and smode == "strategy" and getattr(G, "t_mid", None) is not None:
         cstop = stop
         stop = -np.inf if lng else np.inf
+    if sg.get("nostop") and smode == "strategy":  # v1.8: Studien-Strategien ohne Stop (R = Nominal 2 × ATR)
+        stop = -np.inf if lng else np.inf
+    cx = getattr(G, "close_exit", None)          # v1.8: kapanış esaslı strateji çıkışı (Schluss j → nächstes Open)
+    hm_ = int(sg.get("hold_min") or 0)           # v1.8: ORB — Haltedauer ab Einstieg (Kerzenbeginn ≥ → Open)
+    t_hold = dates[ei] + pd.Timedelta(minutes=hm_) if hm_ > 0 else None
+    sess = getattr(G, "sess_last", None)         # v1.8: ORB — Sitzungsende (16:00 New York) → Schlusskurs
     cl = None                                    # v1.6: Cloud breakout — aşama 1 / ekleme / bulut çıkışları
     if key == "cloud_bo" and getattr(G, "cl_lo", None) is not None:
         st1 = int(sg.get("stage", 2)) == 1
@@ -146,6 +155,9 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if t_end is not None and dates[j] >= t_end and not (t_tp1 and done1):     # v1.7: no_tp1 = nur ohne TP1
             parts.append((j, o[j], qty, "Time", False, None))
             return parts, j, stop0, sd
+        if t_hold is not None and dates[j] >= t_hold:
+            parts.append((j, o[j], qty, "Hold", False, None))
+            return parts, j, stop0, sd
         if struct and key == "donchian2":
             seg_l, seg_h = l[max(0, j - nx):j], h[max(0, j - nx):j]
             if len(seg_l):
@@ -166,6 +178,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                 stop = better(stop, lv)
         if trace is not None:
             lv_ = stop if cstop is None else cstop
+            if lv_ is not None and not np.isfinite(lv_):     # v1.8: kein Stop → keine Linie
+                lv_ = None
             if cl is not None and struct:
                 lv_ = _cloud_shown(G, cl, j, lng, stop)
             trace["stops"].append((j, lv_))
@@ -201,6 +215,9 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                 be_done = True
         if tp2 is not None and reach(tp2):
             parts.append((j, fill(tp2), qty, "TP2", False, None))
+            return parts, j, stop0, sd
+        if sess is not None and sess[j]:
+            parts.append((j, c[j], qty, "Session", False, None))
             return parts, j, stop0, sd
         # mum sonu güncellemeleri (bir sonraki mumdan geçerli)
         hh, ll = max(hh, h[j]), min(ll, l[j])
@@ -253,6 +270,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                     cstop = better(cstop, float(m_))
             if pending is None and j < end_j and ((c[j] < cstop) if lng else (c[j] > cstop)):
                 pending = "TrendStop"
+        if cx is not None and struct and pending is None and j < end_j:
+            pending = cx(j, lng, i, sg) or None
         if cl is not None and pending is None and j < end_j:
             lo_j, hi_j = G.cl_lo[j], G.cl_hi[j]
             if lo_j == lo_j and hi_j == hi_j:
@@ -334,8 +353,14 @@ WHY_TEXT = {
     "CloudFail": "Stage 1 failed — close back out of the cloud on the entry side, closed at the next open",
     "CloudExit": "Cloud exit — closed at the next open",
     "Add": "Stage 2 — the rest added at the next open after the breakout close",
+    # v1.8
+    "Signal": "Signal changed — closed at the next open",
+    "Resize": "Target size changed — closed and reopened at the new size at the next open",
+    "Cross": "Crossed back — closed at the next open",
+    "Z": "z-score back at the exit level — closed at the next open",
+    "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
-RESUME = ("Reverse", "CloudFail", "CloudExit")      # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer
+RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z")      # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer
 
 
 def _g(x):
@@ -384,7 +409,9 @@ def why_text(key, why, ex, P=None, long_=True):
                 return ("Stop-loss — " + _cloud_stop_name(P)) if P.get("stop_line", "off") != "off" \
                     else "Stop-loss (Kijun or cloud edge)"
             return {"donchian2": "Stop-loss (exit-channel low)", "ichimoku": "Stop-loss (Kijun)",
-                    "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})"}.get(key, "Stop-loss")
+                    "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})",
+                    "orb_retest": ("Stop-loss — other side of the opening range" if P.get("stop", "or") == "or"
+                                   else f"Stop-loss {_g(P.get('stop_pct'))} % beyond the level")}.get(key, "Stop-loss")
         if sm == "atr":
             return f"Stop-loss {_g(ex.get('stop_atr_k'))} × ATR({ex.get('stop_atr_n')})"
         if sm == "pct":
@@ -392,6 +419,9 @@ def why_text(key, why, ex, P=None, long_=True):
         if sm == "swing":
             return f"Stop-loss at the {ex.get('stop_swing_n')}-bar swing {'low' if long_ else 'high'}"
         return "Stop-loss"
+    if why == "Target" and key == "orb_retest" and ex.get("target", "strategy") == "strategy":
+        return ("Take-profit at the pre-retest extreme" if P.get("target", "mfe") == "mfe"
+                else f"Take-profit {_g(P.get('tgt_r'))} R")
     if why == "Target":
         tm = ex.get("target")
         return {"r": f"Take-profit {_g(ex.get('tgt_r'))} R", "atr": f"Take-profit {_g(ex.get('tgt_atr_k'))} × ATR",
@@ -402,6 +432,12 @@ def why_text(key, why, ex, P=None, long_=True):
         return f"Time stop ({ex.get('time')} days{', TP1 not reached' if ex.get('time_mode') == 'no_tp1' else ''})"
     if why == "CloudExit" and key == "cloud_bo":
         return CLOUD_WHY.get(P.get("exit", "kijun"), WHY_TEXT["CloudExit"]).format("below" if long_ else "above")
+    if why == "Hold":                            # v1.8: ORB-Haltedauer
+        return f"Hold time {int(P.get('hold_min', 60))} min over — closed at the next candle's open"
+    if why == "Cross" and key == "vp_macd":
+        return "MACD crossed below the signal line — closed at the next open"
+    if why == "Cross" and key == "kama":
+        return f"Close back {'below' if long_ else 'above'} KAMA — closed at the next open"
     if why == "MA":
         return (f"Close {'below' if long_ else 'above'} the {str(ex.get('ma_kind', 'ema')).upper()}{ex.get('ma_n')} "
                 "— exit at the next open")

@@ -383,6 +383,33 @@ def form(ledger):
                 st.caption("Poluri (2026): close beyond the N-day channel, with the EMA trend and only while the ATR is at "
                            "least ratio × its average. Stop k × ATR from entry, trailing stop close − k × ATR, reversal on "
                            "an opposite signal. Entry here at the next open (the paper uses the signal close).")
+            if c["strategy"] == "vix_etn":           # v1.8
+                st.caption("Zarattini, Mele & Aziz (2025), 'Trading Volatility ETNs': eVRP = VIX − realized SPY "
+                           "volatility of the last 10 days; contango = VIX below VIX3M. Rule 3: short volatility 20 % "
+                           "(half with eVRP ≤ 0) in contango, long volatility 20 % in backwardation with eVRP ≤ 0, else "
+                           "cash. Rule 4 sizes by VIX %. The universe above is ignored — the ETNs come from 'Instrument'. "
+                           "The paper trades at the 15:45 signal with market-on-close orders; here at the next open. "
+                           "A size change is a close + reopen (costs on the whole position). With one ETN, 'Equal' "
+                           "sizing invests exactly the rule's size.")
+            if c["strategy"] == "orb_retest":
+                st.caption("Pineda (2026): opening range from 9:30 New York; the first break of the day must run "
+                           "≥ 0.20 % before the price comes back to the level (± 0.05 %) within 120 minutes. Entry at the "
+                           "next candle's open, stop at the other side of the range, target at the pre-retest extreme, "
+                           "close after 60 minutes and always at 16:00. The paper is descriptive (1-minute bars, 9 years, "
+                           "no costs): fast retests continued far more often than late ones.")
+                st.warning("Intraday stock candles come only from Yahoo: 5 / 15 / 30 minutes about 60 days, 1 hour about "
+                           "2 years. Targets are only 0.2–0.4 % away — set Costs to about 0.01 % per side for QQQ / SPY, "
+                           "the default 0.15 % per side eats every trade.")
+            if c["strategy"] == "vp_macd":
+                st.caption("Wang et al. (2026): MACD on a volume- and volatility-weighted price (VP price), long only. "
+                           "Entry when the MACD crosses above λ × signal (λ < 1 enters earlier), exit when it crosses "
+                           "below the signal line — both at the next open. Paper: SPY / QQQ / DIA, train 2018–2022, test "
+                           "2023–Feb 2026, 4 bps per side. 'Close (classic)' + λ = 1 is the plain MACD crossover.")
+            if c["strategy"] == "kama":
+                st.caption("Mariani (2025): residual close − KAMA as a z-score; buy far below, sell short far above, "
+                           "exit when z returns to the exit level. After a grid search, Bayesian optimisation and White's "
+                           "Reality Check the study found no real edge (p ≈ 1) — a control strategy rather than a "
+                           "candidate. 'Trend' mode is the classic KAMA crossover for comparison.")
             c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv)
         f_spec = [f for f in C.FILTER_SPEC if not (c["direction"] == "long" and f["key"] in ("trend_short", "panic"))]
         with st.expander("Filters (regime and entry)", expanded=False):

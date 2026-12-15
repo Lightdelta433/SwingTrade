@@ -29,6 +29,9 @@ def timeframe(key, cfg_params):
     if key == "cloud_bo":
         tf = str((cfg_params or {}).get("tf", "4h"))
         return tf if tf in TF_NAME else "4h"
+    if key == "orb_retest":           # v1.8: Opening-Range-Retest nur gün içi
+        tf = str((cfg_params or {}).get("tf", "5m"))
+        return tf if tf in ("5m", "15m", "30m", "1h") else "5m"
     return "1d"
 
 
@@ -50,6 +53,9 @@ def strat_params(key, sym, cfg_params):
                 "kijun": int(p.get("kijun", 26)), "senkou": int(p.get("senkou", 52)), "lag": int(p.get("lag", 26)),
                 "stop_line": str(p.get("stop_line", "near")), "stop_pct": float(p.get("stop_pct", 1.0)),
                 "stop_trail": str(p.get("stop_trail", "on"))}
+    if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):     # v1.8: Studien-Strategien (btlab/paper.py)
+        from . import paper
+        return paper.params(key, p)
     if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
         lb = str(p.get("lookbacks", "paper"))
         return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
@@ -81,6 +87,9 @@ def strat_params(key, sym, cfg_params):
 def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key == "ai":
         return AIGen(df, sym, P, ctx, i_from)
+    if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):
+        from . import paper
+        return paper.PaperGen(df, key, P, direction, sym, ctx)
     return Gen(df, key, P, direction, sym)
 
 

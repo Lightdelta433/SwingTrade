@@ -181,6 +181,43 @@ def _indicators(key, G, P, W, fl):
             panes.append({"id": "div", "name": f"{pick.upper()} — one of {len(ind)} indicators checked for divergences",
                           "series": [{"id": "div_ind", "name": pick.upper(), "type": "line", "color": COL["violet"],
                                       "data": W.ser(np.asarray(ind[pick], float), 3)}], "levels": lv, "pick": pick})
+    elif key == "vix_etn":                          # v1.8
+        panes.append({"id": "vx", "name": "VIX vs VIX3M (contango: VIX below) and eVRP = VIX − realized SPY vol",
+                      "series": [{"id": "vx_v", "name": "VIX", "type": "line", "color": COL["coral"],
+                                  "data": W.ser(G.v_vix, 2)},
+                                 {"id": "vx_3", "name": "VIX3M", "type": "line", "color": COL["sky"],
+                                  "data": W.ser(G.v_v3, 2)},
+                                 {"id": "vx_e", "name": "eVRP", "type": "line", "color": COL["amber"],
+                                  "data": W.ser(G.v_evrp, 2)}],
+                      "levels": [{"value": 0.0, "color": "rgba(154,163,175,0.45)", "label": ""}]})
+    elif key == "orb_retest":
+        line("or_hi", "Opening range high", G.or_hi_a, COL["blue"], 1.5)
+        line("or_lo", "Opening range low", G.or_lo_a, COL["blue"], 1.5)
+        bands.append({"id": "orb", "name": "Opening range", "a": "or_hi", "b": "or_lo",
+                      "up": "rgba(91,156,246,0.07)", "dn": "rgba(91,156,246,0.07)"})
+    elif key == "vp_macd":
+        lam = float(P.get("lam", 0.9))
+        nm = "VP-MACD" if P.get("price", "vp") == "vp" else "MACD"
+        panes.append({"id": "macd", "name": f"{nm} — entry: crosses above λ {lam:g} × signal; exit: below the signal",
+                      "series": [{"id": "m_l", "name": nm, "type": "line", "color": COL["sky"],
+                                  "data": W.ser(G.m_line, 6)},
+                                 {"id": "m_s", "name": "Signal", "type": "line", "color": COL["coral"],
+                                  "data": W.ser(G.m_sig, 6)},
+                                 {"id": "m_ls", "name": "λ × signal", "type": "line", "color": COL["amber"],
+                                  "data": W.ser(lam * G.m_sig, 6)}],
+                      "levels": [{"value": 0.0, "color": "rgba(154,163,175,0.35)", "label": ""}]})
+    elif key == "kama":
+        line("kama", f"KAMA ({P.get('er_n', 10)}, {P.get('fast', 2)}, {P.get('slow', 30)})", G.k_line, COL["amber"], 2)
+        if P.get("mode", "revert") == "revert":
+            panes.append({"id": "kz", "name": "z-score of close − KAMA (entries beyond ± threshold)",
+                          "series": [{"id": "kz_z", "name": "z", "type": "line", "color": COL["violet"],
+                                      "data": W.ser(G.k_z, 3)},
+                                     {"id": "kz_t", "name": "+threshold", "type": "line", "color": "rgba(246,70,93,0.6)",
+                                      "data": W.ser(G.k_thr, 3)},
+                                     {"id": "kz_b", "name": "−threshold", "type": "line", "color": "rgba(46,189,133,0.7)",
+                                      "data": W.ser(-G.k_thr, 3)}],
+                          "levels": [{"value": float(P.get("z_out", 0.0)), "color": "rgba(154,163,175,0.45)",
+                                      "label": "exit"}]})
     elif key == "ai":
         line("ema21", "EMA21", G.ma("ema", 21), COL["sky"], 1)
         line("ema50", "EMA50", G.ma("ema", 50), COL["amber"], 1)
@@ -265,7 +302,7 @@ def build(rec, sym, trades, source, intraday=None):
     warm = start - pd.Timedelta(days=sim.WARMUP_DAYS)
     idx_sym = "BTC-USD" if crypto else (uni.get("index") or "SPY")
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
-        (["^VIX3M"] if fl["vix_term"] != "off" and not crypto else [])
+        (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])
     data = source.load(list(dict.fromkeys([sym] + extra)), warm, end)
     df = data.get(sym)
     if df is None or len(df) < 60:
@@ -288,6 +325,11 @@ def build(rec, sym, trades, source, intraday=None):
                         vix3m_df=data.get("^VIX3M") if fl["vix_term"] != "off" and not crypto else None)
     ctx = {"ai_regime": market.ai_regime}
     ctx_tag = "" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}"
+    if key == "vix_etn":                    # v1.8: eVRP / Terminstruktur wie im Lauf
+        from . import paper
+        vxc, vx_tag = paper.vix_ctx(data)
+        ctx.update(vxc)
+        ctx_tag += vx_tag
     i0 = int(df.index.searchsorted(start))
     hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
     cap = int(df.index.searchsorted(hold_start)) - 1
