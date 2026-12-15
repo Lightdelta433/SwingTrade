@@ -255,6 +255,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `_ibkr_card` (Interactive Brokers) below the Demo card — values come only from the worker's `ibkr_status` file
   (`broker._status_loop`, read-only account summary every 60 s, own connection / event loop, clientId + 100); without it
   the card says "Not linked" / "Offline" with the reason, never invented numbers.
+- v5.56 (owner): Valuation head card (`render_value_head`, container key `vhead`): right column is one `.vright` block —
+  company name on top (`_full_name`: legal suffix dropped; `_brand_color`: `_BRAND` map, else a fixed colour from the
+  ticker, dark colours lifted; serif stack Playfair / Didot / Bodoni 72 / Georgia, glow via `--bc`), tiles in `.vgrid`
+  stretched to the box bottom (`grid-auto-rows:1fr`, CSS chain on `.st-key-vhead`; markdown `margin-bottom:0`). The
+  chart "Valuation Range by Method" is back (`football_fig`, key `v_ff`, between Blended Fair Value and the checks; bars
+  low–high, diamond base, dotted price line, dashed fair-value line, grey = not in the blend, methods > 4× from the price
+  left out). World clock: `snap()` writes `--cs`, `--pad` and the integer left offset `--off` (case is `align-self:flex-start`),
+  `.inner` fades in only after the first snap (`html.rdy`, fallback 900 ms) — same hatch / rosette on every open, data and
+  session code untouched. Same fade-in for the Global Session panel and for `pulse_chart` canvases (first draw with bars).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
