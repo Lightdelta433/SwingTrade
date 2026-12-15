@@ -1,4 +1,25 @@
-# Pulse — Market Dashboard (Streamlit) · v5.57 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.6.1
+
+## Neu in v5.58 (Deutsch) — Short Term: Backtest-Regeln 2026/27 aus 11 Studien
+
+**Dateien:** `app.py`, `engine.py`, übrige Module und `pulse_chart/index.html` nur Versionsnummer, `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+* Neue Karte „Rules 2026/27“ oben im Short Term (AI-Modus): Live-Status des Volatilitätsregimes (VIX, VIX3M, eVRP =
+  VIX − 10-Tage-Vola des SPY), der New-York-Sitzung (Eröffnungsphase / Mittag / Schlussfenster) und der Tageskerze
+  (offen = Signale vorläufig). Darunter aufklappbar: die sechs Regeln mit Belegen, Stärken, Schwächen, Fehlsignale,
+  Drawdowns, Zeit & Session, verworfene Ideen und die Quellen.
+* Pattern breakout (alle Regeln): Volatilitäts-Tor (VIX < VIX3M und eVRP > 0 = volle Größe, eVRP ≤ 0 = ½, VIX ≥ VIX3M =
+  keine neuen Longs, VIX > 30 = höchstens ½), Fakeout-Puffer 0,25 ATR und Chase-Guard 1,5 ATR, Ausbruchskerze schließt
+  in der oberen Hälfte, 15-Minuten-Timing (Bruch in der ersten Stunde +, nach zwei Stunden −, Retest ≤ 15 Min. ok,
+  ≥ 60 Min. = warten), Stop mindestens 1 ATR, Shorts halbe Größe, Zeit-Stop 10 Handelstage ohne TP1.
+* Double Donchian, Flag, WaveTrend, Divergence: nur Größe (Volatilität, Shorts ½), Zeit-Stop bei Strategien mit Zielen
+  und die Regel „Tageskerze offen = vorläufig“ — Einstieg und Stop der Strategien bleiben. Ichimoku, Pairs, Rotation
+  und alle Bots sind unverändert (`ai_evaluate`, `swing_plan`, `confirm_15m` unangetastet).
+* Liste: Urteil hinter dem Formationsnamen (Entry · Provisional · Wait · Paused), Zählzeile unter dem Trichter, Score
+  mit Zu- und Abschlägen der Regeln. Detail: Positionsgröße, effektives Risiko, Zeit-Stop-Datum und aufklappbare
+  Prüfzeilen mit Begründung (auch am iPad lesbar). Kein Alarm für „Wait“ und „Paused“. Trade Journal: Spalte Days
+  zeigt „/ 10“ und „time stop“, sobald die Frist ohne Ziel abgelaufen ist.
 
 ## Neu in v5.57 (Deutsch) — Namensbühne mit GSAP, Scroll-Reveal, Lenis
 

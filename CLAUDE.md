@@ -302,6 +302,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   stop, at most 10 % of the account per position, the strategy share, cash). The Ichimoku bot trades Bitcoin only.
 - Ichimoku bot (v5.15): always a fixed Kumo breakout (mode 0, Bitcoin 10 / 30 / 60, stop follows the Kijun, long and
   short, Kijun bounce as second entry). No staged entry and no automatic stage choice; no choice in the bot form.
+- Short Term backtest rules 2026/27 (v5.58, owner — from 11 studies): engine `BT26` + `vol_regime` (SPY 10-day vol,
+  ^VIX, ^VIX3M), `session_state` (NY time, `md.us_hours`), `c15_timing`, `bt26_plan`, `bt26_apply`; app
+  `render_bt_lessons` (card "Rules 2026/27" under the Strategy seg), `bt26_context` (cached 10 min), `bt26_tag`,
+  `bt26_count_line`, `bt26_detail_html`. Applied only in `run_ai_scan` (all rules) and `run_strat_scan` (size, time stop,
+  provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
+  `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
 ## Backtest Lab (`backtest_app.py` + `btlab/`, v1.6.1)
 - v1.6: lab-only strategy `cloud_bo` (owner's Senkou A / B cloud breakout, long + short) on intraday candles. Param

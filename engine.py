@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.57"
+ENGINE_VERSION = "5.58"
 NAN = float("nan")
 
 
@@ -6413,6 +6413,31 @@ def strat_info(key, params=None):
                           ("Stop", "Below the last daily candle, the nearest band or the breakout level.", C_STOP),
                           ("Exit", "40% at TP1 (next band), the rest at TP2 or by the 2 × ATR trailing stop — no "
                                    "time limit.", C_ON)]}
+    if (params or {}).get("bt26"):          # v5.58: Scanner mit den Backtest-Regeln 2026/27 (Bots unverändert)
+        R = BT26
+        return {"key": "ai", "name": "Pattern breakout", "icon": "🤖", "targets": True,
+                "long": "Pattern breakout (AI Opportunities) · backtest rules 2026/27",
+                "tagline": "Only your Short Term patterns, confirmed on the 15-minute chart — now with the rules "
+                           "the 2026 backtest review kept: a volatility gate, a fakeout buffer, a chase guard, "
+                           "session timing, a wider minimum stop and a time stop.",
+                "steps": [("Trend & volatility", "Longs: price above the 21- and 50-day EMA, SPY and QQQ above "
+                                                 "their 50-day EMA. Size by the VIX term structure: VIX below VIX3M "
+                                                 "and above realized volatility = full size, negative premium = ½, "
+                                                 "VIX above VIX3M = no new longs. Shorts (below both EMAs): ½ size.",
+                           C_TREND),
+                          ("Pattern", "Longs: bull flag, bull pennant, symmetrical triangle, rectangle / range or "
+                                      "resistance breakout. Shorts: descending triangle, range breakdown or head & "
+                                      "shoulders below the neckline.", C_FLAG),
+                          ("Entry", "Price %s–%s ATR beyond the line (fakeout buffer, no chasing) or a retest of "
+                                    "it, a strong breakout close, confirmed on the 15-minute chart. Breaks in the "
+                                    "first hour count most; a retest slower than 60 minutes waits for a new push. "
+                                    "While today's daily candle is open the signal is provisional."
+                           % (fmt_num(R["buffer_atr"], 2), fmt_num(R["chase_atr"], 1)), C_ENTRY),
+                          ("Stop", "Beyond the last daily candle, the nearest band or the breakout level — but at "
+                                   "least %s ATR away (stop-run guard); risk %s%% of the account × size."
+                           % (fmt_num(R["min_stop_atr"], 0), fmt_num(R["risk_pct"], 0)), C_STOP),
+                          ("Exit", "40%% at TP1 (next band), the rest at TP2 or by the trailing stop. Time stop: "
+                                   "no TP1 within %d trading days → out at the close." % R["time_stop"], C_ON)]}
     return {"key": "ai", "name": "Pattern breakout", "icon": "🤖", "targets": True,
             "long": "Pattern breakout (AI Opportunities)",
             "tagline": "Only your Short Term patterns — bull flag, bull pennant, symmetrical and descending triangle, "
@@ -10192,3 +10217,358 @@ def si_fill(rows, schedule, hist=None, counts=None, cnt_now=None, anchors=None):
         out[d] = {"date": d.strftime("%Y-%m-%d"), "shares": round(q), "adv": round(a20) if a20 else None,
                   "dtc": round(q / a20, 2) if a20 else None, "est": True}
     return [out[k] for k in sorted(out)]
+
+
+# ======================================================================
+# v5.58 — Backtest-Lehren 2026/27 für Short Term (Auswertung von 11 Studien, Dez. 2026)
+# ======================================================================
+#   Gilt NUR für den Scanner und seine Anzeige. Bots (backend), ai_evaluate, swing_plan und confirm_15m bleiben
+#   unverändert — die Regeln werden nachträglich auf eine Kopie des Plans angewandt.
+#   Quellen: Zarattini/Mele/Aziz 2025 (VIX-Struktur + eVRP), Panchal 2026 (525 CMT-Regeln auf SPY), Pineda 2026
+#   (QQQ-ORB-Retest), Kamat 2026 (Uhrzeit, Filterstapel, Fragilität), Chan/Lopes 2026 (Same-Bar-Fehler), Poluri 2026
+#   (Donchian + ATR), Wang u. a. 2026 (VP-MACD), Mariani 2025 (KAMA: Data Snooping), Bloch 2025 (RMA: Fakeouts).
+# ======================================================================
+BT26 = {
+    "evrp_n": 10,            # erwartete Vola = Std. der letzten 10 SPY-Tagesrenditen × √252 (Zarattini 2025)
+    "size_calm": 1.0,        # VIX < VIX3M und eVRP > 0 → volle Größe
+    "size_caution": 0.5,     # VIX < VIX3M, eVRP ≤ 0 → halbe Größe
+    "size_stress": 0.0,      # VIX ≥ VIX3M (Backwardation) → keine neuen Longs
+    "vix_cap": 30.0,         # über VIX 30 höchstens halbe Größe (Bloch 2025)
+    "vix_cap_size": 0.5,
+    "short_size": 0.5,       # Shorts halbe Größe (Panchal 2026: Long-Short-Varianten klar schwächer)
+    "risk_pct": 1.0,         # Grundrisiko je Trade bis zum Stop (wie die Bot-Regel v5.14)
+    "buffer_atr": 0.25,      # Fakeout-Puffer: Kurs ≥ Level + 0,25 ATR (Panchal 2026: ATR-Puffer senkt den Drawdown)
+    "chase_atr": 1.5,        # > 1,5 ATR über dem Level → nicht hinterherlaufen, Retest abwarten (Pineda 2026)
+    "close_pos": 0.5,        # Ausbruchskerze schließt in der oberen Hälfte (Wang 2026 / Pineda 2026)
+    "min_stop_atr": 1.0,     # Stop mindestens 1 ATR entfernt (Stop-Runs, Bloch 2025)
+    "drive_min": 60,         # Eröffnungsphase: die ersten 60 Minuten (Pineda 2026: 82 % der Ausbrüche in 30 Min.)
+    "late_min": 120,         # Kreuzung später als 120 Minuten nach der Eröffnung = spät (kleinere Folgebewegung)
+    "close_win": 30,         # die letzten 30 Minuten zählen als Schlussfenster (Tageskerze praktisch fertig)
+    "retest_tol": 0.0005,    # Retest = Berührung des Levels ± 0,05 % (Pineda 2026)
+    "retest_fast": 1,        # Retest innerhalb von 1 × 15-Min.-Bar = schnell (69 % Fortsetzung)
+    "retest_slow": 4,        # ab 4 Bars (≥ 60 Min.) = langsam (26 % Fortsetzung)
+    "time_stop": 10,         # Handelstage ohne TP1 → Ausstieg zum Schluss (Panchal 2026: endliche Haltedauer)
+}
+BT26_SIZE_LABEL = {"calm": "Calm", "caution": "Caution", "stress": "Stress", "na": "No data"}
+
+
+def _closes(df):
+    try:
+        s = pd.to_numeric(df["Close"], errors="coerce").dropna()
+        return s if len(s) else None
+    except Exception:
+        return None
+
+
+def vol_regime(spy=None, vix=None, vix3m=None, R=None):
+    """Volatilitätsregime aus VIX-Terminstruktur und erwartetem Volatilitäts-Risikoaufschlag (eVRP).
+    Döner: {state calm|caution|stress|na, size, vix, vix3m, erv, evrp, ts contango|backwardation|None, label, note}."""
+    R = dict(BT26, **(R or {}))
+    out = {"state": "na", "size": 1.0, "vix": None, "vix3m": None, "erv": None, "evrp": None, "ts": None,
+           "label": "No data", "note": ""}
+    vc = _closes(vix) if vix is not None else None
+    if vc is None:
+        out["note"] = "VIX could not be loaded — the volatility rule is off, normal size."
+        return out
+    v = float(vc.iloc[-1])
+    out["vix"] = v
+    sc = _closes(spy) if spy is not None else None
+    n = int(R["evrp_n"])
+    if sc is not None and len(sc) > n + 1:
+        rets = np.log(sc.astype(float)).diff().dropna().tail(n)
+        if len(rets) >= n:
+            erv = float(rets.std(ddof=1) * np.sqrt(252) * 100)
+            out["erv"], out["evrp"] = erv, v - erv
+    v3c = _closes(vix3m) if vix3m is not None else None
+    if v3c is not None:
+        out["vix3m"] = float(v3c.iloc[-1])
+        out["ts"] = "contango" if v < out["vix3m"] else "backwardation"
+    evrp, notes = out["evrp"], []
+    if out["ts"] == "backwardation":
+        st_, size = "stress", R["size_stress"]
+        notes.append("VIX above VIX3M: the market prices more fear now than in 3 months — no new longs")
+    elif out["ts"] is None and evrp is None:
+        out["note"] = "Neither VIX3M nor enough S&P 500 history — the volatility rule is off, normal size."
+        return out
+    elif evrp is not None and evrp <= 0:
+        st_, size = "caution", R["size_caution"]
+        notes.append("realized volatility is above the VIX (negative premium) — half size")
+    else:
+        st_, size = "calm", R["size_calm"]
+        notes.append("VIX below VIX3M and above realized volatility — full size")
+    if out["ts"] is None:
+        notes.append("VIX3M not available, term-structure part off")
+    if v > R["vix_cap"] and size > R["vix_cap_size"]:
+        size = R["vix_cap_size"]
+        notes.append("VIX above %s caps the size at ½" % fmt_num(R["vix_cap"], 0))
+    out.update(state=st_, size=float(size), label=BT26_SIZE_LABEL[st_], note="; ".join(notes) + ".")
+    return out
+
+
+def session_state(now=None, hours="auto", R=None):
+    """US-Sitzung in New-York-Zeit: pre | drive | mid | close | after | closed.
+    hours = (Eröffnung, Schluss) in ET-Minuten des Tages, None (Wochenende / Feiertag) oder "auto" (nur Wochentag)."""
+    R = dict(BT26, **(R or {}))
+    t = pd.Timestamp.now(tz="America/New_York") if now is None else pd.Timestamp(now)
+    if t.tzinfo is None:
+        t = t.tz_localize("America/New_York")
+    t = t.tz_convert("America/New_York")
+    hm = t.hour * 60 + t.minute
+    if isinstance(hours, str):
+        hours = (9 * 60 + 30, 16 * 60) if t.weekday() < 5 else None
+    if not hours:
+        ph, lab = "closed", "Market closed today"
+    else:
+        o, c = int(hours[0]), int(hours[1])
+        if hm < o:
+            ph, lab = "pre", "Before the open"
+        elif hm < o + int(R["drive_min"]):
+            ph, lab = "drive", "Opening drive"
+        elif hm < c - int(R["close_win"]):
+            ph, lab = "mid", "Midday session"
+        elif hm < c:
+            ph, lab = "close", "Closing window"
+        else:
+            ph, lab = "after", "After the close"
+    return {"phase": ph, "label": lab, "et": t.strftime("%H:%M"), "day": t.tz_localize(None).normalize(),
+            "open_bar": ph in ("drive", "mid"), "hours": hours}
+
+
+def _et_index(df15):
+    idx = pd.DatetimeIndex(df15.index)
+    try:
+        return idx.tz_convert("America/New_York") if idx.tz is not None else idx.tz_localize("America/New_York")
+    except Exception:
+        return idx
+
+
+def c15_timing(df15, level, kind="bull", hours=None, R=None, window=26):
+    """15-Minuten-Ablauf nach der Kreuzung des Levels: Uhrzeit der Kreuzung (heute?), Retest und dessen Tempo.
+    Döner: {today, cross_et, cross_min, phase drive|mid|late|None, retest None|bars, holding, note}."""
+    R = dict(BT26, **(R or {}))
+    out = {"today": False, "cross_et": None, "cross_min": None, "phase": None, "retest": None, "holding": None}
+    if df15 is None or len(df15) < 6 or level is None or not _ok(level):
+        return out
+    c = pd.to_numeric(df15["Close"], errors="coerce").to_numpy(float)
+    lo = pd.to_numeric(df15["Low"], errors="coerce").to_numpy(float)
+    hi = pd.to_numeric(df15["High"], errors="coerce").to_numpy(float)
+    idx = _et_index(df15)
+    L = float(level)
+    bull = kind != "bear"
+    cross = None
+    for i in range(len(c) - 1, max(1, len(c) - int(window)) - 1, -1):
+        if (bull and c[i - 1] <= L < c[i]) or (not bull and c[i - 1] >= L > c[i]):
+            cross = i
+            break
+    out["holding"] = bool(c[-1] > L) if bull else bool(c[-1] < L)
+    if cross is None:
+        return out
+    ts = idx[cross]
+    out["today"] = bool(ts.normalize() == idx[-1].normalize())
+    open_m = int((hours or (9 * 60 + 30, 16 * 60))[0])
+    m = int(ts.hour * 60 + ts.minute - open_m)
+    out["cross_et"], out["cross_min"] = ts.strftime("%H:%M"), m
+    out["phase"] = "drive" if m < int(R["drive_min"]) else ("mid" if m < int(R["late_min"]) else "late")
+    tol = L * float(R["retest_tol"])
+    out["cont"] = False
+    for j in range(cross + 1, len(c)):
+        if (bull and lo[j] <= L + tol) or (not bull and hi[j] >= L - tol):
+            out["retest"] = int(j - cross)
+            # Fortsetzung = nach dem Retest über das Hoch (Short: unter das Tief) vor dem Retest hinaus
+            pre = hi[cross:j].max() if bull else lo[cross:j].min()
+            post = hi[j + 1:] if bull else lo[j + 1:]
+            out["cont"] = bool(len(post) and ((post.max() > pre) if bull else (post.min() < pre)))
+            break
+    return out
+
+
+def bt26_plan(plan, size, R=None, now=None, guard=True):
+    """Kopie des Plans mit Positionsgröße, effektivem Risiko, Zeit-Stop und (Pattern breakout) Stop-Run-Schutz."""
+    if not plan:
+        return plan
+    R = dict(BT26, **(R or {}))
+    p = dict(plan)
+    short = p.get("side") == "short"
+    a, px = float(p.get("atr") or 0.0), float(p.get("entry") or 0.0)
+    if guard and a > 0 and px > 0 and float(p.get("risk") or 0.0) < R["min_stop_atr"] * a:
+        old = float(p["stop"])
+        p["stop"] = round(px + R["min_stop_atr"] * a if short else px - R["min_stop_atr"] * a, 4)
+        risk = abs(px - p["stop"])
+        p["risk"], p["risk_pct"] = round(risk, 4), round(risk / px * 100, 2)
+        if p.get("tp1") is not None:
+            p["rr1"] = round(abs(float(p["tp1"]) - px) / risk, 2) if risk > 0 else 0.0
+            p["rr2"] = round(abs(float(p["tp2"]) - px) / risk, 2) if risk > 0 else 0.0
+        p["stop_src"] = "%s → widened to %s×ATR (stop-run guard, was %s)" % (
+            p.get("stop_src") or "stop", fmt_num(R["min_stop_atr"], 0), fmt_num(old, 2))
+        p["widened"] = True
+    p["size_x"] = float(size)
+    p["risk_eff"] = round(float(R["risk_pct"]) * float(size), 2)
+    if p.get("tp1") is not None:
+        d0 = pd.Timestamp.now(tz="America/New_York") if now is None else pd.Timestamp(now)
+        if d0.tzinfo is not None:
+            d0 = d0.tz_localize(None)
+        p["time_stop"] = int(R["time_stop"])
+        p["ts_date"] = (d0.normalize() + pd.offsets.BDay(int(R["time_stop"]))).strftime("%Y-%m-%d")
+    return p
+
+
+def _bt_row(name, state, value, note):
+    return {"name": name, "state": state, "value": value, "note": note}
+
+
+def bt26_apply(r, df=None, df15=None, reg=None, sess=None, R=None, strat="ai"):
+    """Wendet die 2026er Regeln auf einen Scanner-Treffer an. Setzt r['bt'] (Urteil + Prüfzeilen),
+    ersetzt r['plan'] durch eine angepasste Kopie (Original in r['plan0']) und korrigiert den Score.
+    strat 'ai' = alle Regeln · andere Aktienstrategien = nur Größe, Zeit-Stop und vorläufige Tageskerze."""
+    R = dict(BT26, **(R or {}))
+    b, p = r.get("best"), r.get("plan")
+    full = strat == "ai"
+    short = (r.get("side") or (b or {}).get("side")) == "short"
+    rows, adj = [], 0.0
+    vk, verdict = "watch", "Setup forming"
+    if not b:
+        r["bt"] = {"vk": "none", "verdict": "No setup", "rows": [], "size": 0.0}
+        return r
+    live = b["state"] in ("breakout", "retest")
+    fresh = b["state"] == "breakout" and int(b.get("bars_since") or 0) == 0
+    # 1) Volatilitätsregime + Seite
+    size = 1.0
+    reg = reg or {}
+    if reg.get("state") in ("calm", "caution", "stress"):
+        if short:
+            size = R["short_size"]
+            if reg["state"] == "calm":
+                rows.append(_bt_row("Volatility regime", "warn", "calm · short ½",
+                                    "A calm regime (VIX below VIX3M, positive premium) favours longs; shorts trade "
+                                    "at half size."))
+                adj -= 3.0
+            else:
+                rows.append(_bt_row("Volatility regime", "ok", "%s · short ½" % reg["label"].lower(),
+                                    "Stress or a negative premium supports the short side; shorts still trade at half "
+                                    "size (long-short rules were clearly weaker in the 525-rule study)."))
+        else:
+            size = float(reg["size"])
+            stt = "ok" if size >= 1.0 else ("warn" if size > 0 else "bad")
+            rows.append(_bt_row("Volatility regime", stt, "%s · size ×%s" % (reg["label"].lower(), fmt_num(size, 1)),
+                                reg.get("note") or ""))
+            adj += {"ok": 2.0, "warn": -3.0, "bad": -10.0}[stt]
+    elif short:
+        size = R["short_size"]
+        rows.append(_bt_row("Volatility regime", "na", "no data · short ½", reg.get("note") or ""))
+    else:
+        rows.append(_bt_row("Volatility regime", "na", "no data · size ×1", reg.get("note") or ""))
+    flags = set()
+    a = float((p or {}).get("atr") or 0.0)
+    px, lvl = float(r.get("price") or 0.0), float(b.get("level") or 0.0)
+    if full and a > 0 and b["state"] in ("breakout", "retest"):
+        ext = ((lvl - px) if short else (px - lvl)) / a
+        if b["state"] == "breakout":
+            if ext < R["buffer_atr"]:
+                flags.add("thin")
+                rows.append(_bt_row("Fakeout buffer", "bad", "%s ATR past the line" % fmt_num(ext, 2),
+                                    "Needs a close at least %s ATR beyond the line — breakouts that only scrape "
+                                    "through fail more often." % fmt_num(R["buffer_atr"], 2)))
+                adj -= 8.0
+            elif ext > R["chase_atr"]:
+                flags.add("extended")
+                rows.append(_bt_row("Chase guard", "bad", "%s ATR past the line" % fmt_num(ext, 2),
+                                    "More than %s ATR beyond the line: the further price ran before a pullback, the "
+                                    "lower the continuation rate — wait for the retest." % fmt_num(R["chase_atr"], 1)))
+                adj -= 8.0
+            else:
+                rows.append(_bt_row("Fakeout buffer & chase guard", "ok", "%s ATR past the line" % fmt_num(ext, 2),
+                                    "Inside the %s–%s ATR entry zone." % (fmt_num(R["buffer_atr"], 2),
+                                                                         fmt_num(R["chase_atr"], 1))))
+        else:
+            rows.append(_bt_row("Fakeout buffer & chase guard", "ok", "retest of the line",
+                                "Entry on the bounce from the broken line — the buffer rule applies to fresh "
+                                "breakouts."))
+        if fresh and df is not None and len(df):
+            cp = _close_pos(df)
+            good = (cp <= 1 - R["close_pos"]) if short else (cp >= R["close_pos"])
+            rows.append(_bt_row("Breakout candle close", "ok" if good else "warn",
+                                "%s%% of the day's range" % fmt_num(cp * 100, 0),
+                                "A strong close in the trade's direction (upper half for longs, lower half for shorts) "
+                                "filters weak breakouts."))
+            if not good:
+                adj -= 4.0
+    # 3) 15 Minuten: Uhrzeit der Kreuzung und Tempo des Retests
+    c15 = r.get("c15") or {}
+    if full and b["state"] in ("breakout", "retest") and df15 is not None:
+        tm = c15_timing(df15, lvl, "bear" if short else "bull", (sess or {}).get("hours"), R)
+        if tm["cross_et"] and tm["today"]:
+            ph = tm["phase"]
+            stt = {"drive": "ok", "mid": "ok", "late": "warn"}[ph]
+            rows.append(_bt_row("Time of the 15-min break", stt, "%s ET · %s" % (tm["cross_et"], {
+                "drive": "opening drive", "mid": "morning", "late": "late session"}[ph]),
+                "Breaks in the first hour carried the largest follow-through; later breaks moved about a third "
+                "less."))
+            adj += {"drive": 3.0, "mid": 0.0, "late": -3.0}[ph]
+        if tm["cross_et"] and tm["retest"] is not None:
+            rb = int(tm["retest"])
+            if rb >= R["retest_slow"] and tm.get("cont") and tm["holding"]:
+                rows.append(_bt_row("Retest speed", "ok", "slow · %d min, then a new push" % (rb * 15),
+                                    "The retest was slow, but price has since moved past its pre-retest extreme."))
+            elif rb >= R["retest_slow"]:
+                flags.add("slow")
+                rows.append(_bt_row("Retest speed", "bad", "%d bars · %d min" % (rb, rb * 15),
+                                    "A slow retest (≥ 60 min) continued only about 1 in 4 times — wait for a new "
+                                    "push or the daily close."))
+                adj -= 6.0
+            elif rb <= R["retest_fast"] and tm["holding"]:
+                rows.append(_bt_row("Retest speed", "ok", "%d bar · held" % rb,
+                                    "A fast retest that holds (≤ 15 min) continued about 7 in 10 times."))
+                adj += 3.0
+            else:
+                rows.append(_bt_row("Retest speed", "warn" if tm["holding"] else "bad",
+                                    "%d bars%s" % (rb, " · held" if tm["holding"] else " · lost the line"),
+                                    "Between fast and slow — needs the 15-minute confirmation."))
+        elif tm["cross_et"]:
+            rows.append(_bt_row("Retest speed", "ok", "no retest yet", "Price has not come back to the line."))
+    # 4) Tageskerze noch offen?
+    provisional = False
+    if (sess or {}).get("open_bar") and live and df is not None and len(df):
+        try:
+            last_day = pd.Timestamp(df.index[-1]).tz_localize(None).normalize() \
+                if pd.Timestamp(df.index[-1]).tzinfo is not None else pd.Timestamp(df.index[-1]).normalize()
+        except Exception:
+            last_day = None
+        if last_day is not None and last_day == sess.get("day") and (fresh or b["state"] == "retest"):
+            confirmed = (c15.get("state") == "confirmed") if full else False
+            provisional = not confirmed
+            rows.append(_bt_row("Daily candle", "ok" if confirmed else "warn",
+                                "open · " + ("15-min confirmed" if confirmed else "provisional"),
+                                "Today's daily candle is not finished — a daily signal counts at the closing window "
+                                "(last 30 min) or, for the pattern breakout, once the 15-minute chart confirms it."))
+    # 5) Plan: Größe, effektives Risiko, Zeit-Stop, Stop-Run-Schutz
+    if p:
+        r["plan0"] = p
+        r["plan"] = p = bt26_plan(p, size, R, guard=full)
+        if p.get("widened"):
+            rows.append(_bt_row("Stop distance", "warn", "widened to %s×ATR" % fmt_num(R["min_stop_atr"], 0),
+                                "Stops closer than %s ATR get run by normal noise — the stop was moved, the size "
+                                "shrinks to keep the same risk." % fmt_num(R["min_stop_atr"], 0)))
+        if p.get("time_stop"):
+            rows.append(_bt_row("Time stop", "ok", "%d trading days" % p["time_stop"],
+                                "No TP1 within %d trading days → exit at the close (finite holding periods "
+                                "helped pattern trades)." % p["time_stop"]))
+    # Urteil
+    if b["state"] == "running":
+        vk, verdict = "hold", "In trend · no new entry"
+    elif not live:
+        vk, verdict = "watch", "Setup forming"
+    elif not short and size <= 0:
+        vk, verdict = "block", "Paused · volatility"
+    elif "thin" in flags:
+        vk, verdict = "wait", "Wait · thin breakout"
+    elif "extended" in flags:
+        vk, verdict = "wait", "Wait · extended"
+    elif "slow" in flags:
+        vk, verdict = "wait", "Wait · slow retest"
+    elif provisional:
+        vk, verdict = "prov", "Provisional"
+    else:
+        vk, verdict = "entry", "Entry" + (" · size ×%s" % fmt_num(size, 1) if size < 1 else "")
+    r["score"] = round(min(100.0, max(0.0, float(r.get("score") or 0.0) + (adj if full else 0.0))), 1)
+    r["bt"] = {"vk": vk, "verdict": verdict, "rows": rows, "size": size, "flags": sorted(flags)}
+    return r

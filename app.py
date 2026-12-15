@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.57"
+APP_VERSION = "5.58"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -7153,6 +7153,245 @@ C15_STYLE = {"confirmed": (UP, UP_BG), "pending": (WARN, WARN_BG),
              "failed": (DOWN, DOWN_BG), "no data": (MUT, NEU_BG)}
 
 
+# ======================================================================
+# v5.58 — Backtest-Regeln 2026/27 (Auswertung von 11 Studien) · nur Scanner, Plan und Journal; Bots unverändert
+# ======================================================================
+BT26_TONE = {"calm": (UP, UP_BG), "caution": (WARN, WARN_BG), "stress": (DOWN, DOWN_BG), "na": (MUT, NEU_BG)}
+BT26_VK = {"entry": (UP, "Entry"), "prov": (WARN, "Provisional"), "wait": ("#FB923C", "Wait"),
+           "block": (DOWN, "Paused"), "hold": (VIOLET, "In trend"), "watch": (MUT, "Setup"), "none": (MUT, "")}
+BT26_GOLD, BT26_MINT = "#D9B877", "#6EE7B7"
+BT26_RULES = [
+    ("Volatility gate", "VIX below VIX3M and above 10-day realized volatility (eVRP > 0) → full size · eVRP ≤ 0 → ½ "
+                        "· VIX above VIX3M → no new longs · VIX above 30 → at most ½.",
+     "Best rule family of 496 tested on SPY; cut the max drawdown from −32% to −15%.", "all stock strategies"),
+    ("Fakeout buffer & chase guard", "Enter only 0.25–1.5 ATR beyond the pattern line, or on the retest of it — "
+                                     "closer = fakeout risk, further = wait for the pullback. The breakout candle "
+                                     "closes in the upper half of its range (shorts: lower half).",
+     "ATR-buffered breakouts kept drawdowns lower; volume- and body-weighted signals gave fewer, cleaner entries.",
+     "pattern breakout"),
+    ("15-minute timing", "A break in the first hour counts most, after two hours less. A retest within 15 min that "
+                         "holds is fine; a retest slower than 60 min waits for a new push.",
+     "QQQ 2017–2024: 69% continuation after fast retests, 26% after slow ones.", "pattern breakout"),
+    ("Daily candle", "While the US session runs, a fresh daily signal is provisional — final in the closing window "
+                     "(last 30 min) or once the 15-minute chart confirms it.",
+     "Same-bar fills inflated one backtest from 14× to 6,095× — decide on closed bars only.", "all stock strategies"),
+    ("Stop & size", "Stop at least 1 ATR away (stop-run guard); risk 1% of the account × the volatility size; "
+                    "shorts at half size.",
+     "Long-short versions were clearly weaker than long-only; tight stops get run by noise.", "all stock strategies"),
+    ("Time stop", "No TP1 within 10 trading days → exit at the close. Trend strategies (Double Donchian, "
+                  "Ichimoku) keep trailing without a time limit.",
+     "Confirmation plus a finite holding period helped pattern trades.", "strategies with targets"),
+]
+BT26_FIND = [
+    ("Strengths", UP, [
+        "Volatility state filters ranked #1 and #3 of 496 rules on SPY (VIX term structure: Sharpe 0.94).",
+        "eVRP + VIX term structure lifted Sharpe from 0.48 to 0.87 and cut the max drawdown from −32% to −15%.",
+        "Bull flags with a 0.5 ATR breakout buffer: Sharpe 1.45, max drawdown −7.6% (only 28 trades).",
+        "Volume-price MACD on QQQ: win rate 61% → 81%, max drawdown −11.9% → −7.4%."]),
+    ("Weaknesses", DOWN, [
+        "None of 496 rules beat buy-and-hold out of sample after costs — timing improves the path, not the end value.",
+        "Long-short is much weaker: EMA 20/50 Sharpe 0.63 long-only vs 0.15 long-short.",
+        "Grid and Bayesian parameter tuning found no real edge after the reality check (data snooping).",
+        "Removing the best 3 of 190 trades turned +117.7% into a loss; a 13-filter stack traded zero times."]),
+    ("False signals", "#FB923C", [
+        "QQQ breakout retests: 18.7% failed, 35.2% stayed undecided within 60 minutes.",
+        "The further price ran before the retest, the lower the continuation (54.6% → 22.6%).",
+        "Plain 50-bar range breakouts: Sharpe 0.11; Bollinger squeeze breakouts: −71.8% max drawdown.",
+        "Donchian breakouts whipsaw in low-ATR phases; fakeouts and stop-runs are normal, not rare."]),
+    ("Drawdowns", WARN, [
+        "Same-bar fills showed an 18.9% max drawdown where the honest figure was 44.7%.",
+        "The VIX contango filter still lost −30% and did not protect in the 2022 inflation bear.",
+        "VIX-scaled sizing raised CAGR to 16.3% but the max drawdown back to −31% (2020 give-back).",
+        "12 losers in a row at a 40.5% win rate — size by risk, never by conviction."]),
+    ("Time & session", ACCENT, [
+        "82% of QQQ opening-range breakouts came in the first 30 minutes of the session.",
+        "Follow-through 0.71% for breaks before 10:00 ET vs 0.48% after 10:30 ET.",
+        "Retest within 10 min → 69% continuation, after 60 min → 26% — in every regime 2017–2024.",
+        "Signals 15 min before the close with fills at the close or the next open kept the tests honest."]),
+]
+BT26_DROP = ["Short-dated NDX straddle calendar — an options trade, not a stock-scanner rule",
+             "KAMA z-score mean reversion — no edge after the reality check",
+             "Weekly Heikin-Ashi state engine — 13–14 trades, one window only",
+             "Per-symbol parameter tuning and stacking more filters",
+             "Hour blacklists and day-of-week rules — not significant (p = 0.56)"]
+BT26_SRC = ["Zarattini, Mele & Aziz (2025) · The Volatility Edge — VIX ETNs",
+            "Panchal (2026) · 525 CMT Level 2 strategies on SPY / SPX",
+            "Pineda (2026) · Anatomy of the retest in the QQQ opening-range breakout",
+            "Kamat (2026) · Hour-aware adaptive risk management",
+            "Chan & Lopes (2026) · Look-ahead bias has no deflator",
+            "Poluri (2026) · Donchian breakout with ATR risk management",
+            "Wang, Lin, Zhang, Zheng & Lin (2026) · Volume-price-adjusted MACD",
+            "Mariani (2025) · KAMA with bootstrap and Bayesian optimization",
+            "Abdulazeez (2026) · BRSE across weekly candle representations",
+            "Rhoads (2026) · Short-dated NDX calendar spread system",
+            "Bloch (2025) · A course on systematic trading with RMA"]
+BT26_CSS = """<style>
+.bt26{position:relative;background:linear-gradient(180deg,#14130f 0%,#111317 42%);border:1px solid #2a2619;
+ border-radius:14px;padding:14px 16px 12px;margin:4px 0 14px 0;overflow:hidden}
+.bt26:before{content:"";position:absolute;left:0;top:0;right:0;height:2px;
+ background:linear-gradient(90deg,#D9B877,#6EE7B7 60%,transparent)}
+.bt26-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bt26-k{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#D9B877}
+.bt26-t{font-size:16px;font-weight:800;color:#ECEEF1}
+.bt26-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.bt26-chip{display:flex;flex-direction:column;gap:2px;border-radius:10px;padding:7px 11px;min-width:150px;
+ background:#0C0D10;border:1px solid #22262D;flex:1 1 180px}
+.bt26-chip b{font-size:13px}
+.bt26-chip span{font-size:11px;color:#8D96A5;line-height:1.35}
+.bt26-ap{font-size:11.5px;color:#A3ABB8;margin-top:9px;line-height:1.5}
+.bt26-ap b{color:#6EE7B7}
+.bt26-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin:4px 0 12px}
+.bt26-tile{background:#0C0D10;border:1px solid #22262D;border-left:3px solid #D9B877;border-radius:10px;
+ padding:10px 12px}
+.bt26-tile .n{font-size:13px;font-weight:800;color:#ECEEF1}
+.bt26-tile .r{font-size:12px;color:#C4CAD4;margin-top:4px;line-height:1.45}
+.bt26-tile .e{font-size:11px;color:#8D96A5;margin-top:6px;line-height:1.4}
+.bt26-tile .w{display:inline-block;font-size:10px;font-weight:700;color:#6EE7B7;background:rgba(52,211,153,.10);
+ border-radius:999px;padding:2px 8px;margin-top:7px}
+.bt26-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;margin-bottom:12px}
+.bt26-f > div{background:#0C0D10;border:1px solid #22262D;border-radius:10px;padding:10px 12px}
+.bt26-f h4{margin:0 0 6px 0;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.bt26-f ul{margin:0;padding-left:16px}
+.bt26-f li{font-size:12px;color:#C4CAD4;line-height:1.45;margin-bottom:4px}
+.bt26-src{font-size:11px;color:#8D96A5;line-height:1.6}
+.bt26-v{font-weight:700;white-space:nowrap}
+.bt26-rows .ck-row{align-items:flex-start}
+.bt26-note{font-size:11px;color:#8D96A5;line-height:1.4;margin:-2px 0 6px 30px}
+</style>"""
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def bt26_context(token):
+    """Volatilitätsregime (SPY, VIX, VIX3M) — eine Abfrage je 10 Minuten; Quelle für den Chip."""
+    try:
+        b = md.get_daily_batch(("SPY", "^VIX", "^VIX3M")) or {}
+    except Exception:
+        b = {}
+    v = en.vol_regime(b.get("SPY"), b.get("^VIX"), b.get("^VIX3M"))
+    srcs = [b[k].attrs.get("src", "real") for k in ("^VIX", "^VIX3M") if k in b]
+    v["src"] = "none" if not srcs else ("real" if all(s_ == "real" for s_ in srcs) else "mock")
+    return v
+
+
+def bt26_session():
+    """US-Sitzung jetzt (New York) mit Feiertagen / verkürzten Tagen aus dem Börsenkalender."""
+    now = pd.Timestamp.now(tz="America/New_York")
+    try:
+        hrs = md.us_hours(now.tz_localize(None).normalize())
+    except Exception:
+        hrs = "auto"
+    return en.session_state(now, hrs)
+
+
+def bt26_counts(rows):
+    n = {}
+    for r in rows or []:
+        k = (r.get("bt") or {}).get("vk")
+        if k:
+            n[k] = n.get(k, 0) + 1
+    return n
+
+
+def bt26_count_line(rows):
+    """Eine Zeile unter dem Trichter: wie viele Treffer die Regeln als Einstieg, Warten … einstufen."""
+    n = bt26_counts(rows)
+    if not n:
+        return ""
+    parts = [(k, n.get(k, 0)) for k in ("entry", "prov", "wait", "block", "hold", "watch") if n.get(k)]
+    lab = {"entry": "entry-ready", "prov": "provisional", "wait": "wait (thin / extended / slow retest)",
+           "block": "paused by the volatility gate", "hold": "in trend", "watch": "setup forming"}
+    return ('<div class="muted small" style="margin:-2px 0 8px 0">Backtest rules 2026/27: ' + " · ".join(
+        f'<b style="color:{BT26_VK[k][0]}">{v}</b> {lab[k]}' for k, v in parts) + '</div>')
+
+
+def bt26_tag(r):
+    """Kurzes Urteil für die Tabellenzeile (hinter dem Formationsnamen)."""
+    bt = r.get("bt") or {}
+    vk = bt.get("vk")
+    if not vk or vk in ("none", "watch"):
+        return ""
+    c_ = BT26_VK.get(vk, (MUT, ""))[0]
+    return f' · <span class="bt26-v" style="color:{c_}">{esc(bt.get("verdict") or "")}</span>'
+
+
+def bt26_detail_html(r):
+    """Prüfzeilen der Backtest-Regeln im Detailpanel — Begründung sichtbar (iPad: kein Hover)."""
+    bt = r.get("bt") or {}
+    rows = bt.get("rows") or []
+    if not rows:
+        return ""
+    c_ = BT26_VK.get(bt.get("vk"), (MUT, ""))[0]
+    out = (f'<div class="ck-top"><div style="flex:1;min-width:0"><div class="ck-lab"><b style="color:{c_}">'
+           f'{esc(bt.get("verdict") or "")}</b><span>size ×{tr(bt.get("size", 1.0), 1)}</span></div></div></div>'
+           f'<div class="bt26-rows">')
+    for x in rows:
+        ic, cc = CK_ICON.get(x["state"], CK_ICON["na"])
+        out += (f'<div class="ck-row"><span class="ck-ic" style="color:{cc};border-color:{cc}">{ic}</span>'
+                f'<span class="ck-n">{esc(x["name"])}</span><span class="ck-v" style="color:'
+                f'{SOFT if x["state"] != "na" else MUT}">{esc(x["value"])}</span></div>'
+                + (f'<div class="bt26-note">{esc(x["note"])}</div>' if x.get("note") else ""))
+    return out + '</div>'
+
+
+def render_bt_lessons(strat):
+    """Short Term: Live-Status der Backtest-Regeln (Volatilität, Sitzung, Tageskerze) + Regeln und Belege."""
+    vr, se = bt26_context(ai_token()), bt26_session()
+    fg, _bg = BT26_TONE.get(vr.get("state"), BT26_TONE["na"])
+    if vr.get("state") == "na":
+        v_main, v_sub = "Volatility rule off", vr.get("note") or ""
+    else:
+        bits = [f'VIX {tr(vr["vix"], 1)}']
+        if vr.get("vix3m") is not None:
+            bits.append(f'VIX3M {tr(vr["vix3m"], 1)} · {vr["ts"]}')
+        if vr.get("evrp") is not None:
+            bits.append(f'eVRP {"+" if vr["evrp"] >= 0 else "−"}{tr(abs(vr["evrp"]), 1)}')
+        v_main = f'{vr["label"]} · long size ×{tr(vr["size"], 1)}'
+        v_sub = " · ".join(bits)
+    ph = se["phase"]
+    s_col = {"drive": BT26_MINT, "mid": SOFT, "close": BT26_GOLD}.get(ph, MUT)
+    s_sub = {"pre": "Daily candles are final — yesterday's close counts",
+             "drive": "First hour — breaks carry the most follow-through",
+             "mid": "Breaks later than two hours after the open carry less follow-through",
+             "close": "Closing window — today's daily signals count",
+             "after": "Session closed — today's daily candle is final",
+             "closed": "No US session today — daily candles are final"}[ph]
+    if se["open_bar"]:
+        d_main, d_col, d_sub = "Daily candle open", WARN, "Fresh daily signals are provisional until the closing window"
+    else:
+        d_main, d_col, d_sub = "Daily candle final", BT26_MINT, "Daily signals count as they stand"
+    if strat == "ai":
+        ap = "<b>All rules</b> act on this list — gate, buffer, timing, stop, time stop."
+    elif strat in ("donchian2", "flag", "wavetrend", "divergence"):
+        ap = ("<b>Size, time stop and the daily-candle rule</b> act on this list — the strategy's own entry and "
+              "stop stay as they are.")
+    else:
+        ap = "This board keeps its own rules — the volatility gate is for US stocks."
+    src_ = "" if vr.get("src") == "real" else src_chip(vr.get("src") or "none")
+    H(BT26_CSS + f'<div class="bt26"><div class="bt26-hd"><span class="bt26-k">Backtest review · 11 studies</span>'
+      f'<span class="bt26-t">Rules 2026/27</span><span style="margin-left:auto">{src_}</span></div>'
+      f'<div class="bt26-chips">'
+      f'<div class="bt26-chip"><b style="color:{fg}">{esc(v_main)}</b><span>{esc(v_sub)}</span></div>'
+      f'<div class="bt26-chip"><b style="color:{s_col}">New York {esc(se["et"])} · {esc(se["label"])}</b>'
+      f'<span>{esc(s_sub)}</span></div>'
+      f'<div class="bt26-chip"><b style="color:{d_col}">{esc(d_main)}</b><span>{esc(d_sub)}</span></div></div>'
+      f'<div class="bt26-ap">{ap} Bots keep their own rules (v5.14 / v5.15) — nothing changes for them.</div></div>')
+    with st.container(key="bt26_more"):
+        with st.expander("Rules & evidence — what the 11 backtest studies showed", expanded=False):
+            H('<div class="bt26-grid">' + "".join(
+                f'<div class="bt26-tile"><div class="n">{i + 1} · {esc(t)}</div><div class="r">{esc(rl)}</div>'
+                f'<div class="e">{esc(ev)}</div><span class="w">{esc(w)}</span></div>'
+                for i, (t, rl, ev, w) in enumerate(BT26_RULES)) + '</div>'
+              + '<div class="bt26-f">' + "".join(
+                f'<div><h4 style="color:{c_}">{esc(t)}</h4><ul>' + "".join(f'<li>{esc(x)}</li>' for x in xs)
+                + '</ul></div>' for t, c_, xs in BT26_FIND)
+              + f'<div><h4 style="color:{MUT}">Dropped</h4><ul>'
+              + "".join(f'<li>{esc(x)}</li>' for x in BT26_DROP) + '</ul></div></div>'
+              + '<div class="bt26-src"><b style="color:#A3ABB8">Sources</b> · ' + " · ".join(esc(x) for x in BT26_SRC)
+              + '. All figures are historical backtests from these studies — the rules are not yet tested on Pulse\'s '
+                'own trade history.</div>')
+
+
+# ---------------------------------------------------------------- YAPAY ZEKA TRADE FIRSATLARI (devamı): tarama + liste
 def ai_token():
     """Önbellek anahtarı: 10 dakikalık pencere + elle yenileme sayacı."""
     now = pd.Timestamp.now(tz=md.TZ)
@@ -7199,11 +7438,16 @@ def run_ai_scan(token, cfg_json):
     passed_s.sort(key=lambda r: -r["volume"])
     n_top = int(cfg.get("top", 20))
     top = passed[:n_top] + passed_s[:max(5, n_top // 2)]
+    vreg, sess = bt26_context(token), bt26_session()        # v5.58: Backtest-Regeln 2026/27
     if top:
         i15 = md.get_intraday_batch(tuple(r["ticker"] for r in top))
         for r in top:
             b = r["best"]
             en.ai_apply_15m(r, en.confirm_15m(i15.get(r["ticker"]), b["level"], b["kind"]) if b else None)
+            try:      # Kopie des Plans + Urteil; ai_evaluate / Bots bleiben unverändert
+                en.bt26_apply(r, daily.get(r["ticker"]), i15.get(r["ticker"]), vreg, sess, strat="ai")
+            except Exception:
+                pass
     top.sort(key=lambda r: -r["score"])
     top = top[:n_top]
     spy = idx.get("SPY") if idx else None
@@ -7225,7 +7469,7 @@ def run_ai_scan(token, cfg_json):
             "short": {"pool": steps_s.get("degisim", 0), "prelim": len(prelim_s), "ema": ema_ok_s,
                       "pattern": len(passed_s), "shown": sum(1 for r in top if r.get("side") == "short")},
             "src": snap.attrs.get("src", "mock") if snap is not None else "none",
-            "capless": bool(steps.get("capless")), "strat": "ai",
+            "capless": bool(steps.get("capless")), "strat": "ai", "vreg": vreg, "sess": sess,
             "at": pd.Timestamp.now(tz=md.TZ).strftime("%H:%M")}
 
 
@@ -7253,14 +7497,19 @@ def run_strat_scan(token, key, cfg_json):
             found.append(r)
     found.sort(key=lambda r: (ST_STATE_RANK.get(r["best"]["state"], 9), -r["score"]))
     top = found[:int(cfg.get("top", 20))]
+    vreg, sess = bt26_context(token), bt26_session()        # v5.58: Größe, Zeit-Stop, vorläufige Tageskerze
     for r in top:
         r["summary"] = en.strat_summary(r)
         d = daily.get(r["ticker"])
+        try:
+            en.bt26_apply(r, d, None, vreg, sess, strat=key)
+        except Exception:
+            pass
         r["df"] = d.tail(120).copy() if d is not None else None
     return {"rows": top, "steps": steps, "regime": None, "ema_fail": len(prelim) - len(found),
             "prelim_n": len(prelim), "passed_n": len(found),
             "src": snap.attrs.get("src", "mock") if snap is not None else "none",
-            "capless": False, "strat": key,
+            "capless": False, "strat": key, "vreg": vreg, "sess": sess,
             "at": pd.Timestamp.now(tz=md.TZ).strftime("%H:%M")}
 
 
@@ -7343,6 +7592,8 @@ def push_notes(rows):
             if not en.strat_fresh(r):
                 continue
         elif not en.ai_fresh_breakout(r):
+            continue
+        if (r.get("bt") or {}).get("vk") in ("wait", "block"):      # v5.58: Backtest-Regeln — kein Alarm
             continue
         k = f'{r["ticker"]}|{day}'
         if k in have or k in gone:     # aynı gün tekrar düşmesin, silinenler geri gelmesin
@@ -7504,6 +7755,7 @@ def render_ai_opps(strat="ai"):
         if res["capless"]:
             H('<div class="muted small">The Nasdaq screener did not respond — scanned a limited universe, '
               'the market-cap filter could not be applied.</div>')
+        H(bt26_count_line(rows))         # v5.58
     elif not is_ichi:  # v5.3: hazır stratejilerde filtre yok — yalnızca evren ve stratejinin kendi kurulumu
         H(f'<div class="funnel" style="margin-top:12px"><div>Universe<b>{steps.get("evren", 0)}</b></div>'
           f'<div>Most liquid (by $ volume)<b>{steps.get("liquid", 0)}</b></div>'
@@ -7512,9 +7764,10 @@ def render_ai_opps(strat="ai"):
           f'<div class="muted small">No regime filter, price / market-cap filter or 15-minute confirmation here — '
           f'those belong to the pattern-breakout strategy only. The confirmation checks are shown as information.'
           f'</div>')
+        H(bt26_count_line(rows))         # v5.58
 
     if is_st or strat == "ai":      # v4.9: kurallar adım adım · v5.11: formasyon kırılımında da (yalnızca senin formasyonların)
-        H(strat_steps_html(strat, sparams))
+        H(strat_steps_html(strat, {"bt26": 1} if strat == "ai" else sparams))     # v5.58: Regeln 2026/27
     if not rows:
         H('<div class="muted" style="padding:18px 0">'
           + (f'No stock among today\'s {res["prelim_n"]} most liquid stocks shows a {esc(sinfo["name"])} setup '
@@ -7550,8 +7803,9 @@ def render_ai_opps(strat="ai"):
                      f'<span style="min-width:0"><b style="font-size:13.5px">{esc(r["ticker"])}</b>{hype}'
                      f'<div class="nm" title="{esc(r["name"])}">{esc(r["name"])}</div></span></span>'
                      f'<span class="cellstk"><span>{pre_}<span class="aist" style="color:{sfg};background:{sbg}">'
-                     f'{slab}</span></span><span class="sub" title="{esc((b or {}).get("name", "no pattern"))}">'
-                     f'{esc((b or {}).get("name", "no pattern"))}{cico}</span></span>'
+                     f'{slab}</span></span><span class="sub" title="{esc((b or {}).get("name", "no pattern"))}'
+                     f'{(" · " + esc((r.get("bt") or {}).get("verdict") or "")) if r.get("bt") else ""}">'
+                     f'{esc((b or {}).get("name", "no pattern"))}{cico}{bt26_tag(r)}</span></span>'
                      f'<span class="r"><div style="font-weight:600">{tr(_live_pc(r)[0])}</div>'
                      f'<div style="font-size:11px;font-weight:600;color:{col(_live_pc(r)[1])}">{pct(_live_pc(r)[1])}'
                      f'</div></span>'
@@ -7570,7 +7824,7 @@ def render_ai_opps(strat="ai"):
              f'patterns, room to the next level) — information only, no filter</span><span style="margin-left:auto">'
              f'Signals first, then setups waiting for the trigger</span></div></div>' if is_st else
              f'<span>Score: pattern strength + breakout state + 15-minute confirmation + R/R + trend + candle '
-             f'bonus 🕯</span>'
+             f'bonus 🕯 + backtest rules 2026/27 (gate, buffer, timing)</span>'
              f'<span style="margin-left:auto">The top {cfg["top"]} stocks by volume are evaluated</span></div></div>'))
     with right:
         render_ai_detail(sel)
@@ -7684,8 +7938,19 @@ def render_ai_detail(r):
               + f'<div class="planrow"><span class="l">Stop based on</span>'
                 f'<span class="v" style="font-size:12px">{esc(p["stop_src"])}</span></div>'
               + (f'<div class="planrow"><span class="l">TP1 based on</span>'
-                 f'<span class="v" style="font-size:12px">{esc(p["tp1_src"])}</span></div>' if has_tp else ""))
+                 f'<span class="v" style="font-size:12px">{esc(p["tp1_src"])}</span></div>' if has_tp else "")
+              + (f'<div class="planrow"><span class="l">Position size</span><span class="v" style="font-size:12px;'
+                 f'color:{UP if p["size_x"] >= 1 else WARN if p["size_x"] > 0 else DOWN}">×{tr(p["size_x"], 1)} · risk '
+                 f'{tr(p.get("risk_eff", 0), 2)}% of the account</span></div>' if p.get("size_x") is not None else "")
+              + (f'<div class="planrow"><span class="l">Time stop</span><span class="v" style="font-size:12px">'
+                 f'{p["time_stop"]} trading days · out at the close on {esc(p.get("ts_date") or "")} without TP1'
+                 f'</span></div>' if p.get("time_stop") else ""))
             H(f'<div class="gtext plan-rule">{esc(p["rule"])}</div>')
+        if r.get("bt") and (r["bt"].get("rows") or []):          # v5.58: Backtest-Regeln 2026/27
+            with st.container(key=f'aibt_{r["ticker"]}'):
+                with st.expander(f'Backtest rules 2026/27 · {r["bt"].get("verdict") or ""}',
+                                 expanded=r["bt"].get("vk") in ("wait", "block", "prov")):
+                    H(bt26_detail_html(r))
         if r.get("strat") == "divergence" and b and b.get("hits"):        # v5.8: indikatör indikatör
             H(div_breakdown_html(b, r.get("params")))
         # v4.9: bağımsız teyitler — çoklu zaman dilimi, göstergeler, formasyon / direnç, piyasa
@@ -7707,7 +7972,7 @@ def render_ai_detail(r):
             ss.journal.append({"t": r["ticker"], "dir": "SHORT" if sh_ else "LONG", "entry": p["entry"], "stop": p["stop"],
                                "target": p["tp1"] if p.get("tp1") is not None else
                                (p["entry"] - 3 * p["risk"] if sh_ else p["entry"] + 3 * p["risk"]),
-                               "atr": p["atr"],
+                               "atr": p["atr"], "tstop": p.get("time_stop"),       # v5.58: Zeit-Stop
                                "date": pd.Timestamp.today().strftime("%Y-%m-%d"), "example": False})
             st.toast(f'{r["ticker"]} added to the trade journal')
 
@@ -10154,6 +10419,10 @@ def render_short():
         # v4.9: hangi hazır strateji taransın — aynı seçenekler botlarda ve Backtest'te de var
         H('<div class="strat-pick-l">Strategy</div>')
         strat = seg("Strategy", ST_PAGES, "w_strat", "ai", fmt=lambda k: STRAT_SEG.get(k, k))
+        try:      # v5.58: Backtest-Regeln 2026/27 — Live-Status + Regeln und Belege (Fehler bricht die Seite nicht)
+            render_bt_lessons(strat or "ai")
+        except Exception:
+            pass
         if strat == "pairs":            # v5.8
             render_pair_lab()
         elif strat == "rotation":
@@ -10387,6 +10656,11 @@ def render_journal(hist):
         prog = max(0.0, min(100.0, (last - j["stop"]) / (j["target"] - j["stop"]) * 100
                             if abs(j["target"] - j["stop"]) > 1e-9 else 0.0))
         days = int(np.busday_count(pd.Timestamp(j["date"]).date(), today.date()))
+        ts_ = int(j.get("tstop") or 0)       # v5.58: Zeit-Stop (Handelstage ohne Ziel)
+        hit_ = (last <= j["target"]) if sh else (last >= j["target"])
+        d_txt = (f'{days}d' + (f'<span style="color:{MUT}"> / {ts_}</span>' if ts_ else "")
+                 + (f'<div><span class="badge" style="color:{DOWN};background:{DOWN_BG};font-size:10px">time stop'
+                    f'</span></div>' if ts_ and days >= ts_ and not hit_ else ""))
         ex = ' <span class="badge" style="color:#8D96A5;background:#1A1D23;font-size:10px">sample</span>' \
             if j.get("example") else ""
         sc_, sb_ = (DOWN, DOWN_BG) if sh else (UP, UP_BG)
@@ -10395,7 +10669,7 @@ def render_journal(hist):
                  f'background:{sb_}">{"SHORT" if sh else "LONG"}</span></td><td style="color:{SOFT}">{tr(j["entry"])}</td>'
                  f'<td style="font-weight:600">{tr(last)}</td>'
                  f'<td style="color:{SOFT}">{tr(trail)}</td>'
-                 f'<td style="color:{MUT}">{days}d</td><td style="font-weight:600;color:{col(p_)}"><div>{pct(p_)}</div>'
+                 f'<td style="color:{MUT}">{d_txt}</td><td style="font-weight:600;color:{col(p_)}"><div>{pct(p_)}</div>'
                  f'<div style="font-size:11px">{chg(R, 1)}R</div></td><td style="text-align:left"><span class="prog">'
                  f'<span style="left:calc({prog:.0f}% - 7px)"></span></span></td><td><a class="lnk small" '
                  f'target="_self" href="{link(close_tr=str(i), f="journal")}">Close</a></td></tr>')
