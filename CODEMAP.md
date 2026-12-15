@@ -4,7 +4,7 @@ Erzeugt mit `python tools/codemap.py`. Zeilennummern gelten genau für diesen St
 
 So benutzen: Erst hier die Stelle suchen, dann gezielt lesen (`grep -n`, `sed -n 'A,Bp'`). Ganze Dateien nicht komplett lesen.
 
-## app.py — 14.228 Zeilen · APP_VERSION 5.58
+## app.py — 14.229 Zeilen · APP_VERSION 5.58
 Streamlit-Oberfläche: Seiten, Panels, Bots, Login, Profil, Browser-Sicherung
 Seiten (main): Markets → render_piyasalar · Valuation → render_value · Long Term → render_longterm · Short Term → render_short · Demo → render_demo · Backtest → render_backtest · Forex & News → render_forex
 - L1 Anfang: _mod_versions():78 · _reload_lock():85 · _stale_opt():90
@@ -27,16 +27,16 @@ Seiten (main): Markets → render_piyasalar · Valuation → render_value · Lon
 - L6523 kayıtlı filtreler: flt_snapshot():6524 · apply_pending_filter():6531 · render_saved_filters():6551 · _seed_journal():6612 · opp_chart():6625
 - L6645 YAPAY ZEKA TRADE FIRSATLARI: _pl():6665 · _plf():6669 · st_overlay():6674 · _bar_date():6756 · render_flow_box():6763 · _sbar():6840 · render_market_pulse():6846 · render_sentiment_box():6919 · _pulse_section():7029 · strat_legend():7039 · render_st_focus():7061 · state_style():7139
 - L7157 v5.58 — Backtest-Regeln 2026/27 (Auswertung von 11 Studien) · nur Scanner, Plan und Journal; Bots unverändert: bt26_context():7264 · bt26_session():7276 · bt26_counts():7286 · bt26_count_line():7295 · bt26_tag():7307 · bt26_detail_html():7317 · render_bt_lessons():7336
-- L7393 YAPAY ZEKA TRADE FIRSATLARI (devamı): tarama + liste: ai_token():7394 · run_ai_scan():7401 · run_strat_scan():7479 · run_ichi_scan():7516 · ai_chart():7552 · push_notes():7579 · strat_steps_html():7622 · conf_checks_html():7633 · render_ai_opps():7658 · _live_pc():7855 · _side_chip():7863 · _side_cell():7874 · render_ai_detail():7879
-- L7983 v4.3 — Demo hesabı (kâğıt işlem) + otomatik işlem botları: _me():7994 · toast_later():7999 · flush_toasts():8004 · orders_check():8009 · _demo_sig():8025 · _orders_live_impl():8034 · demo_state():8061 · demo_resolve():8071 · demo_order():8091 · demo_limit():8144 · _log_col():8156 · _demo_actions():8162 · alloc_html():8228 · bot_profit_fig():8245 · _bot_when():8269 · _bots_body():8276 · render_bots_section():8421 · render_demo():8433 · px_step():8443 · result_line():8457 · sltp_inputs():8468 · _next_tp():8528 · orders_editor():8534 · _acct_opt():8580 · _demo_acc_cb():8584 · render_demo_accounts():8591 · _demo_create_form():8619 · _demo_manage():8646 · rc_resolve():8719 · rc_options():8738 · _san():8747 · _is_frac():8751 · risk_size():8756 · render_risk_calc():8779 · breach_html():8896 · _guard_keys():8912 · _guard_cb():8917 · pl_b():8930 · render_risk_panel():8943 · render_pending():9032 · _render_demo_body():9108
-- L9462 v5.8 — ÇOKLU İNDİKATÖR UYUMSUZLUĞU · PAIR LAB · MOMENTUM ROTASYONU: div_params():9468 · div_settings_ui():9479 · div_guide_html():9534 · div_breakdown_html():9551 · _yf_period():9586
-- L9592 Pair Lab: pl_cfg():9599 · pl_pairs():9606 · run_pair_lab():9619 · run_pair_detail():9646 · _pl_token():9658 · _pl_run_cb():9662 · _pl_to_bot_cb():9669 · _pl_kpi_row():9676 · render_pair_lab():9697 · render_pair_detail():9845
-- L9923 Momentum rotation: ro_cfg():9928 · ro_universe():9937 · run_rotation():9944 · _ro_to_bot_cb():9961 · render_rotation():9966 · _worker_chip():10110 · _bot_uni_txt():10122 · _bot_size_txt():10129 · _bot_extra_html():10137 · _bot_auto_name():10195 · _bot_size_box():10206 · _flt_card():10214 · render_bot_form():10229 · _bot_form_special():10329 · _bot_add():10399 · render_short():10410 · render_own_filter():10436 · render_journal():10634
-- L10694 BÖLÜM: BACKTEST (Strateji Laboratuvarı): bt_symbol():10699 · _bt_quick_pick():10708 · _data_token():10714 · bt_cfg():10722 · _bt_xmin():10740 · _bt_reset():10746 · _bt_load():10756 · run_backtest():10789 · _bt_custom_rules():10810 · _bt_strategy_rules():10884 · _bt_strat_cb():10996 · _ichi_preset_cb():11003 · _bt_settings():11018 · _kpi():11077 · _bt_results():11082 · render_backtest():11326
-- L11364 BÖLÜM: FOREX & HABERLER: _cal_sync():11369 · _cal_set():11373 · cal_currency_picker():11379 · render_calendar():11405 · render_forex():11480
-- L11614 AKIŞ
-- L11617 GİRİŞ EKRANI (Pulse — App Entry tasarımı) · şimdilik her e-posta / şifre kabul edilir: _ecss():11633 · _eb_wave():11767 · _entry_bg():11773 · _pw_norm():11810 · _pw_hash():11814 · _pw_check_raw():11820 · _pw_check():11831 · _same():11845 · _norm_email():11849 · _rec():11853 · _users_of():11859 · auth_store():11871 · auth_load():11902 · auth_user():11911 · _auth_write():11917 · auth_upsert():11937 · auth_remove():11959 · auth_save():11966 · owner_key():11971 · _temp_password():11979 · secrets_snippet():11983 · _auth_guard():11995 · _auth_locked():12000 · _auth_fail():12011 · _client_tag():12015 · auth_valid():12025 · is_owner():12046 · _sign_in():12050 · _auth_header():12108 · _auth_msg():12115 · _set_mode():12121 · _btn_link():12128 · _mask_email():12132 · _send_code():12137 · _where_hint():12158 · render_auth():12169 · _render_reset():12304 · _mail_temp_pw():12434 · users_admin():12448 · setup_status():12500 · imprint_html():12552 · render_footer():12591
-- L12629 v5.12 — Dauerhaft speichern: Server (+ GitHub-Datenspeicher) und Browser-Sicherung: _vault_ns():12634 · _vault_when():12638 · _vault_sum_txt():12646 · _vault_check():12652 · browser_vault():12687 · render_vault_prompt():12728 · storage_line_html():12763 · _fx_loader():12933 · main():12951 · _mon():12996 · vtype_choice():13003 · checks_html():13022 · cycle_fig():13034 · _eq_prices():13065 · _demo_eq_series():13079 · yield_fig():13092 · football_fig():13156 · debt_fig():13202 · timing_html():13220 · fair_value_html():13259 · _divst_live():13308 · _div_card():13336 · render_value_model():13351 · render_model_drivers():13485 · render_value_future():13565 · parse_peers():13834 · render_peer_editor():13843 · _quote_card():13883 · _is_fin():13908 · render_value_peers():13917 · render_value_cycle():14067 · render_value_quality():14173
+- L7394 YAPAY ZEKA TRADE FIRSATLARI (devamı): tarama + liste: ai_token():7395 · run_ai_scan():7402 · run_strat_scan():7480 · run_ichi_scan():7517 · ai_chart():7553 · push_notes():7580 · strat_steps_html():7623 · conf_checks_html():7634 · render_ai_opps():7659 · _live_pc():7856 · _side_chip():7864 · _side_cell():7875 · render_ai_detail():7880
+- L7984 v4.3 — Demo hesabı (kâğıt işlem) + otomatik işlem botları: _me():7995 · toast_later():8000 · flush_toasts():8005 · orders_check():8010 · _demo_sig():8026 · _orders_live_impl():8035 · demo_state():8062 · demo_resolve():8072 · demo_order():8092 · demo_limit():8145 · _log_col():8157 · _demo_actions():8163 · alloc_html():8229 · bot_profit_fig():8246 · _bot_when():8270 · _bots_body():8277 · render_bots_section():8422 · render_demo():8434 · px_step():8444 · result_line():8458 · sltp_inputs():8469 · _next_tp():8529 · orders_editor():8535 · _acct_opt():8581 · _demo_acc_cb():8585 · render_demo_accounts():8592 · _demo_create_form():8620 · _demo_manage():8647 · rc_resolve():8720 · rc_options():8739 · _san():8748 · _is_frac():8752 · risk_size():8757 · render_risk_calc():8780 · breach_html():8897 · _guard_keys():8913 · _guard_cb():8918 · pl_b():8931 · render_risk_panel():8944 · render_pending():9033 · _render_demo_body():9109
+- L9463 v5.8 — ÇOKLU İNDİKATÖR UYUMSUZLUĞU · PAIR LAB · MOMENTUM ROTASYONU: div_params():9469 · div_settings_ui():9480 · div_guide_html():9535 · div_breakdown_html():9552 · _yf_period():9587
+- L9593 Pair Lab: pl_cfg():9600 · pl_pairs():9607 · run_pair_lab():9620 · run_pair_detail():9647 · _pl_token():9659 · _pl_run_cb():9663 · _pl_to_bot_cb():9670 · _pl_kpi_row():9677 · render_pair_lab():9698 · render_pair_detail():9846
+- L9924 Momentum rotation: ro_cfg():9929 · ro_universe():9938 · run_rotation():9945 · _ro_to_bot_cb():9962 · render_rotation():9967 · _worker_chip():10111 · _bot_uni_txt():10123 · _bot_size_txt():10130 · _bot_extra_html():10138 · _bot_auto_name():10196 · _bot_size_box():10207 · _flt_card():10215 · render_bot_form():10230 · _bot_form_special():10330 · _bot_add():10400 · render_short():10411 · render_own_filter():10437 · render_journal():10635
+- L10695 BÖLÜM: BACKTEST (Strateji Laboratuvarı): bt_symbol():10700 · _bt_quick_pick():10709 · _data_token():10715 · bt_cfg():10723 · _bt_xmin():10741 · _bt_reset():10747 · _bt_load():10757 · run_backtest():10790 · _bt_custom_rules():10811 · _bt_strategy_rules():10885 · _bt_strat_cb():10997 · _ichi_preset_cb():11004 · _bt_settings():11019 · _kpi():11078 · _bt_results():11083 · render_backtest():11327
+- L11365 BÖLÜM: FOREX & HABERLER: _cal_sync():11370 · _cal_set():11374 · cal_currency_picker():11380 · render_calendar():11406 · render_forex():11481
+- L11615 AKIŞ
+- L11618 GİRİŞ EKRANI (Pulse — App Entry tasarımı) · şimdilik her e-posta / şifre kabul edilir: _ecss():11634 · _eb_wave():11768 · _entry_bg():11774 · _pw_norm():11811 · _pw_hash():11815 · _pw_check_raw():11821 · _pw_check():11832 · _same():11846 · _norm_email():11850 · _rec():11854 · _users_of():11860 · auth_store():11872 · auth_load():11903 · auth_user():11912 · _auth_write():11918 · auth_upsert():11938 · auth_remove():11960 · auth_save():11967 · owner_key():11972 · _temp_password():11980 · secrets_snippet():11984 · _auth_guard():11996 · _auth_locked():12001 · _auth_fail():12012 · _client_tag():12016 · auth_valid():12026 · is_owner():12047 · _sign_in():12051 · _auth_header():12109 · _auth_msg():12116 · _set_mode():12122 · _btn_link():12129 · _mask_email():12133 · _send_code():12138 · _where_hint():12159 · render_auth():12170 · _render_reset():12305 · _mail_temp_pw():12435 · users_admin():12449 · setup_status():12501 · imprint_html():12553 · render_footer():12592
+- L12630 v5.12 — Dauerhaft speichern: Server (+ GitHub-Datenspeicher) und Browser-Sicherung: _vault_ns():12635 · _vault_when():12639 · _vault_sum_txt():12647 · _vault_check():12653 · browser_vault():12688 · render_vault_prompt():12729 · storage_line_html():12764 · _fx_loader():12934 · main():12952 · _mon():12997 · vtype_choice():13004 · checks_html():13023 · cycle_fig():13035 · _eq_prices():13066 · _demo_eq_series():13080 · yield_fig():13093 · football_fig():13157 · debt_fig():13203 · timing_html():13221 · fair_value_html():13260 · _divst_live():13309 · _div_card():13337 · render_value_model():13352 · render_model_drivers():13486 · render_value_future():13566 · parse_peers():13835 · render_peer_editor():13844 · _quote_card():13884 · _is_fin():13909 · render_value_peers():13918 · render_value_cycle():14068 · render_value_quality():14174
 
 ## backend.py — 3.401 Zeilen · BACKEND_VERSION 5.58
 Speicher (lokal / GitHub [pulse_store]), Logins, Profile, Demo-Konten, Bots, Monitor, Mails
@@ -133,49 +133,49 @@ Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF
 Broker-Anbindung
 - L1 Anfang: cfg():34 · enabled():53 · kill_switch():58 · ib_contract_spec():62 · _log():76 · _count_ok():86 · _ib():97 · _ib_place():116 · mirror():131 · read_summary():183 · _write_status():202 · _status_loop():216 · install():240
 
-## backtest_app.py — 898 Zeilen
+## backtest_app.py — 907 Zeilen
 Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L1 Anfang: _btlab_hot_reload():27
 - L125 Speicher, Daten, Zugang: _secret():126 · get_store():136 · _store_for():143 · _pending_local():150 · local_copy_box():161 · _yahoo():182 · CachedYahoo [class]:186 · get_source():196 · _intraday():204 · CachedIntraday [class]:209 · get_intraday():232 · gate():239
 - L253 Formatierung: fmt():254 · cls():266 · badge():276
 - L282 Formular: _opt():283 · _decimals():290 · group_inputs():295 · form():320 · _load_rec_cached():441 · load_rec():446 · ledger_df():452
-- L460 Ergebnisse: metrics_table():461 · equity_chart():488 · dd_chart():500 · regime_tables():514 · trade_log():564 · hold_tab():585 · _chart_payload():639 · chart_tab():643 · model_note():671 · show_result():696 · run_now():791 · intro():808 · history_view():827 · run_picker():845 · main():872
+- L460 Ergebnisse: metrics_table():461 · equity_chart():488 · dd_chart():500 · regime_tables():514 · trade_log():564 · hold_tab():585 · _chart_payload():639 · chart_tab():643 · model_note():671 · show_result():705 · run_now():800 · intro():817 · history_view():836 · run_picker():854 · main():881
 
-## btlab/config.py — 619 Zeilen
+## btlab/config.py — 645 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():43 · _n():48 · _i():53
 - L57 strateji parametreleri (engine sınırlarıyla aynı)
-- L164 filtreler
-- L231 çıkışlar: strat_label():343 · spec_of():347 · field():351 · is_crypto():361 · visible():369 · _cast():388 · _num():404 · norm_group():412 · _compat():432 · default_cfg():464 · normalize():474 · clean_tickers():498 · flatten():507 · diff():520 · primary():531 · describe():551 · nice_key():559 · fmt_num():565 · nice_val():572 · cfg_hash():590 · _active():595 · summary():608
+- L172 filtreler
+- L239 çıkışlar: strat_label():369 · spec_of():373 · field():377 · is_crypto():387 · visible():395 · _cast():414 · _num():430 · norm_group():438 · _compat():458 · default_cfg():490 · normalize():500 · clean_tickers():524 · flatten():533 · diff():546 · primary():557 · describe():577 · nice_key():585 · fmt_num():591 · nice_val():598 · cfg_hash():616 · _active():621 · summary():634
 
-## btlab/universe.py — 193 Zeilen
+## btlab/universe.py — 218 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
-- L1 Anfang: yahoo_sym():39 · _get():43 · _flat_cols():50 · parse_constituents():56 · parse_changes():63 · reconstruct():82 · is_member():97 · parse_iwm():107 · _cached():121 · resolve():130 · _done():188
+- L1 Anfang: yahoo_sym():39 · _get():43 · _flat_cols():50 · parse_constituents():56 · parse_changes():63 · reconstruct():82 · is_member():97 · parse_iwm():107 · offline_lists():121 · _cached():141 · resolve():150 · _done():213
 
 ## btlab/data.py — 298 Zeilen
 Backtest Lab: Kursdaten (Yahoo / Pickle), Fingerabdruck
 - L1 Anfang: clean():16 · PickleSource [class]:37 · YahooSource [class]:69
 - L108 v1.6: gün içi mumlar (kripto): clean_intraday():117 · IntradaySource [class]:137 · PickleIntraday [class]:255 · fingerprint():277 · calendar():286 · realized_vol():295
 
-## btlab/strategies.py — 498 Zeilen
+## btlab/strategies.py — 581 Zeilen
 Backtest Lab: Signale 1:1 aus engine.py (Gen.at), Pattern breakout (AIGen)
-- L1 Anfang: timeframe():27 · variants():35 · strat_params():44 · make():80 · _Base [class]:86 · Gen [class]:138 · AIGen [class]:397 · ichimoku_tv():450 · tv_tag():465 · asof_true():469 · plan():477
+- L1 Anfang: timeframe():27 · variants():35 · strat_params():44 · make():81 · _Base [class]:87 · Gen [class]:139 · _disk_path():402 · disk_get():411 · disk_put():427 · AIGen [class]:442 · ichimoku_tv():533 · tv_tag():548 · asof_true():552 · plan():560
 
-## btlab/exits.py — 403 Zeilen
+## btlab/exits.py — 409 Zeilen
 Backtest Lab: Ausstiegsmotor (Strategie-Standard + Stop / Ziel / Trailing / Zeit)
-- L1 Anfang: _ok():29 · simulate():33 · _cloud_shown():289 · _cloud_stop_name():312 · _g():335 · _trail_name():342 · why_text():368
+- L1 Anfang: _ok():29 · simulate():33 · _cloud_shown():295 · _cloud_stop_name():318 · _g():341 · _trail_name():348 · why_text():374
 
-## btlab/filters.py — 195 Zeilen
+## btlab/filters.py — 220 Zeilen
 Backtest Lab: Marktregime (nur Vergangenheitsdaten) und Einstiegsfilter
-- L1 Anfang: hysteresis():16 · Market [class]:33 · allow():128 · vol_scale():188
+- L1 Anfang: hysteresis():18 · Market [class]:35 · allow():134 · vol_scale():194 · regime_size():203
 
-## btlab/sim.py — 600 Zeilen
+## btlab/sim.py — 696 Zeilen
 Backtest Lab: ein Lauf (Universum → Daten → Signale → Filter → Ausstieg → Kennzahlen → Regime)
-- L1 Anfang: _gen():35 · warm_bars():52 · mday():59 · _sig_daily():64 · _noop():70 · run():74 · _intra_warn():320 · _realized_vol():337 · _sizing_run():343 · _side_kpis():351 · _mark_taken():363 · _vol_at():369 · _rank_inputs():376 · _rank_cv():382 · _when():394 · _trade():398 · trades_frame():519 · _checks():526 · _warnings():555 · _seal():567 · verdict():579
+- L1 Anfang: _gen_key():35 · _make_one():41 · _prewarm():50 · _gen():118 · warm_bars():137 · mday():144 · _sig_daily():149 · _noop():155 · run():159 · _intra_warn():414 · _realized_vol():431 · _sizing_run():437 · _side_kpis():445 · _mark_taken():457 · _vol_at():463 · _rank_inputs():470 · _rank_cv():476 · _when():488 · _trade():492 · trades_frame():615 · _checks():622 · _warnings():651 · _seal():663 · verdict():675
 
-## btlab/metrics.py — 423 Zeilen
+## btlab/metrics.py — 435 Zeilen
 Backtest Lab: Kennzahlen, Portfoliomodell, Deflated Sharpe
-- L1 Anfang: norm_cdf():23 · norm_ppf():27 · _live():55 · _gross():62 · daily_book():74 · _unit_path():124 · _num():152 · rank_day():160 · risk_returns():185 · _ret_path():241 · vol_returns():270 · side_returns():332 · returns():351 · kpis():356 · exposure():390 · deflated_sharpe():409
+- L1 Anfang: norm_cdf():27 · norm_ppf():31 · _live():59 · _gross():66 · daily_book():78 · _unit_path():128 · _num():156 · rank_day():164 · risk_returns():189 · _ret_path():253 · vol_returns():282 · side_returns():344 · returns():363 · kpis():368 · exposure():402 · deflated_sharpe():421
 
 ## btlab/regime.py — 232 Zeilen
 Backtest Lab: Regime-Analyse, Ex-post-Bärenphasen, Vorschläge (je eine Änderung)
@@ -193,7 +193,7 @@ Backtest Lab: Trade-Chart-Daten (Indikatoren, Filterstreifen, Trades, Stop-Verla
 Backtest Lab: Speicher (lokal / GitHub btlab/), ledger.csv, LAB_NOTES.md
 - L1 Anfang: _jsonable():30 · ledger_row():47 · _csv():68 · _dev_only():72 · hold_bytes():79 · hold_load():89 · _Base [class]:97 · LocalStore [class]:189 · GitHubStore [class]:217 · pending_runs():288 · copy_runs():295 · _f():329 · _num():341 · hold_txt():349 · _effect():358 · notes():368
 
-## btlab/cli.py — 144 Zeilen
+## btlab/cli.py — 146 Zeilen
 Backtest Lab: Kommandozeile für Claude
 - L1 Anfang: _store():24 · _set():38 · main():53
 

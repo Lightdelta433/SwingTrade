@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.6.1
+# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.7
+
+## Neu in Backtest Lab v1.7 (Deutsch) — Regeln 2026/27 und Anlagemethoden testbar
+
+**Dateien:** `btlab/*.py`, `backtest_app.py`, `tools/btlab_suite.py`, `tools/fetch_btlab_data.py`,
+`.github/workflows/btlab-data.yml`, `CLAUDE.md`, `CODEMAP.md`, `README_1.md`.
+
+* Pattern breakout: Fakeout-Puffer, Chase-Guard und Schlusskerze als Parameter (0 = aus). Exits: „Time stop applies:
+  only while TP1 is not reached“ und „Strategy stop at least × ATR“. Sizing: Volatility sizing „Pulse rule 2026/27“
+  (VIX/VIX3M + eVRP, Shorts ½) und zwei neue Portfolio-Modelle — fester Betrag je Trade (z. B. 10.000 $ von 100.000 $)
+  und Prozent vom Konto je Trade. Alle neuen Felder stehen auf dem alten Verhalten, alte Läufe bleiben vergleichbar.
+* Daten ohne Yahoo (Claudes Sandbox, Cowork-VM): die Action „btlab-data“ schreibt Kurse + S&P-500-Mitgliedschaft in
+  den Branch `btlab-data` (neu holen: Push auf den Branch `btlab-fetch`). `tools/btlab_suite.py` rechnet ganze
+  Testreihen in kurzen Schritten (Festplatten-Cache, Zeitbudget, fortsetzbar).
+* Erste Testreihe (15.12.2026, S&P 500 point-in-time, Entwicklung 12/2016–12/2024, Hold-out versiegelt): 63 Läufe,
+  Ergebnisse und Lauf-Ordner auf dem PC des Besitzers unter „StreamLit Projem/Backtest Lab Ergebnisse 2026-12-15“.
 
 ## Neu in v5.58 (Deutsch) — Short Term: Backtest-Regeln 2026/27 aus 11 Studien
 
