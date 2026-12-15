@@ -1,5 +1,5 @@
 # Backtest Lab v1.7 — Kursdaten (Yahoo, S&P-500-Mitgliedschaft von Wikipedia) für Backtests auf Rechnern ohne
-# Yahoo-Zugang (Claudes Sandbox, Cowork-VM). Schreibt nur den Branch "btlab-data" (ein Commit, Force-Push);
+# Yahoo-Zugang (Claudes Sandbox, Cowork-VM; pandas < 3, damit auch Python 3.10 die Datei lesen kann). Schreibt nur den Branch "btlab-data" (ein Commit, Force-Push);
 # main bleibt unberührt → kein Neustart der App. Start: manuell oder per Push auf den Branch "btlab-fetch".
 name: btlab-data
 
@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install
-        run: pip install -q "pandas>=2.0" "numpy>=1.26" "yfinance>=0.2.54" lxml html5lib requests
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" lxml html5lib requests
       - name: Fetch prices and S&P 500 membership
         run: python3 src/tools/fetch_btlab_data.py out 12
       - name: Publish to branch "btlab-data"
