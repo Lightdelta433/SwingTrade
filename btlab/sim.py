@@ -47,7 +47,7 @@ def _make_one(a):
         return None
 
 
-def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None):
+def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None, budget=None):
     """v1.7: fehlende Generatoren parallel bauen (ProcessPool) und in _GEN_CACHE legen — Ergebnis identisch mit dem
     seriellen Weg (gleicher Schlüssel, gleiche Funktion). Pattern-breakout-Kandidaten landen zusätzlich im
     Kandidaten-Cache, damit spätere Läufe mit anderen Regeln sie wiederverwenden."""
@@ -68,14 +68,32 @@ def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None):
                       round(float(df["Close"].iloc[-1]), 6), int(i0), getattr(stg.en, "ENGINE_VERSION", ""))
                 if ck in stg._AI_CANDS:
                     continue
+                hit = stg.disk_get("ai", ck)
+                if hit is not None:
+                    stg._AI_CANDS[ck] = hit
+                    continue
+            else:
+                g0 = stg.disk_get("gen", gk)
+                if g0 is not None:
+                    _GEN_CACHE[gk] = g0
+                    continue
             jobs.append((key, df, sym, Pv, cfg["direction"], ctx, i0))
             keys.append(gk)
     if not jobs:
-        return
-    done = 0
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        for gk, g in zip(keys, ex.map(_make_one, jobs, chunksize=4)):
+        return 0
+    import time as _t
+    from concurrent.futures import as_completed
+    t0, done = _t.time(), 0
+    ex = ProcessPoolExecutor(max_workers=workers)
+    try:
+        futs = {ex.submit(_make_one, j): gk for j, gk in zip(jobs, keys)}
+        for f in as_completed(futs):
+            gk = futs[f]
             done += 1
+            try:
+                g = f.result()
+            except Exception:
+                g = None
             if g is not None:
                 if len(_GEN_CACHE) >= _GEN_MAX:
                     _GEN_CACHE.pop(next(iter(_GEN_CACHE)))
@@ -85,16 +103,28 @@ def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None):
                     ck = (g.sym, str(df.index[0].date()), str(df.index[-1].date()), len(df),
                           round(float(df["Close"].iloc[-1]), 6), int(gk[8]), getattr(stg.en, "ENGINE_VERSION", ""))
                     stg._AI_CANDS[ck] = g.cands
+                    stg.disk_put("ai", ck, g.cands)
+                elif key != "ai":
+                    stg.disk_put("gen", gk, g)
             if prog and done % 25 == 0:
                 prog(done / len(jobs))
+            if budget is not None and _t.time() - t0 > budget:
+                break
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
+    return len(jobs) - done
 
 
 def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
     """Aynı strateji + parametre + veri → aynı sinyaller (önbellekten). Anahtar veriyi de içerir (tarih aralığı, son kapanış)."""
     k = _gen_key(key, df, sym, P, direction, i0, ctx_tag)
     g = _GEN_CACHE.get(k)
+    if g is None and key != "ai":                # v1.7: Festplatten-Cache (Pattern breakout cached seine Kandidaten)
+        g = stg.disk_get("gen", k)
     if g is None:
         g = stg.make(key, df, sym, P, direction, ctx, i0)
+        if key != "ai":
+            stg.disk_put("gen", k, g)
         big = [kk for kk, gg in _GEN_CACHE.items() if gg.n > 20000]
         if g.n > 20000 and len(big) >= _GEN_BIG:
             _GEN_CACHE.pop(big[0])
@@ -127,7 +157,7 @@ def _noop(*_a, **_k):
 
 
 def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", fetch_universe=True, run_checks=True,
-        intraday=None, workers=1):
+        intraday=None, workers=1, prewarm_only=False, budget=None):
     t_start = time.time()
     prog = progress or _noop
     cfg = C.normalize(cfg)
@@ -194,9 +224,11 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     vol_model = cfg["sizing"].get("model") == "vol"            # v1.5: volatilite hedefi için günlük gerçekleşen vola
     vt_n, ann_v = int(cfg["sizing"].get("vt_n", 90)), (365 if crypto else 252)
     regime_sz = cfg["sizing"].get("volscale") == "regime"       # v1.7: Pulse-Regel 2026/27
-    if int(workers or 1) > 1 and intra is None:                 # v1.7: Signale parallel vorberechnen (nur CLI)
-        _prewarm(key, cfg, data, have, start, ctx, ctx_tag, int(workers),
-                 lambda f: prog(0.40 + 0.30 * f, f"Signals (parallel) {int(f * 100)} %"))
+    if (int(workers or 1) > 1 or prewarm_only) and intra is None:   # v1.7: Signale parallel vorberechnen (nur CLI)
+        left = _prewarm(key, cfg, data, have, start, ctx, ctx_tag, max(1, int(workers or 1)),
+                        lambda f: prog(0.40 + 0.30 * f, f"Signals (parallel) {int(f * 100)} %"), budget)
+        if prewarm_only:
+            return {"prewarm_left": int(left or 0), "symbols": len(have)}
     for k, sym in enumerate(have):
         if k % 10 == 0:
             prog(0.40 + 0.40 * k / max(1, len(have)), f"Signals {k} / {len(have)} ({C.strat_label(key)})")

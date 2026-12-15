@@ -399,6 +399,46 @@ _AI_CANDS = {}           # v1.7: (sembol, veri, pencere, engine sürümü) → P
 _AI_MAX = 3000
 
 
+def _disk_path(kind, key):
+    import hashlib
+    d = os.environ.get("BTLAB_CACHE_DIR") or ""
+    if not d:
+        return None
+    h = hashlib.sha1(repr(key).encode("utf-8")).hexdigest()[:20]
+    return os.path.join(d, f"{kind}_{h}.pkl")
+
+
+def disk_get(kind, key):
+    """v1.7: optionaler Festplatten-Cache für Signale (nur wenn BTLAB_CACHE_DIR gesetzt ist) — für Rechner, auf denen
+    ein Prozess nur kurz laufen darf (Cowork-VM: 3 Minuten je Aufruf). Schlüssel enthält Daten-Fingerabdruck und
+    engine-Version; ein Treffer ist also dasselbe Ergebnis wie neu gerechnet."""
+    import pickle
+    p = _disk_path(kind, key)
+    if not p or not os.path.exists(p):
+        return None
+    try:
+        with open(p, "rb") as fh:
+            k2, val = pickle.load(fh)
+        return val if k2 == key else None
+    except Exception:
+        return None
+
+
+def disk_put(kind, key, val):
+    import pickle
+    p = _disk_path(kind, key)
+    if not p:
+        return
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "wb") as fh:
+            pickle.dump((key, val), fh, protocol=4)
+        os.replace(tmp, p)
+    except Exception:
+        pass
+
+
 class AIGen(_Base):
     """Pattern breakout (Pulse AI botu): aday günlerde en.ai_evaluate son 252 mum üzerinde (botun period='1y' gibi),
     en.bot_signal_ai kararı; strateji kuralı olarak piyasa filtresi (SPY ve QQQ EMA50 üstünde) ve min. R/R."""
@@ -416,6 +456,10 @@ class AIGen(_Base):
         ck = (sym, str(df.index[0].date()), str(df.index[-1].date()), len(df), round(float(df["Close"].iloc[-1]), 6),
               int(i_from), getattr(en, "ENGINE_VERSION", ""))
         hit = _AI_CANDS.get(ck)
+        if hit is None:
+            hit = disk_get("ai", ck)                  # v1.7: Festplatten-Cache (BTLAB_CACHE_DIR), z. B. Cowork-VM
+            if hit is not None:
+                _AI_CANDS[ck] = hit
         if hit is not None:
             self.cands = hit
             return
@@ -443,6 +487,7 @@ class AIGen(_Base):
         if len(_AI_CANDS) >= _AI_MAX:
             _AI_CANDS.pop(next(iter(_AI_CANDS)))
         _AI_CANDS[ck] = self.cands
+        disk_put("ai", ck, self.cands)
 
     def _rules26(self, i, cd):
         """v1.7 — Pulse-Regeln 2026/27 (nur frische Ausbrüche; Retests unberührt). Nur Daten bis zum Kapanış i."""

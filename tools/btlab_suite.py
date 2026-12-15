@@ -81,10 +81,16 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--tickers", default="", help="only with --universe custom (smoke tests)")
     ap.add_argument("--no-sizing", action="store_true")
+    ap.add_argument("--prewarm", action="store_true", help="only build signals (disk cache), then stop")
+    ap.add_argument("--budget", type=float, default=140.0, help="seconds for --prewarm")
+    ap.add_argument("--max-runs", type=int, default=0, help="stop after N new runs (0 = all)")
+    ap.add_argument("--cache", default="", help="disk cache folder for signals (BTLAB_CACHE_DIR)")
     ap.add_argument("--out", default="suite_results.json")
     a = ap.parse_args()
     if a.universe_file:
         os.environ["BTLAB_UNIVERSE"] = os.path.abspath(a.universe_file)
+    if a.cache:
+        os.environ["BTLAB_CACHE_DIR"] = os.path.abspath(a.cache)
     from btlab import config as C
     from btlab import data as D
     from btlab import sim
@@ -97,11 +103,29 @@ def main():
             rows = json.load(fh)
     done = {(x["strategy"], x["step"]) for x in rows}
     only = [s for s in a.only.split(",") if s] or list(CHAINS)
+    if a.prewarm:                               # nur Signale vorberechnen (Zeitbudget), dann Ende
+        for key in only:
+            cfg = C.default_cfg(strategy=key, universe=a.universe, years=a.years, holdout=a.holdout, sizing=BASE_SIZING,
+                                tickers=[t for t in a.tickers.split(",") if t])
+            r = sim.run(cfg, src, store=None, fetch_universe=False, run_checks=False, workers=a.workers,
+                        prewarm_only=True, budget=a.budget)
+            print(f"prewarm {key}: {r['symbols']} symbols, {r['prewarm_left']} left", flush=True)
+            if r["prewarm_left"]:
+                return
+        print("prewarm complete", flush=True)
+        return
+    new_runs = [0]
+
+    class Stop(Exception):
+        pass
 
     def run(cfg, parent, strategy, step, kind):
         if (strategy, step) in done:            # Wiederaufnahme: schon gerechnete Läufe nicht doppelt zählen
             prev = next(x for x in rows if x["strategy"] == strategy and x["step"] == step)
             return st.load_run(prev["run_id"])["rec"]
+        if a.max_runs and new_runs[0] >= a.max_runs:
+            raise Stop()
+        new_runs[0] += 1
         t0 = time.time()
         out = sim.run(cfg, src, store=st, parent=parent, source_tag="claude-suite", fetch_universe=False,
                       run_checks=True, workers=a.workers,
@@ -116,18 +140,22 @@ def main():
               f"Sharpe {fmt(al.get('sharpe'), 2)} · {rr['verdict']} · {time.time() - t0:.0f} s", flush=True)
         return out["rec"]
 
-    for key in only:
-        cfg = C.default_cfg(strategy=key, universe=a.universe, years=a.years, holdout=a.holdout, sizing=BASE_SIZING,
-                            tickers=[t for t in a.tickers.split(",") if t])
-        rec = run(cfg, None, key, "Baseline (strategy as in Pulse, 1 % risk per trade)", "rules")
-        steps = [REGIME] + CHAINS[key]
-        for label, ch in steps:
-            rec = run(C.normalize(apply(rec["cfg"], ch)), rec, key, label, "rules")
-        if a.no_sizing:
-            continue
-        final = rec
-        for label, ch in SIZING:
-            run(C.normalize(apply(final["cfg"], ch)), final, key, "Sizing: " + label, "sizing")
+    try:
+        for key in only:
+            cfg = C.default_cfg(strategy=key, universe=a.universe, years=a.years, holdout=a.holdout,
+                                sizing=BASE_SIZING, tickers=[t for t in a.tickers.split(",") if t])
+            rec = run(cfg, None, key, "Baseline (strategy as in Pulse, 1 % risk per trade)", "rules")
+            steps = [REGIME] + CHAINS[key]
+            for label, ch in steps:
+                rec = run(C.normalize(apply(rec["cfg"], ch)), rec, key, label, "rules")
+            if a.no_sizing:
+                continue
+            final = rec
+            for label, ch in SIZING:
+                run(C.normalize(apply(final["cfg"], ch)), final, key, "Sizing: " + label, "sizing")
+    except Stop:
+        print("paused (max runs)", flush=True)
+        return
     print("done", flush=True)
 
 
