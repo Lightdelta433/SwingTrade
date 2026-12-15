@@ -1,4 +1,31 @@
-# Pulse — Market Dashboard (Streamlit) · v5.58 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.59 · Backtest Lab v1.8
+
+## Neu in v5.59 (Deutsch) — Pulse AI: Assistent für Börsen-Einsteiger
+
+**Dateien:** `ai_help.py` (neu), `app.py`, alle Module (Version 5.59), `pulse_chart/index.html` (nur Versions-Meta),
+`tools/codemap.py`, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* **Panel aus der Seitenleiste:** Karte „New to the market?“ mit dem Knopf **Ask Pulse AI** unter der IBKR-Karte. Das Panel
+  öffnet sich direkt neben der Seitenleiste (380 px; auf breiten Bildschirmen rückt der Inhalt nach rechts, auf dem
+  Handy füllt es den Bildschirm). Oben „Looking at: …“ (Symbol bzw. Strategie / Paar und Seite), darunter **Simple /
+  Detailed** für die Antworttiefe, Verlauf, Vorschläge je Seite („Explain this page“ …), Eingabefeld und Fußzeile mit
+  „N of 20 AI answers left today“ und „Educational only – not investment advice“. Das Panel ist ein Fragment: Fragen
+  rechnen nur das Panel neu, nicht die Seite.
+* **✦ Explain statt „?“:** kleine Text-Knöpfe mit Funkel-Symbol öffnen das Panel mit einer fertigen Frage — Technical
+  Summary (Markets), gewählte Strategie (Short Term), Bewertungskopf (Valuation).
+* **Weiß, was auf dem Bildschirm steht:** `ai_note()` trägt pro Durchlauf die angezeigten Werte ein (Indexkarten,
+  A–Z-Note mit Gruppen, Indikatorliste, Fear & Greed, Bewertungsnote, gewählte Strategie). Dazu kennt der Assistent
+  alle Seiten und alle Bots: Name, Kurzbeschreibung und Regelschritte kommen aus `engine.strat_info` (dieselben Texte
+  wie in der App); die Regeln der gefragten oder gerade gewählten Strategie gehen vollständig mit, die übrigen als eine Zeile.
+* **Mehrere kostenlose KI-Dienste nacheinander:** Gemini → Groq → OpenRouter. Kontingent voll (HTTP 429), Schlüssel
+  abgelehnt oder keine Antwort → Sperrzeit für diesen Dienst (Minutenlimit: Retry-After / 60 s, Tageslimit: 1 h,
+  Schlüssel: 30 min, Server: 2 min), dann der nächste. Modelle: Gemini sucht das neueste stabile Flash-Lite / Flash
+  selbst, OpenRouter die `:free`-Modelle, Groq gpt-oss-120b / 20b / Qwen; ein abgeschaltetes Modell wird übersprungen.
+  Gibt keiner Antwort, beantwortet ein eingebautes Glossar (RSI, Stop-Loss, P/E …) die Frage. Gleiche Frage + gleicher
+  Bildschirm → Antwort aus dem 6-h-Cache. Antworten in der Sprache der Frage; nie Kauf- / Verkaufsempfehlungen.
+* **Secrets (Streamlit Cloud → Settings → Secrets):** `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` (jeder
+  einzeln optional). Optional `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`, um ein Modell festzulegen. Schlüssel
+  werden nie angezeigt oder geloggt; nur der Besitzer sieht in der Fußzeile, welcher Dienst bereit ist oder pausiert.
 
 ## Neu in Backtest Lab v1.8 (Deutsch) — vier Strategien aus den Studien
 

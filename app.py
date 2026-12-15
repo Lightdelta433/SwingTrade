@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.58"
+APP_VERSION = "5.59"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -69,6 +69,10 @@ try:
     import econ as ec  # noqa: E402   (v5.21 — Macro & Economic Data; yoksa yalnızca o bölüm uyarı gösterir)
 except Exception:
     ec = None
+try:
+    import ai_help as ai  # noqa: E402   (v5.59 — Pulse AI asistanı; yoksa sol menüde düğme görünmez)
+except Exception:
+    ai = None
 if _missing:
     st.error("**" + ", ".join(_missing) + " not found.** This version consists of these files: `app.py`, "
              "`mock_data.py`, `engine.py`, `chart.py`, `backend.py` and `pulse_chart/index.html`. Upload the missing files "
@@ -89,7 +93,7 @@ def _reload_lock():
 
 def _stale_opt():
     """v5.21: macro / econ (optional, eigene Hintergrund-Threads; Zustand über globals().get → reload-sicher)."""
-    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"))
+    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"), (ai, "AI_VERSION"))
             if m is not None and getattr(m, k, "") != APP_VERSION]
 
 
@@ -109,7 +113,8 @@ if set(_vers.values()) != {APP_VERSION} or _stale_opt():
                     except Exception:
                         pass
                 for _m, _vk in ((md, "DATA_VERSION"), (en, "ENGINE_VERSION"), (ch, "CHART_VERSION"),
-                                (bk, "BACKEND_VERSION"), (mc, "MACRO_VERSION"), (ec, "ECON_VERSION")):
+                                (bk, "BACKEND_VERSION"), (mc, "MACRO_VERSION"), (ec, "ECON_VERSION"),
+                                (ai, "AI_VERSION")):     # v5.59: ai_help (Zustand über globals().get)
                     if _m is not None and getattr(_m, _vk, "") != APP_VERSION:
                         importlib.reload(_m)
         except Exception:
@@ -168,7 +173,11 @@ def _boot_config():
                  # v4.2: haber tarayıcısı ve X için web araması (isteğe bağlı, ücretsiz katmanlar yeterli)
                  ("ALPHAVANTAGE_API_KEY", _sec("ALPHAVANTAGE_API_KEY")), ("BRAVE_SEARCH_KEY", _sec("BRAVE_SEARCH_KEY")),
                  # v5.28: SEC EDGAR beyan edilmiş User-Agent ("Ad iletişim@alan") — sahibin kendi secret'ı, loglanmaz
-                 ("SEC_USER_AGENT", _sec("SEC_USER_AGENT"))):
+                 ("SEC_USER_AGENT", _sec("SEC_USER_AGENT")),
+                 # v5.59: Pulse AI — ücretsiz anahtarlar (Gemini → Groq → OpenRouter), loglanmaz
+                 ("GEMINI_API_KEY", _sec("GEMINI_API_KEY")), ("GROQ_API_KEY", _sec("GROQ_API_KEY")),
+                 ("OPENROUTER_API_KEY", _sec("OPENROUTER_API_KEY")), ("GEMINI_MODEL", _sec("GEMINI_MODEL")),
+                 ("GROQ_MODEL", _sec("GROQ_MODEL")), ("OPENROUTER_MODEL", _sec("OPENROUTER_MODEL"))):
         if v and not os.environ.get(k):
             os.environ[k] = str(v)
 
@@ -2845,6 +2854,7 @@ def render_sidebar():
     body += _ibkr_card()
     with sb:
         H(body)
+        render_ai_launcher()        # v5.59: Pulse AI — öffnet das Panel neben der Seitenleiste
 
 
 def _ibkr_card():
@@ -3353,6 +3363,16 @@ def render_tech(df, tf="1A", sym=""):
         H(rows)
         _gtext = _BOLD.sub(r"<b>\1</b>", esc(g["text"]))  # Py3.11: kein Backslash im f-string-Ausdruck
         H(f'<div class="gtext">{_gtext}</div>')
+        try:      # v5.59: Pulse AI — Note, Gruppen und Kurzfazit der Technical Summary
+            _grp = ", ".join(f'{x_["name"]} {tr(x_["score"], 0)}/100' for x_ in g["groups"])
+            ai_note("tech", f'Technical Summary for {sym} ({TF_ADJ.get(ch.norm_tf(tf), "daily")} candles, last close '
+                            f'{tr(float(df["Close"].iloc[-1]))}): grade {g["letter"]} = {g["action"]}, '
+                            f'score {tr(g["score"], 0)}/100 (A strongest buy … Z strongest sell); groups: {_grp}. '
+                            f'Summary: {g["text"]}')
+        except Exception:
+            pass
+        ai_explain(f'Explain the Technical Summary for {sym} in simple words: what does grade {g["letter"]} mean '
+                   f'and what are the groups and indicators saying?', "aix_tech", "Explain this grade")
         with st.expander("Why this grade — what each group looked at"):
             for grp in g["groups"]:
                 items = "".join(f"<div>• {esc(r)}</div>" for r in grp["reasons"]) or \
@@ -3380,6 +3400,13 @@ def render_tech(df, tf="1A", sym=""):
     if not t or not t["rows"]:
         H('<div class="muted small" style="margin:10px 0">Not enough bars to evaluate indicators.</div>')
         return
+    try:      # v5.59: Pulse AI — dieselben Indikatorwerte wie in der Liste (auch wenn sie eingeklappt ist)
+        ai_note("ind", f'Indicators for {sym} — overall {t["label"]} (buy {t["buy"]}, neutral {t["neutral"]}, sell '
+                       f'{t["sell"]}): ' + "; ".join(
+                           f'{r_["name"]} {r_["value"]} → {"Buy" if r_["sig"] > 0 else "Sell" if r_["sig"] < 0 else "Neutral"}'
+                           for r_ in t["rows"][:14]))
+    except Exception:
+        pass
     n_chart = sum(1 for r in t["rows"] if r["src"] == "chart")
     n_auto = len(t["rows"]) - n_chart
     sub = (f'{n_chart} on your chart' + (f' + {n_auto} auto-picked for {en.TF_KIND_NAME[t["kind"]]}' if n_auto else ""))
@@ -4111,6 +4138,12 @@ def render_piyasalar():
               f'<div class="mono" style="font-size:18px;font-weight:600">{tr(idx["last"])}</div>'
               f'<div class="mono" style="font-size:12px;font-weight:600;color:{cc}">{pct(idx["change_pct"])}</div>'
               f'</div>{svg_spark(idx["series"], cc, w=150, h=46)}</div></div></a>')
+    try:      # v5.59: Pulse AI sieht dieselben Index-Karten
+        ai_note("idx", "Index cards: " + ", ".join(
+            f'{i_["subtitle"]} ({i_["ticker"]}) {tr(i_["last"])} {pct(i_["change_pct"])}'
+            + (" [sample data]" if i_.get("src") != "real" else "") for i_ in idxs))
+    except Exception:
+        pass
     H("<div style='height:6px'></div>")
     with st.container(border=True):                     # grafik tam genişlikte
         daily, tf_sel, tf_df = render_chart_panel(ACTIVE)
@@ -5066,6 +5099,18 @@ def render_value():
         return
     d, f, r = b["d"], b["f"], b["r"]
     render_value_head(b, sym)
+    try:      # v5.59: Pulse AI — Kopf der Bewertung (Name, Kurs, Modelltyp, Wert-Note)
+        g_ = b.get("grade") or {}
+        _vt = en.VTYPES.get((b.get("cls") or {}).get("type"), "")
+        _sect = " · ".join(x for x in [d.get("sector"), d.get("industry")] if x)
+        _vg = (f'; value grade {g_["letter"]} = {g_["action"]}, {tr(g_["score"], 0)}/100 (A cheap … Z expensive); '
+               f'groups: ' + ", ".join(f'{x_["name"]} {tr(x_["score"], 0)}' for x_ in g_.get("groups") or [])) if g_ else ""
+        ai_note("val", f'Valuation of {d.get("name") or sym} ({sym}): price {tr(d.get("last"))} '
+                       f'{d.get("currency") or ""}, {_sect}; valuation model: {_vt}' + _vg)
+    except Exception:
+        pass
+    ai_explain(f"Explain the valuation of {sym} on this page in simple words: the value grade, the fair value and "
+               f"what the main numbers mean.", "aix_val", "Explain this valuation")
     if d.get("src") == "mock":        # v4.0: örnek verilerle değerleme yapılmaz
         st.error("Live company data is not reachable right now (the data source did not answer). The valuation is "
                  "paused, because it is only calculated from real, current company figures — sample data is never "
@@ -6368,6 +6413,11 @@ def render_longterm():
     H('<div class="page-title">Long Term</div><div class="muted" style="margin-bottom:12px">Sentiment, sector '
       'earnings, short interest, sectors and a value screen for long-term investing</div>')
     fg = md.get_fear_greed()
+    try:      # v5.59: Pulse AI — Fear & Greed wie angezeigt
+        ai_note("fg", f'Fear & Greed index now {fg["value"]} = {fg["label"]} (0 extreme fear … 100 extreme greed); '
+                      f'history: ' + ", ".join(f'{h_["when"]} {h_["value"]} {h_["label"]}' for h_ in fg["history"]))
+    except Exception:
+        pass
     with st.container(key="lt_fg_row"):             # v5.17: beide Karten gleich hoch, Zitate auf gleicher Höhe
         l, r = st.columns([1.1, 1], gap="large")
         with l:
@@ -10423,6 +10473,10 @@ def render_short():
             render_bt_lessons(strat or "ai")
         except Exception:
             pass
+        _sn = _ai_strat_name(strat or "ai")      # v5.59: Pulse AI erklärt die gewählte Strategie / den Bot
+        ai_note("strat", f"Short Term: the strategy selected is {_sn}. The opportunity list below comes from it.")
+        ai_explain(f"What does the {_sn} strategy and bot do? Explain it simply, step by step.", "aix_strat",
+                   "Explain this strategy")
         if strat == "pairs":            # v5.8
             render_pair_lab()
         elif strat == "rotation":
@@ -12949,6 +13003,367 @@ def _fx_loader():
 _FX_JS = _fx_loader()
 
 
+# ======================================================================
+# v5.59 — Pulse AI asistanı: sol menüden açılan panel (ai_help.py: Gemini → Groq → OpenRouter → sözlük)
+# ======================================================================
+# Asistan sayfaları, botları ve ekrandaki önemli değerleri bilir (ai_note). "?" yerine ✦ Explain düğmeleri.
+AI_LIMIT = 20            # kullanıcı başına günlük yapay zeka cevabı (sözlük cevapları sayılmaz)
+AI_GREET = "Hi! I'm your Pulse helper. Ask me anything about stocks or about Pulse – no question is too basic."
+AI_ICON = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9DB8FF" stroke-width="2" '
+           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+           '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>')
+AI_PAGES = {
+    "Markets": "Markets — market overview: index cards (S&P 500, Nasdaq …), a big chart for the chosen symbol "
+               "(candles, indicators, support / resistance zones; entry and order-block markers sit right of the "
+               "chart), Technical Summary with an A–Z grade (A = strongest buy, Z = strongest sell; weights momentum "
+               "25%, pattern 20%, volume 20%, risk/reward 20%, trend 10%, volatility 5%) and an Indicators list "
+               "(Buy / Neutral / Sell per indicator), watchlist, Top Movers (gainers, losers, volume), sectors, "
+               "Global Trading Clocks (London, Tokyo, New York, Frankfurt) and a world clock, earnings week, sector "
+               "map, upcoming IPOs, Global Macro map, Macro & Economic Data (Banking & Finance, Consumer, Labor "
+               "Market, Economic Growth, Trade & Capital Flows) and watchlist news.",
+    "Valuation": "Valuation — one company in depth: head card with price and a value grade (A = discounted, Z = "
+                 "expensive), earnings, financials and quarterly results, a fair value that blends several methods "
+                 "(Valuation Range by Method shows each one), checks, dividends, peer comparison (multiples, growth / "
+                 "multiple map, forward P/E), cyclicality, quality (ratios, Piotroski F-Score), analyst ratings and "
+                 "expectations, revenue mix. The model depends on the company type: cyclical / commodity, defensive, "
+                 "growth tech, capital-intensive / hardware. Only real company data, never sample data.",
+    "Long Term": "Long Term — the big picture for long-term investing: CNN Fear & Greed index with its history, "
+                 "semiconductors (price vs forward EPS), the VIX, short interest from FINRA (missing dates are "
+                 "estimated and marked ≈), sector performance and map, and Cheap Companies (PEG / forward P/E screen).",
+    "Short Term": "Short Term (Swing & Short Term) — pick a ready-made strategy and Pulse scans the market for trade "
+                  "opportunities with entry, stop and targets (Rules 2026/27 card on top), or build your own filter "
+                  "(My Filter). Below are the bots: each bot runs one strategy automatically on the demo account.",
+    "Demo": "Demo — paper trading with play money at real prices: demo accounts, open positions, orders with stop-loss "
+            "and take-profit, risk calculator and risk limits, bots and their results, equity curve.",
+    "Backtest": "Backtest (Strategy Lab) — test a ready-made strategy or your own indicator rules on historical "
+                "prices: win rate, net profit, max drawdown, risk/reward and every single trade.",
+    "Forex & News": "Forex & News — currency pairs (EUR/USD …) and markets strip, forex chart with FX pairs, "
+                    "economic calendar, top stories and the latest headlines (times in Berlin time).",
+}
+AI_BOT_RULES = ("Bot rules: bots trade on the Demo account. Limits are money only — about 1% of the account at risk "
+                "to the stop, at most 10% of the account per position, plus the strategy's share (\"Max. size of "
+                "strategy (%)\") and the cash available; no fixed number of positions. Pattern breakout trades long "
+                "only, only while SPY and QQQ are above their 50-day EMA, with a 15-minute confirmation. The "
+                "Ichimoku bot trades Bitcoin only. The bot form has only: strategy, max. size of strategy (%) and the "
+                "strategy's rule cards.")
+AI_PAIRS_TXT = ("Two instruments with the same business drift apart and come back. When the spread is stretched "
+                "(z-score beyond ±2.5) the cheap one is bought and the expensive one sold short — dollar-neutral. "
+                "Both legs close together when the spread is back at its mean.")
+AI_ROT_TXT = ("Once a month the list is ranked by its 3-, 6- and 12-month return and the strongest are held with "
+              "equal weight; what drops out is sold. Losers stay out; when the benchmark falls below its 200-day "
+              "average everything moves to the safe haven. Few trades, no stops.")
+AI_BOT_WORDS = {"ai": ("pattern",), "donchian2": ("donchian",), "flag": ("flag", "bayrak", "flagge"),
+                "ichimoku": ("ichimoku", "kumo", "cloud", "bulut"), "wavetrend": ("wavetrend", "wave trend"),
+                "divergence": ("divergen", "uyumsuz"), "pairs": ("pair", "çift"), "rotation": ("rotation", "rotasyon")}
+
+
+def ai_note(key, text):
+    """Sayfanın o an gösterdiği önemli değerler — asistanın "ekranı". main() her tam çalıştırmada sıfırlar."""
+    try:
+        ss.setdefault("_ai_notes", {})[key] = str(text)[:900]
+    except Exception:
+        pass
+
+
+def _ai_strat_name(key):
+    if key in ("pairs", "rotation"):
+        return {"pairs": "Pairs trading", "rotation": "Momentum rotation"}[key]
+    try:
+        return en.strat_info(key)["name"]
+    except Exception:
+        return str(key)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _ai_bot_kb(v):
+    """Strateji / bot başına (ad, kısa açıklama, kural adımları) — engine.strat_info, arayüzdeki metinlerin aynısı."""
+    out = {}
+    for k in list(getattr(en, "STRAT_KEYS", [])):
+        try:
+            i = en.strat_info(k)
+            steps = " ".join(f"{s_[0]}: {s_[1]}" for s_ in i.get("steps") or [])
+            out[k] = (i["name"], i.get("tagline", ""), steps)
+        except Exception:
+            continue
+    out["pairs"] = ("Pairs trading", AI_PAIRS_TXT, "")
+    out["rotation"] = ("Momentum rotation", AI_ROT_TXT, "")
+    return out
+
+
+def _ai_knowledge(q):
+    """Sayfalar + botlar. Sorulan ya da açık olan stratejinin kuralları tam, diğerleri tek satır (az token)."""
+    ql = (q or "").lower()
+    cur = ss.get("w_strat") if SEC == "Short Term" else None
+    rows = []
+    for k, (name, tag, steps) in _ai_bot_kb(APP_VERSION).items():
+        full = k == cur or any(w in ql for w in AI_BOT_WORDS.get(k, ()) + (name.lower(),))
+        rows.append(f"- {name}: {tag}" + (f" Rules: {steps}" if full and steps else ""))
+    return ("PAGES (left menu: Main Menu = Markets, Valuation, Long Term · Trading = Short Term, Demo, Backtest · "
+            "Other = Forex & News):\n" + "\n".join("- " + v for v in AI_PAGES.values()) +
+            "\n\nBOTS / STRATEGIES (the same strategies appear in Short Term, in the bots and in Backtest):\n" +
+            "\n".join(rows) + "\n" + AI_BOT_RULES)
+
+
+def _ai_looking():
+    """"Looking at" etiketi: (ana öğe, sayfa)."""
+    if SEC in ("Markets", "Valuation"):
+        return ACTIVE, SEC
+    if SEC == "Short Term":
+        if ss.get("w_aimode") == "My Filter":
+            return "My Filter", SEC
+        return _ai_strat_name(ss.get("w_strat") or "ai"), SEC
+    if SEC == "Forex & News":
+        return FX, SEC
+    return {"Long Term": "Market mood", "Demo": "Demo account", "Backtest": "Strategy Lab"}.get(SEC, SEC), SEC
+
+
+def _ai_screen():
+    main_, where_ = _ai_looking()
+    lines = [f"Page: {where_} · looking at: {main_}"]
+    try:
+        nm = md.company_name(ACTIVE) if SEC in ("Markets", "Valuation") else ""
+        if nm and nm != ACTIVE:
+            lines.append(f"{ACTIVE} = {nm}")
+    except Exception:
+        pass
+    lines += [str(v) for v in (ss.get("_ai_notes") or {}).values()]
+    return "\n".join(lines)[:3000]
+
+
+def _ai_chips():
+    """Panelin öneri soruları: (etiket, tam soru) — sayfaya göre."""
+    main_, where_ = _ai_looking()
+    page_q = (f"Explain this page ({where_}) to me: what can I do here and what do the main numbers mean?")
+    per = {
+        "Markets": [("What does the A–Z grade mean?", f"What does the A–Z grade in the Technical Summary mean for "
+                                                      f"{ACTIVE}?"),
+                    ("What is RSI?", "What is RSI?"), ("Support & resistance?", "What are support and resistance?")],
+        "Valuation": [("What is fair value?", f"What is fair value and how does Pulse estimate it for {ACTIVE}?"),
+                      ("What is a P/E ratio?", "What is a P/E ratio?"),
+                      ("Piotroski F-Score?", "What does the Piotroski F-Score mean?")],
+        "Long Term": [("Fear & Greed?", "What is the Fear & Greed index and what does today's reading mean?"),
+                      ("What is short interest?", "What is short interest?"), ("What is the VIX?", "What is the VIX?")],
+        "Short Term": [(f"What does the {main_} bot do?", f"What does the {main_} bot do? Explain it simply."),
+                       ("What is a stop-loss?", "What is a stop-loss?"), ("What is risk/reward?", "What is risk/reward?")],
+        "Demo": [("What is a demo account?", "What is a demo account?"),
+                 ("How do the bots trade?", "How do the Pulse bots trade and how big are their positions?"),
+                 ("What is position size?", "What is position size?")],
+        "Backtest": [("What is a backtest?", "What is a backtest?"), ("Max drawdown?", "What is max drawdown?"),
+                     ("What is win rate?", "What is win rate and why is it not enough on its own?")],
+        "Forex & News": [(f"What moves {FX}?", f"What moves the {FX} exchange rate?"),
+                         ("What is a currency pair?", "What is a currency pair?"),
+                         ("Why does news move prices?", "Why does news move prices?")],
+    }
+    return [("Explain this page", page_q)] + per.get(SEC, [])
+
+
+def _ai_open(q=None):
+    ss["ai_open"] = True
+    if q:
+        ss["ai_pending"] = str(q)[:600]
+
+
+def _ai_toggle():
+    ss["ai_open"] = not bool(ss.get("ai_open"))
+
+
+def _ai_close():
+    ss["ai_open"] = False
+
+
+def _ai_chip_cb():
+    v = ss.get("ai_chip")
+    if v:
+        ss["ai_pending"] = dict(ss.get("_ai_chipmap") or {}).get(v, v)
+    ss["ai_chip"] = None
+
+
+def ai_explain(q, key, label="Explain"):
+    """✦ Explain — dieses Element von Pulse AI erklären lassen (v5.59, statt „?“: Besitzer wollte kein Fragezeichen)."""
+    if ai is None:
+        return
+    try:
+        st.button(label, key=key, type="tertiary", icon=":material/auto_awesome:", on_click=_ai_open, args=(q,),
+                  help="Pulse AI explains this in simple words")
+    except Exception:
+        pass
+
+
+_AI_SB_CSS = """<style>
+.ai-card{margin:14px 0 8px;padding:12px 12px 4px;border:1px solid #2F3B52;border-radius:12px;background:#151922}
+.ai-card b{display:block;font-size:13px;color:#ECEEF1}
+.ai-card span{display:block;font-size:12px;line-height:1.45;color:#A3ABB8;margin-top:3px}
+.st-key-ai_tog{margin-top:-2px}
+.st-key-ai_tog button{min-height:44px;border-radius:10px;font-weight:700}
+[class*="st-key-aix_"] [data-testid="stBaseButton-tertiary"]{min-height:30px;padding:2px 0;color:#9DB8FF;
+  font-size:12.5px;font-weight:600}
+[class*="st-key-aix_"] [data-testid="stBaseButton-tertiary"] p{font-size:12.5px;color:#9DB8FF}
+[class*="st-key-aix_"] [data-testid="stBaseButton-tertiary"]:hover,
+[class*="st-key-aix_"] [data-testid="stBaseButton-tertiary"]:hover p{color:#ECEEF1}
+</style>"""
+
+_AI_CSS = """<style>
+.st-key-ai_panel{position:fixed!important;top:0;bottom:0;left:var(--ai-left,0px);width:380px!important;
+  max-width:100vw;height:100vh;z-index:999991;background:#0E0F12;border-right:1px solid #22262D;
+  box-shadow:14px 0 34px rgba(0,0,0,.45);padding:16px 16px 12px;overflow-y:auto;overflow-x:hidden;
+  gap:10px!important;box-sizing:border-box;flex-wrap:nowrap!important}
+.st-key-ai_panel > div:has(.st-key-ai_bot),.st-key-ai_panel > .st-key-ai_bot{margin-top:auto}
+.ai-head{display:flex;align-items:center;gap:11px;padding-right:52px;min-height:44px;padding-bottom:18px}
+.ai-head .ic{width:36px;height:36px;border-radius:10px;background:#1B2130;display:flex;align-items:center;
+  justify-content:center;flex-shrink:0}
+.ai-head b{display:block;font-size:15.5px;color:#ECEEF1}
+.ai-head span{display:block;font-size:12px;color:#A3ABB8}
+.st-key-ai_x{position:absolute!important;top:16px;right:16px;width:auto!important;z-index:2}
+.st-key-ai_x button{min-height:44px;width:44px;padding:0;border-radius:10px}
+.ai-look{display:inline-block;font-size:12px;color:#C4CAD4;background:#15181D;border:1px solid #22262D;
+  border-radius:999px;padding:5px 12px;margin-bottom:14px}
+.ai-look b{color:#ECEEF1}
+.aim-scroll{max-height:calc(100vh - 430px);min-height:120px;overflow-y:auto;display:flex;flex-direction:column-reverse;
+  padding:2px 2px 2px 0;margin-bottom:16px}
+.aim-list{display:flex;flex-direction:column;gap:12px}
+.aim{display:flex;gap:9px;align-items:flex-start;max-width:94%}
+.aim .b{border-radius:14px;padding:9px 13px;font-size:13.5px;line-height:1.55}
+.aim .b p{margin:0 0 6px}.aim .b p:last-child{margin:0}
+.aim .b ul{margin:2px 0 6px;padding-left:18px}.aim .b li{margin:1px 0}
+.aim.bot .b{background:#16191E;border:1px solid #22262D;border-radius:14px 14px 14px 4px;color:#ECEEF1}
+.aim.me{align-self:flex-end}
+.aim.me .b{background:#1B2130;border:1px solid #2F3B52;border-radius:14px 14px 4px 14px;color:#ECEEF1}
+.aim .av{width:26px;height:26px;border-radius:8px;background:#1B2130;display:flex;align-items:center;
+  justify-content:center;flex-shrink:0;margin-top:2px}
+.aim .via{margin-top:6px;font-size:10.5px;color:#8D96A5}
+.ai-foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:#8D96A5}
+.st-key-ai_bot [data-testid="stWidgetLabel"] p{font-size:11px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:#8D96A5}
+@media (min-width:1100px){
+  body:has(.st-key-ai_panel) [data-testid="stMain"]{padding-left:380px}
+}
+@media (max-width:760px){.st-key-ai_panel{left:0;width:100vw!important;z-index:1000001}}
+</style>"""
+
+# v5.59: Panelin sol kenarı = Seitenleiste rechts (CSS-Variable --ai-left; zugeklappt / schmal → 0)
+_AI_JS = """<script>
+(function(){
+  try {
+    var D = window.parent.document;
+    if (!D || D.getElementById('pulse-ai-js')) return;
+    var s = D.createElement('script');
+    s.id = 'pulse-ai-js';
+    s.textContent = '(' + function(){
+      var D = document, R = D.documentElement;
+      function upd(){
+        var sb = D.querySelector('[data-testid="stSidebar"]'), x = 0;
+        if (sb && window.innerWidth > 760) {
+          var r = sb.getBoundingClientRect();
+          if (r.width > 60 && r.right > 60) x = Math.round(r.right);
+        }
+        if (R.style.getPropertyValue('--ai-left') !== x + 'px') R.style.setProperty('--ai-left', x + 'px');
+      }
+      window.addEventListener('resize', upd);
+      setInterval(upd, 400);
+      upd();
+    } + ')();';
+    D.head.appendChild(s);
+  } catch (e) {}
+})();
+</script>"""
+
+
+def render_ai_launcher():
+    """Seitenleiste: Karte + „Ask Pulse AI“ (öffnet / schließt das Panel)."""
+    if ai is None:
+        return
+    H(_AI_SB_CSS)
+    H('<div class="ai-card"><b>New to the market?</b><span>Ask anything in plain words – no question is too basic.'
+      '</span></div>')
+    st.button("Ask Pulse AI", key="ai_tog", type="primary", icon=":material/auto_awesome:", on_click=_ai_toggle,
+              **_wkw(st.button))
+
+
+def _ai_md(t):
+    """Cevap → güvenli HTML: önce kaçış, sonra **kalın**, '- ' / '1.' listeleri, paragraflar (boş satır yok → H())."""
+    out, lst = [], []
+    for ln in esc(t or "").split("\n"):
+        s_ = ln.strip()
+        m_ = re.match(r"^(?:[-*•]|\d+[.)])\s+(.*)$", s_)
+        if m_:
+            lst.append("<li>" + m_.group(1) + "</li>")
+            continue
+        if lst:
+            out.append("<ul>" + "".join(lst) + "</ul>")
+            lst = []
+        if s_:
+            out.append("<p>" + s_ + "</p>")
+    if lst:
+        out.append("<ul>" + "".join(lst) + "</ul>")
+    return _BOLD.sub(r"<b>\1</b>", "".join(out))
+
+
+def _ai_msgs_html(hist):
+    av = f'<span class="av">{AI_ICON}</span>'
+    rows = [f'<div class="aim bot">{av}<div class="b"><p>{esc(AI_GREET)}</p></div></div>']
+    for m_ in hist:
+        if m_.get("role") == "user":
+            rows.append(f'<div class="aim me"><div class="b"><p>{esc(m_.get("text"))}</p></div></div>')
+        else:
+            via = (f'<div class="via">via {esc(m_["via"])}</div>') if m_.get("via") else ""
+            rows.append(f'<div class="aim bot">{av}<div class="b">{_ai_md(m_.get("text"))}{via}</div></div>')
+    return '<div class="aim-scroll"><div class="aim-list">' + "".join(rows) + '</div></div>'
+
+
+@st.fragment
+def ai_panel():
+    """Das Panel (Fragment: Fragen und Klicks im Panel rechnen nur das Panel neu, nicht die ganze Seite)."""
+    if ai is None or not ss.get("ai_open"):
+        return
+    H(_AI_CSS)
+    with st.container(key="ai_panel"):
+        H(f'<div class="ai-head"><span class="ic">{AI_ICON}</span><div><b>Pulse Assistant</b>'
+          f'<span>Explains the market in simple words</span></div></div>')
+        st.button(":material/close:", key="ai_x", on_click=_ai_close, help="Close assistant")   # CSS: oben rechts
+        main_, where_ = _ai_looking()
+        H(f'<div class="ai-look">Looking at: <b>{esc(main_)}</b> · {esc(where_)}</div>')
+        lvl = seg("Answer style", ["Simple", "Detailed"], "ai_lvl", "Simple")
+        box = st.container(key="ai_msgs")
+        with st.container(key="ai_bot"):
+            chips = _ai_chips()
+            ss["_ai_chipmap"] = dict(chips)
+            st.pills("Try asking", [c_[0] for c_ in chips], key="ai_chip", on_change=_ai_chip_cb)
+            typed = st.chat_input("Ask a question…", key="ai_in", max_chars=600)
+            left_ = max(0, AI_LIMIT - ai.used_today(_me()))
+            foot = st.empty()
+    if typed and typed.strip():
+        ss["ai_pending"] = typed.strip()
+    pend = ss.pop("ai_pending", None)
+    hist = list(ss.get("ai_hist") or [])
+    if pend:
+        with box:
+            if left_ <= 0:
+                g_ = ai.glossary(pend)
+                r_ = {"text": g_ or f"You have used today's {AI_LIMIT} AI answers. Common terms like RSI, stop-loss "
+                                    "or P/E are still answered right away — or come back tomorrow.",
+                      "via": "Pulse glossary" if g_ else ""}
+            else:
+                short_ = pend if len(pend) <= 60 else pend[:57] + "…"
+                with st.spinner(f"Thinking about “{short_}”…"):
+                    r_ = ai.ask(pend, history=hist, level=lvl, knowledge=_ai_knowledge(pend), screen=_ai_screen(),
+                                user=_me())
+        hist += [{"role": "user", "text": pend}, {"role": "assistant", "text": r_["text"], "via": r_.get("via", "")}]
+        ss["ai_hist"] = hist[-30:]
+        left_ = max(0, AI_LIMIT - ai.used_today(_me()))
+    with box:
+        H(_ai_msgs_html(hist))
+    extra = ""
+    if is_owner():      # nur der Besitzer sieht, welche Dienste verbunden sind (nie die Schlüssel selbst)
+        parts = []
+        for p_ in ai.status():
+            s_ = ("no key" if not p_["key"] else (p_["why"] + f", {p_['cool'] // 60 + 1} min") if p_["cool"] else "ok")
+            parts.append(f"{p_['name']} {s_}")
+        extra = f'<span>Owner · AI: {esc(" · ".join(parts))}</span>'
+    foot.markdown(lmap(f'<div class="ai-foot"><span>{left_} of {AI_LIMIT} AI answers left today</span>'
+                       f'<span>Educational only – not investment advice</span>{extra}</div>'),
+                  unsafe_allow_html=True)
+
+
 def main():
     if not auth_valid():
         render_auth()
@@ -12963,9 +13378,11 @@ def main():
     if ss.get("_nav_sig") not in (None, nav_sig_) and ss.get("q"):
         ss["q"] = ""
     ss["_nav_sig"] = nav_sig_
+    ss["_ai_notes"] = {}                     # v5.59: Pulse AI — die Seite trägt ihre Werte neu ein (ai_note)
     browser_vault()                          # v5.12: Browser-Sicherung (erst lesen + prüfen, dann schreiben)
     # v5.49: interne Links ohne Seiten-Reload; v5.57: dazu GSAP-Animationen, Scroll-Reveal, Lenis (ein iframe)
-    components.html(_NAV_JS + _FX_JS, height=0)
+    # v5.59: + Lage des Pulse-AI-Panels neben der Seitenleiste
+    components.html(_NAV_JS + _FX_JS + _AI_JS, height=0)
     components.html(getattr(ch, "NOKBD_JS", _RO_JS), height=0)   # v5.16: Markets-Filter ohne Tastatur (iPad)
     if ss.pop("_cred_store", False):
         components.html(_CRED_STORE_JS, height=0)
@@ -12983,6 +13400,10 @@ def main():
          "Short Term": render_short, "Demo": render_demo, "Backtest": render_backtest,
          "Forex & News": render_forex}[SEC]()
         render_footer()
+        try:                     # v5.59: Pulse AI — fester Platz neben der Seitenleiste (Fehler bricht die Seite nicht)
+            ai_panel()
+        except Exception:
+            pass
     finally:
         if boot is not None:
             boot.empty()

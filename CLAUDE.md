@@ -10,7 +10,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
   `econ.py` (Macro & Economic Data, v5.21–5.25),
-  `worker.py` (24/7 worker for a PC / VPS), `broker.py`. Components: `pulse_chart/`, `pulse_list/`, `pulse_macro/`.
+  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
+  `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
 
@@ -30,6 +31,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 
 ## Fixed UI rules (owner's decisions)
 - Black background.
+- Pulse AI (v5.59, owner): sidebar card "New to the market?" + button `ai_tog` (Ask Pulse AI) under the IBKR card opens
+  `ai_panel()` — an `@st.fragment` called at the end of `main()`, container `ai_panel` fixed right of the sidebar
+  (`--ai-left` set by `_AI_JS`; ≥ 1100 px the page gets `padding-left:380px`, ≤ 760 px full screen). Panel: "Looking at:"
+  chip (`_ai_looking`), Simple / Detailed (`seg` key `ai_lvl`), history, page chips (`_ai_chips`, pills `ai_chip`), chat
+  input `ai_in`, footer with the daily limit (`AI_LIMIT` = 20 AI answers per user; glossary answers do not count) and
+  "Educational only – not investment advice". No "?" icons — the owner wants ✦ Explain text buttons (`ai_explain`,
+  keys `aix_*`, tertiary + `:material/auto_awesome:`). Pages report what they show via `ai_note(key, text)`; `main()`
+  clears `ss["_ai_notes"]` each full run. Bot knowledge comes from `en.strat_info` (+ Pairs / Rotation texts,
+  `AI_BOT_RULES`) — keep it in sync when bot rules change. `ai_help.ask`: Gemini → Groq → OpenRouter (keys
+  `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` from secrets → env), cooldown per provider on 429 / 401 / 5xx,
+  bad models skipped, glossary fallback, 6-h answer cache; state via `globals().get` (reload-safe). Never log or show keys;
+  only the owner sees provider status in the footer. The AI never gives buy / sell advice (system prompt).
 - Keyboard (owner's decision, v5.16 / v5.18): click-only dropdowns are the Markets filters — Top Movers "All
   markets", "All sizes", "Any volume", "Candle interval" — and since v5.18 the Short Interest "Symbol" select on Long
   Term (keys in `chart.NOKBD_KEYS`; inner input readonly, inputmode="none", pointer-events: none; a tap on the field
