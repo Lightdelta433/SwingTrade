@@ -126,6 +126,10 @@ def main():
         if (strategy, step) in done:            # Wiederaufnahme: schon gerechnete Läufe nicht doppelt zählen
             prev = next(x for x in rows if x["strategy"] == strategy and x["step"] == step)
             return st.load_run(prev["run_id"])["rec"]
+        h, pid = C.cfg_hash(cfg), (parent or {}).get("run_id", "")
+        same = next((x for x in rows if x["run_id"].endswith("-" + h) and (x.get("parent") or "") == pid), None)
+        if same is not None:                    # gleiche Einstellungen + gleicher Eltern-Lauf schon gerechnet → kein
+            return st.load_run(same["run_id"])["rec"]   # zweiter Versuch (zählt sonst doppelt im deflated Sharpe)
         if a.max_runs and new_runs[0] >= a.max_runs:
             raise Stop()
         new_runs[0] += 1
