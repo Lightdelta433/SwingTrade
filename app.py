@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.59"
+APP_VERSION = "5.60"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -385,6 +385,28 @@ def H(s):
     head = s.lstrip()[:6]
     s = s if head.startswith(("<div", "<style")) else f"<div>{s}</div>"
     st.markdown(lmap(s), unsafe_allow_html=True)
+    cap = st.session_state.get("_ai_cap")
+    if cap is not None and not head.startswith("<style"):
+        _ai_cap_add(cap, s)
+
+
+# v5.60: Pulse AI liest mit — jeder Karten-Text der Seite (ohne CSS / Skript / SVG) landet in ss["_ai_seen"];
+# _ai_screen() wählt daraus die Karten, die zur Frage passen.
+_AI_STRIP = re.compile(r"<(style|script|svg)\b.*?</\1\s*>", re.S | re.I)
+_AI_TAGS = re.compile(r"<[^>]+>")
+_AI_WS = re.compile(r"\s+")
+
+
+def _ai_cap_add(cap, s):
+    try:
+        if cap.get("n", 0) > 80000:
+            return
+        t = _AI_WS.sub(" ", html.unescape(_AI_TAGS.sub(" ", _AI_STRIP.sub(" ", s)))).strip()
+        if len(t) >= 12:
+            cap["parts"].append(t[:2500])
+            cap["n"] = cap.get("n", 0) + len(t)
+    except Exception:
+        pass
 
 
 # ======================================================================
@@ -13117,7 +13139,37 @@ def _ai_looking():
     return {"Long Term": "Market mood", "Demo": "Demo account", "Backtest": "Strategy Lab"}.get(SEC, SEC), SEC
 
 
-def _ai_screen():
+# v5.60: Türkçe / Almanca soru kelimeleri → sayfadaki İngilizce kart metinleri (kök eşleşmesi, kelime başı)
+_AI_SYN = {"hedef": "target", "analist": "analyst", "temettü": "dividend", "temettu": "dividend", "gelir": "revenue",
+           "kâr": "profit earnings income", "borç": "debt", "borc": "debt", "değer": "value valuation", "fiyat": "price",
+           "hacim": "volume", "adil": "fair", "çeyrek": "quarter", "ceyrek": "quarter", "bilanço": "balance earnings",
+           "nakit": "cash", "büyüme": "growth", "marj": "margin", "satış": "sales revenue", "rakip": "peer",
+           "tahmin": "estimate forecast", "beklenti": "expectation estimate", "tavsiye": "rating", "öneri": "rating",
+           "puan": "score grade", "gösterge": "indicator", "haber": "news", "takvim": "calendar",
+           "korku": "fear", "açığa": "short", "sektör": "sector", "kursziel": "target", "ziel": "target",
+           "umsatz": "revenue", "dividende": "dividend", "gewinn": "earnings profit", "schulden": "debt",
+           "wachstum": "growth", "marge": "margin", "analyst": "analyst", "bewertung": "valuation", "kurs": "price",
+           "prognose": "estimate forecast", "empfehlung": "rating", "nachrichten": "news", "fair": "fair value"}
+_AI_STOP = set("the and for what how why does this that with are was you your can about from have show tell explain "
+               "mean means bana nedir neden nasıl nasil için icin olan ile ben bir bu şu ne mi mı was ist wie warum "
+               "der die das und für mit ein eine ich".split())
+
+
+def _ai_words(q):
+    out = set()
+    for w in re.findall(r"[\wçğıöşüâäß/&.%-]+", (q or "").lower()):
+        w = w.strip(".-%")
+        if len(w) < 3 or w in _AI_STOP:
+            continue
+        out.add(w[:-1] if len(w) > 4 and w.endswith("s") else w)
+        for k, v in _AI_SYN.items():
+            if w.startswith(k.strip()):
+                out.update(v.split())
+    return out
+
+
+def _ai_screen(q="", level="Simple"):
+    """Asistanın "ekranı": not satırları + soruya en çok uyan kartların metni (sayfa sırasıyla) + kartların listesi."""
     main_, where_ = _ai_looking()
     lines = [f"Page: {where_} · looking at: {main_}"]
     try:
@@ -13127,7 +13179,30 @@ def _ai_screen():
     except Exception:
         pass
     lines += [str(v) for v in (ss.get("_ai_notes") or {}).values()]
-    return "\n".join(lines)[:3000]
+    parts = list(dict.fromkeys(ss.get("_ai_seen") or []))          # aynı kart iki kez çizildiyse bir kez
+    if parts:
+        budget = 7000 if level == "Detailed" else 5000
+        ws = _ai_words(q)
+        low = [p_.lower() for p_ in parts]
+        score = [sum(1 for w in ws if w in l_) for l_ in low]
+        generic = not ws or max(score) == 0 or any(w in (q or "").lower() for w in ("page", "sayfa", "seite"))
+        order = range(len(parts)) if generic else sorted(range(len(parts)), key=lambda i: (-score[i], i))
+        pick, used = [], 0
+        for i in order:
+            if not generic and score[i] == 0:
+                break
+            if used + len(parts[i]) > budget and pick:
+                continue
+            pick.append(i)
+            used += len(parts[i])
+            if used >= budget:
+                break
+        lines.append("CARDS ON THE PAGE (text of the cards, numbers follow their labels; most relevant cards):")
+        lines += ["• " + parts[i] for i in sorted(pick)]
+        rest = [parts[i][:70] for i in range(len(parts)) if i not in pick][:40]
+        if rest:
+            lines.append("OTHER CARDS ON THE PAGE (only their start): " + " | ".join(rest))
+    return "\n".join(lines)[:12000]
 
 
 def _ai_chips():
@@ -13315,6 +13390,7 @@ def ai_panel():
     """Das Panel (Fragment: Fragen und Klicks im Panel rechnen nur das Panel neu, nicht die ganze Seite)."""
     if ai is None or not ss.get("ai_open"):
         return
+    ss["_ai_cap"] = None                 # v5.60: das Panel selbst nie mitlesen
     H(_AI_CSS)
     with st.container(key="ai_panel"):
         H(f'<div class="ai-head"><span class="ic">{AI_ICON}</span><div><b>Pulse Assistant</b>'
@@ -13345,8 +13421,9 @@ def ai_panel():
             else:
                 short_ = pend if len(pend) <= 60 else pend[:57] + "…"
                 with st.spinner(f"Thinking about “{short_}”…"):
-                    r_ = ai.ask(pend, history=hist, level=lvl, knowledge=_ai_knowledge(pend), screen=_ai_screen(),
-                                user=_me())
+                    _prev = next((m_["text"] for m_ in reversed(hist) if m_.get("role") == "user"), "")
+                    r_ = ai.ask(pend, history=hist, level=lvl, knowledge=_ai_knowledge(pend),
+                                screen=_ai_screen(pend + " " + _prev, lvl), user=_me())   # Nachfrage: vorige Frage zählt mit
         hist += [{"role": "user", "text": pend}, {"role": "assistant", "text": r_["text"], "via": r_.get("via", "")}]
         ss["ai_hist"] = hist[-30:]
         left_ = max(0, AI_LIMIT - ai.used_today(_me()))
@@ -13396,9 +13473,12 @@ def main():
         if ss.get("_vault_toast"):
             st.toast(ss.pop("_vault_toast"))
         render_vault_prompt()    # v5.12: Browser-Kopie aus der Zeit vor einem Server-Reset → Nutzer entscheidet
+        _cap = {"parts": [], "n": 0}               # v5.60: Pulse AI liest die Karten dieser Seite mit (H())
+        ss["_ai_cap"], ss["_ai_seen"] = _cap, _cap["parts"]
         {"Markets": render_piyasalar, "Valuation": render_value, "Long Term": render_longterm,
          "Short Term": render_short, "Demo": render_demo, "Backtest": render_backtest,
          "Forex & News": render_forex}[SEC]()
+        ss["_ai_cap"] = None
         render_footer()
         try:                     # v5.59: Pulse AI — fester Platz neben der Seitenleiste (Fehler bricht die Seite nicht)
             ai_panel()

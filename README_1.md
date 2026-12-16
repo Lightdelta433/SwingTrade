@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.59 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.60 · Backtest Lab v1.8
+
+## Neu in v5.60 (Deutsch) — Pulse AI liest die ganze Seite
+
+**Dateien:** `app.py`, `ai_help.py`, alle Module (Version 5.60), `pulse_chart/index.html` (nur Versions-Meta),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Problem (Besitzer): Der Assistent sah nur wenige ausgewählte Werte und sagte z. B. bei Micron „ich sehe keine
+  Kursziele“, obwohl „Analyst Ratings & Expectations“ auf der Seite stand.
+* `H()` sammelt jetzt während des Seitenaufbaus den Text jeder Karte (ohne CSS / Skript / SVG; `ss["_ai_seen"]`, max.
+  ~80 000 Zeichen). `_ai_screen(frage, stufe)` gibt der KI die Karten, die am besten zur Frage passen (Wörter der Frage,
+  auch Türkisch / Deutsch → Englisch, z. B. „hedef“ / „Kursziel“ → target; bei Nachfragen zählt die vorige Frage mit),
+  bis ~5 000 Zeichen (Detailed ~7 000), dazu die Anfänge aller übrigen Karten. „Explain this page“ bekommt die Karten in
+  Seitenreihenfolge. Das Panel selbst wird nie mitgelesen.
+* Nicht lesbar bleiben Diagramme (Plotly, Chart-Komponenten) und `st.dataframe`-Tabellen — dort stehen die Werte nur im Bild.
 
 ## Neu in v5.59 (Deutsch) — Pulse AI: Assistent für Börsen-Einsteiger
 

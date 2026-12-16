@@ -39,7 +39,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   "Educational only – not investment advice". No "?" icons — the owner wants ✦ Explain text buttons (`ai_explain`,
   keys `aix_*`, tertiary + `:material/auto_awesome:`). Pages report what they show via `ai_note(key, text)`; `main()`
   clears `ss["_ai_notes"]` each full run. Bot knowledge comes from `en.strat_info` (+ Pairs / Rotation texts,
-  `AI_BOT_RULES`) — keep it in sync when bot rules change. `ai_help.ask`: Gemini → Groq → OpenRouter (keys
+  `AI_BOT_RULES`) — keep it in sync when bot rules change. v5.60: `H()` also records each card's text
+  (`_ai_cap_add`, only while `ss["_ai_cap"]` is set — `main()` sets it right before the page and clears it before the
+  footer; `ai_panel` clears it too) into `ss["_ai_seen"]`; `_ai_screen(q, level)` picks the cards that match the question
+  (`_ai_words`, `_AI_SYN` maps Turkish / German words to the English card texts) — so new cards built with `H()` are seen
+  automatically; charts and `st.dataframe` are not. `ai_help.ask`: Gemini → Groq → OpenRouter (keys
   `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` from secrets → env), cooldown per provider on 429 / 401 / 5xx,
   bad models skipped, glossary fallback, 6-h answer cache; state via `globals().get` (reload-safe). Never log or show keys;
   only the owner sees provider status in the footer. The AI never gives buy / sell advice (system prompt).
