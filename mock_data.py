@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.60"
+DATA_VERSION = "5.61"
 
 try:
     import yfinance as yf
@@ -1032,6 +1032,102 @@ def live_detail(sym, d, now=None):
     return live_merge(d, e)
 
 
+# ======================================================================
+# v5.60 — İkinci fiyat kaynakları: Binance (kripto, anahtarsız) ve Finnhub (ABD hisse / ETF, FINNHUB_API_KEY).
+# Yahoo bir sembol için veri vermezse örnek veriden ÖNCE bunlar denenir (src "real", via "Binance" / "Finnhub").
+# price_check(t) aynı fiyatı ikinci kaynaktan doğrular (Pulse AI cevaplarında kullanır). Hiçbir değer üretilmez.
+# ======================================================================
+_BN_KLINES = "https://data-api.binance.vision/api/v3/klines"   # yalnız piyasa verisi; ABD sunucularından da açık
+_FH_QUOTE = "https://finnhub.io/api/v1/quote"
+ALT_MAX = 12                     # bir get_quotes çağrısında en fazla bu kadar sembol için ikinci kaynak (Finnhub: 60/dk)
+
+
+def binance_symbol(t):
+    """'BTC-USD' → 'BTCUSDT' (Binance'te USD yerine USDT çifti); kripto değilse None."""
+    t = (t or "").upper()
+    base = t[:-4] if t.endswith("-USD") else ""
+    return base + "USDT" if base.isalnum() and 2 <= len(base) <= 10 else None
+
+
+def _utc_day(ms):
+    try:
+        return time.strftime("%Y-%m-%d", time.gmtime(float(ms) / (1000 if float(ms) > 1e11 else 1)))
+    except Exception:
+        return None
+
+
+@_ttl_cache(30, fail_ttl=60)
+def binance_daily(t):
+    """Binance son iki günlük mum (UTC): {last, prev, volume, day, prev_day, via} ya da None."""
+    sym = binance_symbol(t)
+    if not sym or requests is None or not _gate_ok("binance"):
+        return None
+    try:
+        r = requests.get(_BN_KLINES, params={"symbol": sym, "interval": "1d", "limit": 2}, timeout=8)
+        if r.status_code == 400:                     # böyle bir çift yok → yalnız bu sembol
+            return None
+        if not r.ok:
+            _gate_fail("binance")
+            return None
+        k = r.json()
+        _gate_ok_reset("binance")
+        if not isinstance(k, list) or len(k) < 2:
+            return None
+        prev, last = float(k[-2][4]), float(k[-1][4])
+        if not (last > 0 and prev > 0):
+            return None
+        return {"last": last, "prev": prev, "volume": float(k[-1][5]), "day": _utc_day(k[-1][0]),
+                "prev_day": _utc_day(k[-2][0]), "via": "Binance"}
+    except Exception:
+        _gate_fail("binance")
+        return None
+
+
+@_ttl_cache(30, fail_ttl=60)
+def finnhub_quote(t):
+    """Finnhub /quote (ABD hisse / ETF): {last, prev, day, via} ya da None. Anahtar başlıkta gider, loglanmaz."""
+    key = finnhub_key()
+    t = (t or "").upper()
+    if not key or requests is None or not t or any(c in t for c in "=^.") or t.endswith("-USD"):
+        return None
+    if not _gate_ok("finnhub_q"):
+        return None
+    try:
+        r = requests.get(_FH_QUOTE, params={"symbol": t}, headers={"X-Finnhub-Token": key}, timeout=8)
+        if not r.ok:
+            _gate_fail("finnhub_q")              # 429 (60/dk) ya da anahtar hatası → artan bekleme
+            return None
+        _gate_ok_reset("finnhub_q")
+        j = r.json() or {}
+        last, prev = float(j.get("c") or 0), float(j.get("pc") or 0)
+        if not (last > 0 and prev > 0):          # bilinmeyen sembolde Finnhub 0 döndürür
+            return None
+        return {"last": last, "prev": prev, "volume": 0.0, "day": _utc_day(j.get("t") or 0), "prev_day": None,
+                "via": "Finnhub"}
+    except Exception:
+        _gate_fail("finnhub_q")
+        return None
+
+
+def alt_quote(t):
+    """Yahoo'nun yerine / yanında ikinci kaynak: kripto → Binance, ABD hisse / ETF → Finnhub."""
+    return binance_daily(t) if binance_symbol(t) else finnhub_quote(t)
+
+
+@_ttl_cache(60, fail_ttl=60)
+def price_check(t):
+    """Yahoo fiyatını ikinci kaynakla karşılaştırır → {main, alt, via, diff_pct} ya da None (ikinci kaynak yok)."""
+    q = get_quotes([t]).get(t) or {}
+    if q.get("via"):                             # fiyat zaten ikinci kaynaktan geldi
+        return {"main": None, "alt": q.get("last"), "via": q["via"], "diff_pct": None}
+    a = alt_quote(t)
+    if not a:
+        return None
+    main = q.get("last") if q.get("src") == "real" else None
+    diff = (a["last"] / main - 1) * 100 if main else None
+    return {"main": main, "alt": a["last"], "via": a["via"], "diff_pct": diff}
+
+
 def get_quotes(tickers):
     """{ticker: {last, prev, change_pct, src, ...}} — tek toplu istekle.
     v5.11: 'day' / 'prev_day' = son iki günlük mumun tarihi (☀️ / 🌙 yüzdesinin referans kapanışı için)."""
@@ -1039,10 +1135,14 @@ def get_quotes(tickers):
     if not ticks:
         return {}
     data = _batch_short(tuple(sorted(ticks)), "5d", "1d")
+    # v5.60: Yahoo'nun veremediği semboller → önce ikinci kaynak (Binance / Finnhub), örnek veri ancak sonra
+    miss = [t for t in ticks if (data.get(t) is None or len(data.get(t)) < 2) and (binance_symbol(t) or finnhub_key())]
+    miss = miss[:ALT_MAX]
+    alts = dict(zip(miss, _pmap(alt_quote, miss, workers=6))) if miss else {}
     out = {}
     for t in ticks:
         df = data.get(t)
-        day_ = prev_day = None
+        day_ = prev_day = via = None
         if df is not None and len(df) >= 2:
             last, prev, src = float(df["Close"].iloc[-1]), float(df["Close"].iloc[-2]), "real"
             vol = float(df["Volume"].iloc[-1]) if "Volume" in df else 0.0
@@ -1051,6 +1151,10 @@ def get_quotes(tickers):
                 prev_day = pd.Timestamp(df.index[-2]).strftime("%Y-%m-%d")
             except Exception:
                 pass
+        elif alts.get(t):                            # v5.60: gerçek fiyat, ikinci kaynaktan
+            a_ = alts[t]
+            last, prev, src, vol = a_["last"], a_["prev"], "real", float(a_.get("volume") or 0.0)
+            day_, prev_day, via = a_.get("day"), a_.get("prev_day"), a_["via"]
         elif t in KNOWN:
             s = _synth(t)
             last, prev, src = float(s["Close"].iloc[-1]), float(s["Close"].iloc[-2]), "mock"
@@ -1061,6 +1165,8 @@ def get_quotes(tickers):
         out[t] = {"ticker": t, "name": name, "sector": sector, "last": last, "prev": prev,
                   "volume": vol, "change_pct": (last / prev - 1) * 100 if prev else 0.0, "src": src,
                   "day": day_, "prev_day": prev_day}
+        if via:
+            out[t]["via"] = via
     return out
 
 

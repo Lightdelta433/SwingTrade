@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.60"
+APP_VERSION = "5.61"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -13179,6 +13179,16 @@ def _ai_screen(q="", level="Simple"):
     except Exception:
         pass
     lines += [str(v) for v in (ss.get("_ai_notes") or {}).values()]
+    try:      # v5.60: fiyatı ikinci kaynakla doğrula (Finnhub hisse / ETF, Binance kripto)
+        pc_ = md.price_check(ACTIVE) if SEC in ("Markets", "Valuation") and hasattr(md, "price_check") else None
+        if pc_ and pc_.get("main"):
+            d_ = pc_["diff_pct"]
+            lines.append(f"Price check {ACTIVE}: Yahoo {tr(pc_['main'])} vs {pc_['via']} {tr(pc_['alt'])} "
+                         f"(difference {d_:+.2f}%" + ("; sources disagree — mention it" if abs(d_) > 1.5 else "") + ")")
+        elif pc_:
+            lines.append(f"Price of {ACTIVE} comes from {pc_['via']} ({tr(pc_['alt'])}) because Yahoo did not answer.")
+    except Exception:
+        pass
     parts = list(dict.fromkeys(ss.get("_ai_seen") or []))          # aynı kart iki kez çizildiyse bir kez
     if parts:
         budget = 7000 if level == "Detailed" else 5000

@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.60 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.61 · Backtest Lab v1.8
+
+## Neu in v5.61 (Deutsch) — zweite Kursquellen: Binance und Finnhub
+
+**Dateien:** `mock_data.py`, `app.py`, alle Module (Version 5.61), `pulse_chart/index.html` (nur Versions-Meta),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Bisher kam jeder Kurs nur von Yahoo; antwortete Yahoo nicht, zeigte Pulse Beispieldaten. Jetzt fragt `get_quotes`
+  vorher eine zweite echte Quelle: **Krypto → Binance** (`binance_daily`, `data-api.binance.vision`, ohne Schlüssel,
+  auch von US-Servern erreichbar; `BTC-USD` → `BTCUSDT`, letzte zwei Tageskerzen UTC) und **US-Aktien / ETFs →
+  Finnhub** (`finnhub_quote`, Secret `FINNHUB_API_KEY`, Schlüssel im Header). Höchstens 12 Symbole pro Aufruf
+  (`ALT_MAX`, Finnhub-Limit), parallel; Fehler / 429 → `_gate_fail` (Pause wächst 5 → 60 min). Solche Kurse tragen
+  `src="real"` und `via="Binance" | "Finnhub"`.
+* `md.price_check(t)` vergleicht den Yahoo-Kurs mit der zweiten Quelle; Pulse AI bekommt auf Markets / Valuation die
+  Zeile „Price check …“ und weist bei > 1,5 % Abweichung darauf hin.
+* Charts und Historie kommen weiter von Yahoo (Finnhub-Kerzen sind im Gratis-Tarif nicht enthalten).
 
 ## Neu in v5.60 (Deutsch) — Pulse AI liest die ganze Seite
 

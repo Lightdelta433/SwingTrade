@@ -79,6 +79,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `chart._ECON_HTML` (`econ_html`), embedded with `st.iframe` (fallback `components.html`), height `ECON_H`; selection
   client-side (localStorage `pulse-econ-1`). While `ec.is_loading()` the section is a fragment (`econ_poll`,
   `run_every=6`) that calls `st.rerun()` once loading ends.
+- Quotes (v5.61, owner): `md.get_quotes` = Yahoo first; symbols Yahoo does not return go to a second real source
+  BEFORE sample data — crypto `binance_daily` (`data-api.binance.vision`, no key, `X-USD` → `XUSDT`), US stocks / ETFs
+  `finnhub_quote` (`FINNHUB_API_KEY`, header `X-Finnhub-Token`), max `ALT_MAX` = 12 per call, gates `binance` /
+  `finnhub_q`; such quotes carry `via`. `md.price_check(t)` (60 s cache) feeds Pulse AI's "Price check" line. Owner
+  decided: no onvista (no public API) and no Polymarket.
 - Data sources (only what answers Streamlit Cloud; FRED times out and the IMF DataMapper is blocked there — do not use
   them): OECD KEI monthly (`o:MEASURE:AREA[:yoy|mom|diff]`, measures IR3TIB IRLT UNEMP EMP H_EARN TOVM CCICP, areas
   USA EA20 CHN DEU GBR ITA JPN, one request), BLS API v1 without key (`l:SERIES`, POST, 10 years; DBnomics BLS mirror
