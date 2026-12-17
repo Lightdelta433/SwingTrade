@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.63 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.64 · Backtest Lab v1.8
+
+## Neu in v5.64 (Deutsch) — Impressum, Fair Value, DCF / Dividende nur wenn sinnvoll, P/E-Historie, Seitenleiste
+
+**Dateien:** `app.py`, `engine.py`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Impressum: beide Telefonnummern (+49 1520 4456427 · +49 163 1389283), antippbar.
+* Fair Value: Bei drei oder mehr Methoden zählt jede im Mix höchstens bis zum 1,6-Fachen Abstand vom Median der
+  Methoden. Ausreißer verzerren das Ergebnis nicht mehr; ihr Rohwert bleibt in der Liste sichtbar.
+* DCF: ohne positiven Free Cashflow (z. B. CoreWeave) kein DCF-Block mehr, Sensitivity nimmt die ganze Breite. Mit
+  positivem Free Cashflow nennt die Karte ihn ausdrücklich (letztes Geschäftsjahr, Marge, letzte 12 Monate laut SEC).
+* Dividend Yield vs Its History: nur noch, wenn die Firma Dividende zahlt — sonst kein Kasten.
+* Historical P/E Band: Kurs ÷ TTM-EPS aus gemeldeten Quartalen (SEC + Yahoo), sonst Jahres-EPS inkl. älterer SEC-Jahre;
+  Bandlinien aus derselben Reihe.
+* Seitenleiste: Interactive-Brokers-Kachel mit gleichem Abstand (14 px) zur Demo-Kachel und zur Ask-Pulse-AI-Karte.
 
 ## Neu in v5.63 (Deutsch) — Value Path findet EPS zuverlässig, ruhiges Umschalten
 

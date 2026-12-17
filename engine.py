@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.63"
+ENGINE_VERSION = "5.64"
 NAN = float("nan")
 
 
@@ -3558,6 +3558,57 @@ def pe_series(px, f, step=3):
     return pd.Series(ys, index=pd.DatetimeIndex(xs))
 
 
+def pe_series_ttm(px, fq=None, f=None, step=3, lag_days=40):
+    """v5.64 (Besitzer: P/E-Historie möglichst vollständig): Kurs ÷ TTM-EPS (Summe von 4 aufeinanderfolgenden gemeldeten
+    Quartalen aus fiscal_quarters — SEC 10-Q / 10-K, Q4 abgeleitet, plus Yahoo), gültig ab Quartalsende + `lag_days`
+    (Veröffentlichung). Lücken / zu wenige Quartale → Jahres-EPS aus `f` (auch um SEC-Jahre verlängert).
+    Nur positive EPS ergeben ein P/E; nichts wird geschätzt."""
+    if px is None or len(px) < 60:
+        return None
+    qs = []
+    for fy in sorted(fq or {}):
+        for q in (fq[fy].get("quarters") or []):
+            if q.get("src") == "reported" and _ok(q.get("eps")):
+                qs.append((pd.Timestamp(q["end"]), float(q["eps"])))
+    qs.sort()
+    ttm = []
+    for i in range(3, len(qs)):
+        win = qs[i - 3:i + 1]
+        if (win[-1][0] - win[0][0]).days <= 300:
+            ttm.append((win[-1][0] + pd.Timedelta(days=lag_days), sum(e for _, e in win)))
+    ann = []
+    if f:
+        for d_, e in zip(f.get("dates") or [], f.get("eps") or []):
+            if _ok(e):
+                ann.append((pd.Timestamp(d_) + pd.Timedelta(days=lag_days + 20), float(e)))
+    ann.sort()
+    close = px["Close"]
+    idx = pd.DatetimeIndex(close.index)
+    if idx.tz is not None:
+        idx = idx.tz_localize(None)
+    xs, ys = [], []
+    vals = close.to_numpy(float)
+    for d, v in zip(idx[::step], vals[::step]):
+        if v != v:
+            continue
+        e = None
+        cand = [x for x in ttm if x[0] <= d]
+        if cand and (d - cand[-1][0]).days <= 200:
+            e = cand[-1][1]
+        else:
+            ca = [x for x in ann if x[0] <= d]
+            if ca and (d - ca[-1][0]).days <= 420:
+                e = ca[-1][1]
+        if e is not None and e > 0:
+            pe = v / e
+            if 0 < pe < 1000:
+                xs.append(d)
+                ys.append(pe)
+    if len(xs) < 20:
+        return None
+    return pd.Series(ys, index=pd.DatetimeIndex(xs))
+
+
 def underwater(close):
     """Zirveden uzaklık (%) — 0 zirvede, negatif düşüşte."""
     c = pd.Series(close).astype(float)
@@ -3842,12 +3893,34 @@ def blend(methods, price=None, band=4.0, spread=2.5):
         ms = [x for x in ms if not x.get("excluded")]
     if not ms:
         return None
+    # v5.64 (Besitzer: realistischer, kein Ausreißer verzerrt das Gesamtbild): bei ≥ 3 Methoden zählt jede höchstens
+    #   bis zum `cap`-fachen Abstand vom gewichteten Median der Methoden (Winsorisierung) — der Wert bleibt in der
+    #   Tabelle sichtbar, im Mix wird er nur bis zur Grenze gezählt (low / high im selben Verhältnis).
+    cap, capped, adj = 1.6, [], []
+    if len(ms) >= 3:
+        srt = sorted(ms, key=lambda x: x["base"])
+        half, acc, med2 = sum(x["weight"] for x in srt) / 2.0, 0.0, srt[-1]["base"]
+        for x in srt:
+            acc += x["weight"]
+            if acc >= half:
+                med2 = x["base"]
+                break
+    else:
+        med2 = None
+    for x in ms:
+        k = 1.0
+        if med2 and med2 > 0 and x["base"] > 0:
+            tgt = min(max(x["base"], med2 / cap), med2 * cap)
+            if abs(tgt - x["base"]) > 1e-9:
+                k = tgt / x["base"]
+                capped.append(x["name"])
+        adj.append((x, k))
     w = sum(x["weight"] for x in ms)
-    val = sum(x["base"] * x["weight"] for x in ms) / w
-    lo = sum(x["low"] * x["weight"] for x in ms) / w
-    hi = sum(x["high"] * x["weight"] for x in ms) / w
+    val = sum(x["base"] * k * x["weight"] for x, k in adj) / w
+    lo = sum(x["low"] * k * x["weight"] for x, k in adj) / w
+    hi = sum(x["high"] * k * x["weight"] for x, k in adj) / w
     out = {"value": round(val, 2), "low": round(lo, 2), "high": round(hi, 2),
-           "weights": {x["name"]: round(x["weight"] / w * 100) for x in ms}}
+           "weights": {x["name"]: round(x["weight"] / w * 100) for x in ms}, "capped": capped}
     if _ok(price) and price > 0:
         out["upside"] = round((val / price - 1) * 100, 1)
     return out

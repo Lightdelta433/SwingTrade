@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.63"
+APP_VERSION = "5.64"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1754,7 +1754,7 @@ a.side-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:
 a.side-card,div.side-card{display:flex;flex-direction:column;gap:2px;margin:20px 2px 0 2px;padding:12px 13px;border-radius:16px;
  text-decoration:none;color:#ECEEF1;border:1px solid transparent;min-height:92px;box-sizing:border-box;
  background:linear-gradient(var(--panel2),var(--panel2)) padding-box,var(--ring) border-box}
-div.side-card.ib{margin-top:10px}
+div.side-card.ib{margin-top:14px;margin-bottom:0}   /* v5.64: gleicher Abstand wie zur AI-Karte darunter (.ai-card 14px) */
 .side-card .sc-k{font-size:11px;color:#8D96A5}
 .side-card b{font-size:18px}
 .side-card .sc-sub{font-size:11.5px;color:#8D96A5;line-height:1.35}
@@ -2874,9 +2874,14 @@ def render_sidebar():
     except Exception:
         pass
     body += _ibkr_card()
+    # v5.64 (Besitzer): IBKR-Kachel exakt mittig zwischen Demo und „Ask Pulse AI“ — die AI-Karte steht im selben
+    #   Markdown-Block (vorher eigener Block + eigener Style-Block → zusätzliche Streamlit-Abstände darunter); beide
+    #   Abstände sind jetzt dieselben 14 px aus CSS
+    if ai is not None:
+        body = _AI_SB_CSS + body + _AI_CARD
     with sb:
         H(body)
-        render_ai_launcher()        # v5.59: Pulse AI — öffnet das Panel neben der Seitenleiste
+        render_ai_launcher(card=False)    # v5.59: Pulse AI — öffnet das Panel neben der Seitenleiste
 
 
 def _ibkr_card():
@@ -4384,7 +4389,28 @@ def value_bundle(sym, token, peer_ovr=()):
             "eps_last": eps_last, "stm_src": stm.get("src", "none"), "pe_now": pe_now,
             "px": px.tail(1300) if px is not None else None,
             "bench": bench.tail(1300) if bench is not None else None,
-            "pe_ser": en.pe_series(px.tail(1300), f) if (f and px is not None) else None}
+            "pe_ser": _pe_hist(sym, px, f)}
+
+
+def _pe_hist(sym, px, f):
+    """v5.64 (Besitzer: P/E-Historie auffüllen): Kurs ÷ TTM-EPS aus gemeldeten Quartalen (SEC + Yahoo), sonst
+    Jahres-EPS (um SEC-Jahre verlängert), zuletzt die alte Kalenderjahr-Methode."""
+    if px is None or len(px) < 60:
+        return None
+    pxt = px.tail(1300)
+    try:
+        sq_ = md.get_sec_quarterly(sym)
+        fx_ = en.extend_annual(f, sq_, 10) if (f or sq_) else None
+        fq_ = en.fiscal_quarters((fx_ or f or {}).get("dates") or [], sq_, md.get_yf_quarterly_fin(sym))
+        s_ = en.pe_series_ttm(pxt, fq_, fx_ or f)
+        if s_ is not None:
+            return s_
+    except Exception:
+        pass
+    try:
+        return en.pe_series(pxt, f) if f else None
+    except Exception:
+        return None
 
 
 def _eps_last_chain(sym, d, an, f, vals, basis):
@@ -12690,6 +12716,9 @@ def setup_status():
 IMPRINT_EMAILS = ("jan.erik.goebecke@gowu.de", "ardakyoroglu@gmail.com")
 
 
+IMPRINT_PHONES = ("+49 1520 4456427", "+49 163 1389283")      # v5.64 (Besitzer)
+
+
 def imprint_html(entry=False):
     """Impressum (§ 5 DDG) + Haftungsausschluss + Datenschutz-Kurzinfo. Name und Anschrift kommen aus
     Secrets → [pulse_imprint] (name, address, phone, responsible); die Kontakt-E-Mails stehen immer da."""
@@ -12702,8 +12731,15 @@ def imprint_html(entry=False):
         who += f'<b style="color:#C4CAD4">{esc(str(imp["name"]))}</b><br>'
     if imp.get("address"):
         who += "<br>".join(esc(x.strip()) for x in str(imp["address"]).replace("\n", ",").split(",") if x.strip()) + "<br>"
-    if imp.get("phone"):
-        who += f'Phone: {esc(str(imp["phone"]))}<br>'
+    # v5.64 (Besitzer): beide Telefonnummern fest im Impressum; eine Nummer aus den Secrets kommt dazu, falls neu
+    phones = list(IMPRINT_PHONES)
+    for p_ in ([imp.get("phone")] if imp.get("phone") else []) + list(imp.get("phones") or []):
+        p_ = str(p_).strip()
+        if p_ and p_.replace(" ", "") not in [x.replace(" ", "") for x in phones]:
+            phones.append(p_)
+    if phones:
+        who += "Phone: " + " · ".join(
+            f'<a href="tel:{esc(p_.replace(" ", ""))}">{esc(p_)}</a>' for p_ in phones) + "<br>"
     resp = imp.get("responsible") or imp.get("name")
     year = pd.Timestamp.now(tz=md.TZ).year
     # v5.47 (Besitzer): Footer komplett auf Englisch; Kontaktangaben und Rechtsgrundlagen (§ 5 DDG, § 18 MStV) bleiben
@@ -13339,7 +13375,7 @@ def ai_explain(q, key, label="Explain"):
 
 
 _AI_SB_CSS = """<style>
-.ai-card{margin:14px 0 8px;padding:12px 12px 4px;border:1px solid #2F3B52;border-radius:12px;background:#151922}
+.ai-card{margin:14px 2px 8px;padding:12px 12px 4px;border:1px solid #2F3B52;border-radius:12px;background:#151922}
 .ai-card b{display:block;font-size:13px;color:#ECEEF1}
 .ai-card span{display:block;font-size:12px;line-height:1.45;color:#A3ABB8;margin-top:3px}
 .st-key-ai_tog{margin-top:-2px}
@@ -13417,13 +13453,18 @@ _AI_JS = """<script>
 </script>"""
 
 
-def render_ai_launcher():
-    """Seitenleiste: Karte + „Ask Pulse AI“ (öffnet / schließt das Panel)."""
+_AI_CARD = ('<div class="ai-card"><b>New to the market?</b><span>Ask anything in plain words – no question is too basic.'
+            '</span></div>')
+
+
+def render_ai_launcher(card=True):
+    """Seitenleiste: Karte + „Ask Pulse AI“ (öffnet / schließt das Panel). v5.64: card=False → Karte steht schon im
+    Seitenleisten-Block (render_sidebar)."""
     if ai is None:
         return
-    H(_AI_SB_CSS)
-    H('<div class="ai-card"><b>New to the market?</b><span>Ask anything in plain words – no question is too basic.'
-      '</span></div>')
+    if card:
+        H(_AI_SB_CSS)
+        H(_AI_CARD)
     st.button("Ask Pulse AI", key="ai_tog", type="primary", icon=":material/auto_awesome:", on_click=_ai_toggle,
               **_wkw(st.button))
 
@@ -13805,6 +13846,9 @@ def fair_value_html(bl, ms_all, inp, pm, price, dec, wacc):
         w = bl["weights"].get(m["name"])
         h += (f'<div class="planrow" title="{esc(m.get("note") or "")}"><span class="l">{esc(m["name"])}</span>'
               f'<span class="v">{tr(m["base"], dec)} · {w}%</span></div>')
+    if bl.get("capped"):                      # v5.64: Ausreißer nur bis 1,6× vom Median der Methoden gezählt
+        h += ('<div class="muted small">Counted at most 1.6× away from the other methods\' median: '
+              + esc(", ".join(bl["capped"])) + '</div>')
     out_ = [m for m in ms_all if m and m.get("excluded")]
     if out_:
         h += ('<div class="muted small">Left out: ' + esc("; ".join(
@@ -13980,8 +14024,11 @@ def render_value_model(b, sym):
         H(f'<div class="panel-title">{title}</div>' + checks_html(checks))
     # v5.34 (Owner): „Dividend Yield vs Its History“ direkt unter den Checks — bei JEDEM Modelltyp, sobald die Firma
     # Dividende zahlt (vorher nur bei „Defensive“; Apple wechselte auf Auto → Capital Intensive und der Chart verschwand)
-    pays = (divst or {}).get("d0", 0) > 0 or (en._ok(r.get("dividends")) and abs(r["dividends"]) > 0)
-    if vt == "defensive" or pays:
+    # v5.64 (Besitzer): ohne Dividende (keine Zahlung in den Kursdaten, im Cashflow oder in den Jahreszahlen) fällt die
+    #   Karte ganz weg — auch bei „Defensive“; zahlt die Firma, bleibt sie wie bisher (mit Begründung, wenn Daten fehlen)
+    dv_f = [x for x in ((f or {}).get("dividends_paid") or [])[-3:] if en._ok(x) and abs(x) > 0]
+    pays = ((divst or {}).get("d0") or 0) > 0 or (en._ok(r.get("dividends")) and abs(r["dividends"]) > 0) or bool(dv_f)
+    if pays:
         _div_card(divst, div_why, b)
     # tipe özel grafik
     if vt == "cyclical":
@@ -14286,7 +14333,12 @@ def render_value_future(b):
     except Exception:
         sens = None
     b["sens"] = sens
-    c3, c4 = st.columns([1.3, 1], gap="medium")
+    # v5.64 (Besitzer): ohne positiven Free Cashflow kein DCF-Block — Sensitivity nimmt dann die ganze Breite
+    has_dcf = _dcf_ok(b)
+    if has_dcf:
+        c3, c4 = st.columns([1.3, 1], gap="medium")
+    else:
+        c3, c4 = st.container(), None
     with c3:
         with st.container(border=True):
             lab = (("revenue drop after peak" if path.get("drivers") else "post-peak drop")
@@ -14311,8 +14363,9 @@ def render_value_future(b):
                   f'{head}</tr></thead><tbody>{body}</tbody></table>')
             else:
                 H('<div class="muted">Could not be calculated.</div>')
-    with c4:
-        _dcf_card(b, dec)
+    if c4 is not None:
+        with c4:
+            _dcf_card(b, dec)
     c5, c6 = st.columns(2, gap="medium")
     with c5:
         with st.container(border=True):
@@ -14323,13 +14376,42 @@ def render_value_future(b):
     _value_future_tail(b, path, c6)
 
 
+def _dcf_ok(b):
+    """v5.64: DCF nur, wenn das Modell gerechnet werden konnte (letzter Free Cashflow positiv) und ein Kurs da ist."""
+    return bool(b.get("dcf") and (b.get("d") or {}).get("last"))
+
+
+def _fcf_line(b):
+    """v5.64 (Besitzer): positiven Free Cashflow klar ausweisen — letztes Geschäftsjahr, Marge, TTM aus SEC."""
+    f = b.get("f") or {}
+    cur = (b.get("d") or {}).get("currency") or "USD"
+    fcf_, rev_ = en._last_ok(f.get("fcf") or []), en._last_ok(f.get("revenue") or [])
+    yr = next((y for y, v in zip(reversed(f.get("years") or []), reversed(f.get("fcf") or [])) if en._ok(v)), None)
+    if not (en._ok(fcf_) and fcf_ > 0):
+        return ""
+    bits = [f'Free cash flow is <b style="color:{UP}">positive</b>: {big(fcf_, cur)}'
+            + (f' in FY{yr}' if yr else '')
+            + (f' ({tr(fcf_ / rev_ * 100, 1)}% of revenue)' if en._ok(rev_) and rev_ > 0 else '')]
+    its = ((b.get("basis") or {}).get("items") or {})
+    o_, c_ = (its.get("ocf_ttm") or {}).get("val"), (its.get("capex_ttm") or {}).get("val")
+    if en._ok(o_) and en._ok(c_):
+        t_ = o_ - abs(c_)
+        bits.append(f'last 12 months {big(t_, cur)} '
+                    f'<span style="color:{UP if t_ > 0 else DOWN}">({"positive" if t_ > 0 else "negative"})</span> per SEC')
+    return '<div class="gtext" style="margin-top:6px">' + " · ".join(bits) + '.</div>'
+
+
 def _dcf_card(b, dec):
-    """Discounted Cash Flow + reverse DCF (v5.62 eigene Funktion: auch ohne EPS-Pfad sichtbar)."""
+    """Discounted Cash Flow + reverse DCF (v5.62 eigene Funktion: auch ohne EPS-Pfad sichtbar).
+    v5.64 (Besitzer): ohne positiven Free Cashflow (z. B. CoreWeave) wird der Block gar nicht gezeigt."""
     d = b["d"]
-    if d.get("last"):
+    if _dcf_ok(b):
         with st.container(border=True):
             H('<div class="panel-title">Discounted Cash Flow</div>')
             dv, rd = b.get("dcf"), b.get("rdcf")
+            fl_ = _fcf_line(b)
+            if fl_:
+                H(fl_)
             if dv:
                 up = (dv["value"] / d["last"] - 1) * 100
                 H(f'<div class="plan"><div class="tile"><span class="k">DCF value</span>'
@@ -14367,18 +14449,19 @@ def _value_future_tail(b, path, c6):
     with c6:
         with st.container(border=True):
             band, ps = b["band"], b.get("pe_ser")
-            H('<div class="panel-title">Historical P/E Band</div><div class="muted small">Price ÷ that year\'s '
-              'EPS — where today\'s multiple sits versus its own history</div>')
+            H('<div class="panel-title">Historical P/E Band</div><div class="muted small">Price ÷ trailing 12-month '
+              'EPS from reported quarters (else the fiscal-year EPS) — where today\'s multiple sits versus its own '
+              'history</div>')
             if ps is not None and len(ps) > 20:
-                hl = []
-                if band:
-                    hl = [(band["high"], f'90th pct · {tr(band["high"], 1)}x', DOWN),
-                          (band["median"], f'median · {tr(band["median"], 1)}x', MUT),
-                          (band["low"], f'10th pct · {tr(band["low"], 1)}x', UP)]
+                # v5.64: Bandlinien aus derselben Reihe wie die Linie (10. / 50. / 90. Perzentil)
+                q10, q50, q90 = (float(ps.quantile(x)) for x in (0.1, 0.5, 0.9))
+                hl = [(q90, f'90th pct · {tr(q90, 1)}x', DOWN), (q50, f'median · {tr(q50, 1)}x', MUT),
+                      (q10, f'10th pct · {tr(q10, 1)}x', UP)]
                 plot(line_fig([("P/E", ps.index, ps.values, ACCENT, False, False)],
                               height=250, suffix="x", hlines=hl, legend=False), key="v_peband")
             else:
-                H('<div class="muted" style="padding:20px 0">Not enough data for a P/E history.</div>')
+                H('<div class="muted" style="padding:20px 0">No P/E history: the company had no positive trailing '
+                  'earnings over these years, and a P/E is only defined for positive earnings.</div>')
 
 
 _PEER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
