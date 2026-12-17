@@ -1,4 +1,17 @@
-# Pulse — Market Dashboard (Streamlit) · v5.65 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.66 · Backtest Lab v1.8
+
+## Neu in v5.66 (Deutsch) — ohne Cycle Position, Dividenden-Karte nur bei echter Dividende, keine Überlappungen
+
+**Dateien:** `app.py`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* „Cycle Position & Timing“ ist entfernt; „Price Cycles“ steht allein in voller Breite.
+* „Dividend Yield vs Its History“ nur noch bei echter Dividende an die Aktionäre (Zahlungen in den Kursdaten der
+  letzten 24 Monate). Ein Cashflow-Posten allein — z. B. Vorzugsdividenden von CoreWeave vor dem Börsengang — reicht
+  nicht mehr; ohne Dividende kein Kasten und kein Hinweistext.
+* Keine überlappenden Schriften auf Valuation: Balken-Beschriftungen bekommen Platz und werden bei Platzmangel
+  ausgeblendet statt übereinandergelegt, Legenden stehen unter den Charts, Beschriftungen haben einen dunklen
+  Hintergrund, die Ticker in der Growth / Multiple Map suchen sich einen freien Platz um den Kreis, die Value-Path-
+  Legende hat Abstand zu den Jahreszahlen.
 
 ## Neu in v5.65 (Deutsch) — Logos in der Map, nur sinnvolle Blöcke, keine Überlappungen, DCF, Model-Settings-Dropdown
 
