@@ -1,0 +1,35 @@
+# v5.62 (Besitzer): zusätzliche Symbole für die SEC-Spiegelung (Branch sec-data) — Watchlist-Werte und kleinere
+# Firmen, die nicht in mock_data.NAMES stehen. Ein Symbol pro Zeile.
+IREN
+CRWV
+NBIS
+MSTR
+SOFI
+HOOD
+RKLB
+MU
+CIFR
+WULF
+CORZ
+APLD
+HUT
+MARA
+RIOT
+CLSK
+BTDR
+OKLO
+SMR
+IONQ
+RGTI
+QBTS
+SOUN
+BBAI
+PLTR
+ALAB
+CRDO
+NNE
+ASTS
+LUNR
+HIMS
+AFRM
+UPST

@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.61"
+ENGINE_VERSION = "5.62"
 NAN = float("nan")
 
 
@@ -2741,6 +2741,93 @@ def financials(stmts, years=5):
     return f
 
 
+_SEC_ANNUAL_MAP = {"revenue": "revenue", "gross": "gross", "op_income": "op_income", "net_income": "net_income",
+                   "eps": "eps", "ocf": "ocf", "capex": "capex", "da": "da", "dil_shares": "shares"}
+_SEC_BS_MAP = {"assets": "assets", "equity": "equity", "cash": "cash", "debt": "debt"}
+
+
+def extend_annual(f, sec, max_years=10):
+    """v5.62 (Besitzer: mehr vergangene Jahre, leere Stellen füllen) — NUR für die Anzeige (Fundamentals-Charts,
+    Quartalsjahre): eine Kopie von `f` mit älteren Geschäftsjahren aus SEC (10-K / 20-F) davor und Lücken der
+    Yahoo-Jahre aus SEC gefüllt. Bewertung / Kennzahlen rechnen weiter mit dem unveränderten `f`.
+    Capex wie bei Yahoo negativ; abgeleitete Reihen (FCF, Margen, ROE …) werden für ergänzte Stellen neu gerechnet."""
+    sec = sec or {}
+    ser = sec.get("series") or {}
+    bs = sec.get("bs") or {}
+    ann = {}                                          # Jahresende → {feld: wert}
+    for m, fk in _SEC_ANNUAL_MAP.items():
+        for k, v in (ser.get(m) or {}).items():
+            try:
+                a_, b_ = _ts(k[0]), _ts(k[1])
+            except Exception:
+                continue
+            if not (340 <= (b_ - a_).days <= 380) or not _ok(v):
+                continue
+            ann.setdefault(b_, {})[fk] = -abs(float(v)) if fk == "capex" else float(v)
+    if not ann and not f:
+        return f
+    base = dict(f) if f else {"n": 0, "years": [], "dates": []}
+    dates = list(base.get("dates") or [])
+    n0 = len(dates)
+
+    def near(d_):
+        return next((e for e in ann if abs((e - d_).days) <= 20), None)
+    new_ends = sorted(e for e in ann if not any(abs((e - d_).days) <= 20 for d_ in dates)
+                      and (not dates or e < min(dates)))
+    if dates and max_years:
+        new_ends = [e for e in new_ends if (max(dates) - e).days <= 366 * max_years]
+    if max_years:
+        keep = max(0, max_years - n0)
+        new_ends = new_ends[len(new_ends) - keep:] if keep else []
+    k_new = len(new_ends)
+    out = {"n": n0 + k_new, "years": [int(e.year) for e in new_ends] + list(base.get("years") or []),
+           "dates": list(new_ends) + dates}
+    for k, v in base.items():
+        if k in ("n", "years", "dates"):
+            continue
+        if isinstance(v, list) and len(v) == n0:
+            out[k] = [NAN] * k_new + list(v)
+        else:
+            out[k] = v
+    for fk in list(_SEC_ANNUAL_MAP.values()) + list(_SEC_BS_MAP.values()):
+        out.setdefault(fk, [NAN] * out["n"])
+    filled = set()
+    for i, d_ in enumerate(out["dates"]):
+        e = near(d_)
+        if e is not None:
+            for fk, v in ann[e].items():
+                cur = out[fk][i]
+                if not (_ok(cur)):
+                    out[fk][i] = v
+                    filled.add(i)
+        for m, fk in _SEC_BS_MAP.items():
+            if _ok(out[fk][i]):
+                continue
+            v = next((x for e_, x in (bs.get(m) or {}).items() if abs((_ts(e_) - d_).days) <= 20), None)
+            if _ok(v):
+                out[fk][i] = float(v)
+                filled.add(i)
+    for i in sorted(filled):                         # abgeleitete Reihen nur dort, wo sie fehlen
+        def put(key, val):
+            lst = out.setdefault(key, [NAN] * out["n"])
+            if not _ok(lst[i]) and _ok(val):
+                lst[i] = val
+        r_, ni = out["revenue"][i], out["net_income"][i]
+        o_, c_ = out["ocf"][i], out["capex"][i]
+        fcf = (o_ + c_) if (_ok(o_) and _ok(c_)) else NAN
+        put("fcf", fcf)
+        dd, cc = out["debt"][i], out["cash"][i]
+        put("net_debt", (dd - cc) if (_ok(dd) and _ok(cc)) else NAN)
+        put("gross_m", _d(out["gross"][i], r_) * 100)
+        put("op_m", _d(out["op_income"][i], r_) * 100)
+        put("net_m", _d(ni, r_) * 100)
+        put("fcf_m", _d(out["fcf"][i], r_) * 100)
+        put("roe", _d(ni, out["equity"][i]) * 100)
+        put("roa", _d(ni, out["assets"][i]) * 100)
+    out["sec_years"] = k_new
+    return out if out["n"] else f
+
+
 def cagr(series, years=None):
     """Bileşik yıllık büyüme (%); negatiften pozitife geçişlerde anlamsız olacağı için NaN."""
     v = [x for x in (series or []) if x == x]
@@ -3294,6 +3381,50 @@ def seasonality(px, years=10):
         out.append({"month": mon, "avg": round(float(a.mean()), 2) if len(a) else None,
                     "win": round(float((a > 0).mean() * 100), 0) if len(a) else None, "n": int(len(a))})
     return {"months": out, "n_years": int(len(r) / 12)}
+
+
+def _month_rets(px, years=10):
+    if px is None or len(px) < 40 or "Close" not in px:
+        return None
+    close = px["Close"].dropna().tail(int(years * 252))
+    try:
+        m = close.resample("ME").last()
+    except ValueError:
+        m = close.resample("M").last()
+    r = (m.pct_change() * 100).dropna()
+    return r if len(r) else None
+
+
+def seasonality_full(px, bench=None, years=10):
+    """v5.62 (Besitzer: Seasonality nie leer) — 1) volle Historie wie `seasonality` (mode 'own');
+    2) junge Aktie mit ≥ 12 Monatsrenditen: eigene Monate, kleine Stichprobe (mode 'short');
+    3) sonst eigene Monate, wo vorhanden, die übrigen aus dem Vergleichsindex (S&P 500, mode 'mixed', `src` je Monat).
+    Nur echte Kurse — keine erfundenen Werte."""
+    s = seasonality(px, years)
+    if s:
+        s["mode"] = "own"
+        for m in s["months"]:
+            m["src"] = "own"
+        return s
+    own = _month_rets(px, years)
+    bs = seasonality(bench, years) if bench is not None else None
+    if own is None and not bs:
+        return None
+    out = []
+    for mon in range(1, 13):
+        a = own[[pd.Timestamp(d).month == mon for d in own.index]].to_numpy(float) if own is not None else []
+        if len(a):
+            out.append({"month": mon, "avg": round(float(a.mean()), 2), "win": round(float((a > 0).mean() * 100), 0),
+                        "n": int(len(a)), "src": "own"})
+        elif bs:
+            bm = bs["months"][mon - 1]
+            out.append({**bm, "src": "bench"})
+        else:
+            out.append({"month": mon, "avg": None, "win": None, "n": 0, "src": "none"})
+    n_own = int(len(own)) if own is not None else 0
+    mode = "short" if all(m["src"] == "own" for m in out) else "mixed"
+    return {"months": out, "n_years": max(1, n_own // 12), "n_months": n_own, "mode": mode,
+            "bench_years": (bs or {}).get("n_years")}
 
 
 # ---------------------------------------------------------------- değer notu
@@ -5001,6 +5132,39 @@ def _spread(rem, m, last):
     return [last * r ** j for j in range(1, m + 1)], (r - 1) * 100
 
 
+def merge_quarters(qd, fq):
+    """v5.62: Yahoo-Quartale (get_quarterly) um gemeldete Quartale aus fiscal_quarters (SEC 10-Q / 10-K, Q4 abgeleitet)
+    ergänzen — fehlende EPS / Umsätze werden gefüllt, fehlende Quartale angehängt (`sec` = True)."""
+    qd = dict(qd or {})
+    rows = [dict(r) for r in (qd.get("q") or [])]
+    added = 0
+    for fy in sorted(fq or {}):
+        for q in fq[fy].get("quarters") or []:
+            if q.get("src") != "reported":
+                continue
+            eps, rev = q.get("eps"), q.get("revenue")
+            if not (_ok(eps) or _ok(rev)):
+                continue
+            e = pd.Timestamp(q["end"])
+            m = next((r for r in rows if abs((pd.Timestamp(r["end"]) - e).days) <= 25), None)
+            if m is None:
+                rows.append({"end": e, "eps": float(eps) if _ok(eps) else NAN,
+                             "eps_gaap": float(eps) if _ok(eps) else NAN, "rev": float(rev) if _ok(rev) else NAN,
+                             "est": NAN, "surprise": NAN, "sec": True})
+                added += 1
+                continue
+            if not _ok(m.get("eps")) and _ok(eps):
+                m["eps"] = float(eps)
+                m["gaap"] = True
+            if not _ok(m.get("rev")) and _ok(rev):
+                m["rev"] = float(rev)
+    rows.sort(key=lambda r: pd.Timestamp(r["end"]))
+    qd["q"] = rows
+    if added and qd.get("src") != "real" and rows:
+        qd["src"] = "real"
+    return qd
+
+
 def quarter_path(path, q=None, px=None):
     """Değer patikasının çeyrek kırılımı. Her mali yılın 4 çeyreği:
     * reported — şirketin açıkladığı EPS (Yahoo earnings_history; yoksa GAAP),
@@ -5152,7 +5316,31 @@ def _ts(x):
     return t.normalize()
 
 
-def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None):
+def sec_fy_ends(series, ends=None, max_years=10):
+    """v5.62: Geschäftsjahresenden aus SEC-Jahreszeiträumen (Umsatz / Nettogewinn / operatives Ergebnis) mit den
+    vorhandenen Enden zusammenführen; ein SEC-Ende innerhalb von 20 Tagen eines vorhandenen gilt als dasselbe Jahr."""
+    ends = sorted({_ts(e) for e in (ends or []) if e is not None})
+    ser = series if isinstance(series, dict) else {}
+    found = []
+    for m in ("revenue", "net_income", "op_income"):
+        for k in (ser.get(m) or {}):
+            try:
+                a_, b_ = _ts(k[0]), _ts(k[1])
+            except Exception:
+                continue
+            if 340 <= (b_ - a_).days <= 380:
+                found.append(b_)
+    for e in sorted(set(found)):
+        if not any(abs((e - x).days) <= 20 for x in ends):
+            ends.append(e)
+    ends = sorted(ends)
+    if ends and max_years:
+        last = ends[-1]
+        ends = [e for e in ends if (last - e).days <= 366 * max_years]
+    return ends
+
+
+def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None, max_years=10):
     """Her mali yıl için 4 çeyrek. Kaynak sırası: SEC (3 aylık dönem; yoksa yıl başından birikimli farkı;
     Q4 = yıllık − ilk 9 ay), Yahoo (son ~5 çeyrek). İçinde bulunulan mali yılda raporlanmamış çeyrekler
     analist beklentisiyle (EPS, ciro) 'expected' olarak işaretlenir.
@@ -5163,6 +5351,10 @@ def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None):
     yq = (yq or {}).get("series") or {}
     bs_sec = {m: {_ts(e): v for e, v in (sec_bs.get(m) or {}).items()} for m in Q_BS}
     ends = sorted({_ts(e) for e in fy_ends if e is not None})
+    orig0 = list(ends) + ([_ts(cur_fy_end)] if cur_fy_end is not None else [])
+    # v5.62 (Besitzer: mehr vergangene Jahre, z. B. IREN / CoreWeave): ältere Geschäftsjahre aus den SEC-Jahreszeiträumen
+    #   (10-K / 20-F, 340–380 Tage) ergänzen — Yahoo liefert nur ~4 Jahre. Höchstens `max_years` Jahre insgesamt.
+    ends = sec_fy_ends(sec, ends, max_years)
     if cur_fy_end is not None:
         ce = _ts(cur_fy_end)
         if not ends or ce > ends[-1] + pd.Timedelta(days=200):
@@ -5283,6 +5475,17 @@ def fiscal_quarters(fy_ends, sec=None, yq=None, qest=None, cur_fy_end=None):
             for q in cur["quarters"]:
                 if q["src"] is None:
                     q["src"] = "no estimate"
+    # v5.62: aus SEC ergänzte Jahre ohne ein einziges gemeldetes Quartal (z. B. 20-F-Jahre nur mit Jahreszahlen) nicht
+    #   als leere Spalten zeigen — die Jahreswerte stehen in den Jahres-Charts (extend_annual)
+    for fy in list(out):
+        v_ = out[fy]
+        try:
+            e_ = _ts(v_.get("end"))
+        except Exception:
+            continue
+        if not any(abs((e_ - o).days) <= 20 for o in orig0) and \
+                not any(q.get("src") == "reported" for q in v_["quarters"]):
+            del out[fy]
     # QoQ / YoY
     flat = [(fy, q) for fy in sorted(out) for q in out[fy]["quarters"]]
     for i, (fy, q) in enumerate(flat):

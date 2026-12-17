@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.61"
+APP_VERSION = "5.62"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4304,7 +4304,10 @@ def value_bundle(sym, token, peer_ovr=()):
     zsc = en.altman_z(f, d.get("market_cap")) if f else None
     cons = en.consistency(f) if f else None
     cyc = en.cyclicality(px, bench, f)
-    sea = en.seasonality(px)
+    try:                                    # v5.62: junge Aktien → kurze Historie / S&P-500-Monate füllen die Lücken
+        sea = en.seasonality_full(px, bench)
+    except Exception:
+        sea = en.seasonality(px)
     pm = {}
     pv = [vals[p] for p in peers if p in vals]
     for k in ("pe", "fwd_pe", "ev_ebitda", "peg", "growth", "net_margin", "ev_sales", "rev_growth", "ps", "roe"):
@@ -5823,12 +5826,12 @@ def fd_fig(cat, y, prev, height=460):
     return _layout(fig, height, legend=True, margin=dict(l=6, r=10, t=44, b=6))
 
 
-def render_fund_drill(b, fq, sym, drill):
+def render_fund_drill(b, fq, sym, drill, f=None):
     """Bir yıla tıklanınca 4 yıllık görünümün yerine: o yılın Q1–Q4'ü, yalnızca tıklanan kategori, tam genişlik."""
     cat = drill.get("cat") if drill.get("cat") in FD_CATS else "inc"
     fy = drill.get("fy")
     spec = FD_CATS[cat]
-    f = b["f"]
+    f = f or b["f"]                          # v5.62: um SEC-Jahre verlängerte Jahreszahlen
     yrs_ok = [y for y in sorted(fq) if any(q["src"] in ("reported", "expected") for q in fq[y]["quarters"])]
     labs = {y: (f"FY{y} · in progress" if fq[y]["status"] == "in progress" else f"FY{y}") for y in yrs_ok}
     lab2fy = {v: k for k, v in labs.items()}
@@ -5838,10 +5841,10 @@ def render_fund_drill(b, fq, sym, drill):
         with h1:
             H(f'<div class="fd-head"><span class="fd-cat">{esc(spec["title"])}</span>'
               f'<span class="fd-fy">FY{fy} · quarter by quarter</span></div>'
-              f'<div class="muted small">Replaces the 4-year overview while open · click the highlighted year '
+              f'<div class="muted small">Replaces the yearly overview while open · click the highlighted year '
               f'again or “Close” to go back</div>')
         with h2:
-            st.button("✕  Close · back to 4 years", key=f"fd_close_{sym}", on_click=_fd_close, args=(sym,),
+            st.button("✕  Close · back to all years", key=f"fd_close_{sym}", on_click=_fd_close, args=(sym,),
                       **_wkw(st.button))
         ck = f"fd_c_{sym}"
         ss[ck] = cat
@@ -5976,12 +5979,22 @@ def render_fund_drill(b, fq, sym, drill):
 def render_value_fundamentals(b):
     f, r = b["f"], b["r"]
     sym = ACTIVE
+    # v5.62 (Besitzer: mehr vergangene Jahre, z. B. IREN / CoreWeave): SEC-Jahre (10-K / 20-F, bis 10 Jahre) vor die
+    #   ~4 Yahoo-Jahre setzen und Lücken füllen — nur für diese Ansicht, die Bewertung rechnet mit dem alten `f`
+    try:
+        secq_ = md.get_sec_quarterly(sym)
+    except Exception:
+        secq_ = {}
+    try:
+        f = en.extend_annual(f, secq_, 10) or f
+    except Exception:
+        pass
     H('<div class="sec-head" style="margin-top:18px"><span class="sec-no">01</span>'
       '<h3>Fundamentals</h3><span class="muted">Statements for the last ' + str(f["n"]) + ' years · click a year '
       'in a chart to open its four quarters</span></div>')
     # çeyrek sonuçları: seçili yıl (grafiğe tıklama ya da aşağıdaki seçici)
     try:
-        fq = en.fiscal_quarters(f["dates"], md.get_sec_quarterly(sym), md.get_yf_quarterly_fin(sym),
+        fq = en.fiscal_quarters((b["f"] or f)["dates"], secq_, md.get_yf_quarterly_fin(sym),
                                 (md.get_quarterly(sym) or {}).get("est"), cur_fy_end=(b.get("an") or {}).get("fy0_end"))
     except Exception:
         fq = {}
@@ -6004,7 +6017,7 @@ def render_value_fundamentals(b):
     sel_fy = lab2fy.get(ss.get(k_y)) if fq else None
     drill = ss.get(dk)
     if isinstance(drill, dict) and drill.get("fy"):
-        render_fund_drill(b, fq, sym, drill)     # 4 yıllık görünümün yerine
+        render_fund_drill(b, fq, sym, drill, f)  # 4 yıllık görünümün yerine
         _fund_rest(b, fq, fy_labels, k_y, f, r)
         return
     c1, c2 = st.columns(2, gap="medium")
@@ -6052,7 +6065,11 @@ def _fund_rest(b, fq, fy_labels, k_y, f, r):
     with c5:
         with st.container(border=True):
             H('<div class="panel-title">Growth Rates</div><div class="muted small">Year over year</div>')
-            plot(bar_fig(yrs[1:], [("Revenue", r["rev_yoy"][1:], ACCENT), ("EPS", r["eps_yoy"][1:], VIOLET)],
+            # v5.62: Wachstum aus den (um SEC-Jahre verlängerten) Jahreszahlen, damit Länge und Jahre passen
+            rv_y = en.yoy(f["revenue"]) if len(f.get("revenue") or []) == len(yrs) else r["rev_yoy"]
+            ep_y = en.yoy(f["eps"]) if len(f.get("eps") or []) == len(yrs) else r["eps_yoy"]
+            plot(bar_fig(yrs[-len(rv_y) + 1:] if len(rv_y) > 1 else [], [("Revenue", rv_y[1:], ACCENT),
+                                                                        ("EPS", ep_y[1:len(rv_y)], VIOLET)],
                          height=220, suffix="%", hline=0), key="v_growth")
     with c6:
         with st.container(border=True):
@@ -13665,52 +13682,6 @@ def yield_fig(divst, tnx_w, height=560):
     return out
 
 
-def football_fig(ms, price, bl, dec=2):
-    """v5.56 (Besitzer: Chart im Valuation Model wiederherstellen): „Valuation Range by Method“ — je Methode ein Balken
-    low–high, Raute = Base-Wert, gepunktete Linie = heutiger Kurs, gestrichelte Linie = Blended Fair Value. Methoden,
-    die nicht in den Mix eingehen, sind grau. Werte weiter als 4× vom Kurs entfernt bleiben draußen (Skala)."""
-    if not en._ok(price) or price <= 0:
-        return None
-    rows = [m for m in (ms or []) if m and all(en._ok(m.get(k_)) for k_ in ("low", "base", "high"))
-            and price / 4 <= m["base"] <= price * 4]
-    if not rows:
-        return None
-    rows.sort(key=lambda m: m["base"], reverse=True)          # höchster Wert oben
-    fig = go.Figure()
-    seen = set()
-    for m in rows:
-        nm = m["name"] if m["name"] not in seen else m["name"] + " "
-        seen.add(nm)
-        used = (m.get("weight") or 0) > 0 and not m.get("excluded")
-        c_ = ACCENT if used else MUT
-        lo_, ba_, hi_ = float(m["low"]), float(m["base"]), float(m["high"])
-        tip = (f"<b>{esc(m['name'])}</b><br>Low {tr(lo_, dec)} · Base {tr(ba_, dec)} · High {tr(hi_, dec)}"
-               f"<br>{pct((ba_ / price - 1) * 100)} vs price" + ("" if used else "<br>not part of the blend"))
-        fig.add_trace(go.Bar(y=[nm], x=[max(hi_ - lo_, price * 0.002)], base=[lo_], orientation="h", width=0.46,
-                             marker=dict(color=rgba(c_, 0.5 if used else 0.28), line=dict(color=c_, width=1)),
-                             showlegend=False, hovertemplate=tip + "<extra></extra>"))
-        fig.add_trace(go.Scatter(x=[ba_], y=[nm], mode="markers", showlegend=False,
-                                 marker=dict(symbol="diamond", size=11, color=c_, line=dict(color="#0A0B0D", width=1)),
-                                 hovertemplate=tip + "<extra></extra>"))
-    fv = float(bl["value"]) if bl and en._ok(bl.get("value")) else None
-    left_first = fv is None or price <= fv
-    fig.add_vline(x=price, line=dict(color=SOFT, width=1.5, dash="dot"), annotation_text=f"Price {tr(price, dec)}",
-                  annotation_position="top left" if left_first else "top right",
-                  annotation_font=dict(size=11, color=SOFT))
-    if fv is not None:
-        fig.add_vline(x=fv, line=dict(color=UP if fv >= price else DOWN, width=1.5, dash="dash"),
-                      annotation_text=f"Fair value {tr(fv, dec)}",
-                      annotation_position="top right" if left_first else "top left",
-                      annotation_font=dict(size=11, color=UP if fv >= price else DOWN))
-    xs = [float(m[k_]) for m in rows for k_ in ("low", "high")] + [price] + ([fv] if fv is not None else [])
-    lo, hi = min(xs), max(xs)
-    pad = (hi - lo) * 0.08 or price * 0.05
-    fig.update_xaxes(range=[max(0.0, lo - pad), hi + pad], showgrid=True, zeroline=False)
-    fig.update_yaxes(automargin=True, tickfont=dict(size=11), showgrid=False, autorange="reversed")
-    fig.update_layout(barmode="overlay", bargap=0.35)
-    return _layout(fig, max(230, 96 + 46 * len(rows)), legend=False, margin=dict(l=4, r=10, t=40, b=4))
-
-
 def debt_fig(f, height=260):
     yrs = [str(y) for y in f["years"]]
     fig = go.Figure()
@@ -13949,13 +13920,13 @@ def render_value_model(b, sym):
             else:
                 H('<div class="muted" style="margin-top:6px">Not enough data for the methods of this type. '
                   'Try another model type above.</div>')
-    ff_ = football_fig(ms_all, price, bl, dec)               # v5.56: Chart „Valuation Range by Method“ wieder da
-    if ff_ is not None:
-        with st.container(border=True):
-            H('<div class="panel-title">Valuation Range by Method</div><div class="muted small">Bar = low–high, '
-              'diamond = base case · dotted line today\'s price, dashed line blended fair value · grey methods are '
-              'shown for reference only</div>')
-            plot(ff_, key="v_ff")
+    # v5.62 (Besitzer): statt „Valuation Range by Method“ steht hier der komplette Modellteil — Model Settings,
+    #   Value Path (Chart, Year by Year, EPS), Model Drivers, Quarter by Quarter, Sensitivity und DCF — für jede
+    #   Aktie offen, nicht mehr in einem zugeklappten Expander
+    H('<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 2px 0">'
+      '<span class="panel-title" style="font-size:16px">Value Path &amp; DCF</span><span class="muted small">'
+      'revenue · margin · debt · capex model, model settings, sensitivity and discounted cash flow</span></div>')
+    render_value_future(b)
     with st.container(border=True):
         title = {"cyclical": "Cycle Checks", "defensive": "Growth, Margins &amp; Dividend Safety",
                  "growth": "Growth Quality", "capital": "Debt, Profit Growth &amp; Consistency"}[vt]
@@ -13985,9 +13956,6 @@ def render_value_model(b, sym):
             H('<div class="panel-title">Profits vs Debt</div><div class="muted small">EBITDA and total debt by '
               'year · line: net debt ÷ EBITDA</div>')
             plot(debt_fig(f), key="v_type")
-    with st.expander("Value path (revenue · margin · debt · capex model), sensitivity & DCF",
-                     expanded=(vt == "cyclical")):
-        render_value_future(b)
 
 
 DRV_SRC = {"analyst": "analyst", "override": "your input", "upswing": "upswing", "downturn": "post-peak",
@@ -14085,20 +14053,33 @@ def render_value_future(b):
       + 'This path assumes the market keeps pricing the stock the way it does today, so it is shown for reference '
         'and not used in the blended fair value.</div>')
     if not en._ok(b.get("eps_last")):
-        H('<div class="muted">No EPS data, so a target value could not be calculated.</div>')
+        # v5.62: kein EPS → trotzdem DCF und reverse DCF zeigen (Bereich bleibt für jede Aktie gefüllt)
+        with st.container(border=True):
+            H('<div class="panel-title">Value Path</div><div class="muted">No reported EPS for this company yet, so '
+              'the earnings path cannot be built — the cash-flow view below still applies.</div>')
+        _dcf_card(b, dec)
         return
     cfg = value_cfg(b, sym)
     est = an.get("fy") or []
     path = build_path(b, cfg)
     if not path:
-        H('<div class="muted">This fiscal year\'s earnings are negative, so a multiple-based value cannot be '
-          'built.</div>')
+        with st.container(border=True):
+            H('<div class="panel-title">Value Path</div><div class="muted">This fiscal year\'s earnings are negative, '
+              'so a multiple-based path cannot be built with these settings — try another valuation lens or earnings '
+              'peak above. The cash-flow view below still applies.</div>')
+        _dcf_card(b, dec)
         return
     b["path"] = path
     try:
         qd = md.get_quarterly(sym)
     except Exception:
         qd = {"src": "none", "q": [], "est": {}}
+    try:                                     # v5.62: fehlende Quartale aus SEC (10-Q / 10-K) ergänzen
+        fq_ = en.fiscal_quarters((b.get("f") or {}).get("dates") or [], md.get_sec_quarterly(sym),
+                                 md.get_yf_quarterly_fin(sym))
+        qd = en.merge_quarters(qd, fq_)
+    except Exception:
+        pass
     qp = en.quarter_path(path, qd, b.get("px"))
     # çeyrek seçimi (panel aşağıda; grafik bu seçimi şimdiden vurgular)
     fy_opts = [fy for fy in qp["fy_list"] if fy >= path["fy0"] or any(
@@ -14283,9 +14264,24 @@ def render_value_future(b):
             else:
                 H('<div class="muted">Could not be calculated.</div>')
     with c4:
+        _dcf_card(b, dec)
+    c5, c6 = st.columns(2, gap="medium")
+    with c5:
+        with st.container(border=True):
+            H('<div class="panel-title">Earnings per Share: History and Projection</div>'
+              '<div class="muted small">Bars are reported EPS · filled dot analyst estimate, hollow dot '
+              'model</div>')
+            plot(eps_proj_fig(b["f"], path), key="v_eps")
+    _value_future_tail(b, path, c6)
+
+
+def _dcf_card(b, dec):
+    """Discounted Cash Flow + reverse DCF (v5.62 eigene Funktion: auch ohne EPS-Pfad sichtbar)."""
+    d = b["d"]
+    if d.get("last"):
         with st.container(border=True):
             H('<div class="panel-title">Discounted Cash Flow</div>')
-            dv, rd = b["dcf"], b["rdcf"]
+            dv, rd = b.get("dcf"), b.get("rdcf")
             if dv:
                 up = (dv["value"] / d["last"] - 1) * 100
                 H(f'<div class="plan"><div class="tile"><span class="k">DCF value</span>'
@@ -14316,13 +14312,10 @@ def render_value_future(b):
                     txt += (f' The company\'s actual free cash flow growth in recent years was '
                             f'{tr(real, 1)}% — the market expectation is {fark} that.')
                 H(f'<div class="gtext">{txt}</div>')
-    c5, c6 = st.columns(2, gap="medium")
-    with c5:
-        with st.container(border=True):
-            H('<div class="panel-title">Earnings per Share: History and Projection</div>'
-              '<div class="muted small">Bars are reported EPS · filled dot analyst estimate, hollow dot '
-              'model</div>')
-            plot(eps_proj_fig(b["f"], path), key="v_eps")
+
+
+def _value_future_tail(b, path, c6):
+    """Historical P/E band neben dem EPS-Chart (Ende des Value-Path-Teils)."""
     with c6:
         with st.container(border=True):
             band, ps = b["band"], b.get("pe_ser")
@@ -14662,14 +14655,27 @@ def render_value_cycle(b):
             H('<div class="panel-title">Seasonality</div>')
             if sea:
                 ms = sea["months"]
+                mode_ = sea.get("mode") or "own"
                 labs = [MONTHS_TR[m["month"] - 1][:3] for m in ms]
                 vals_ = [m["avg"] for m in ms]
-                plot(bar_fig(labs, [("Average return", vals_,
-                                     [UP if (v or 0) >= 0 else DOWN for v in vals_])],
+                # v5.62: Monate aus dem S&P 500 (junge Aktie ohne eigene Werte) grau
+                cols_ = [("#8D96A5" if m.get("src") == "bench" else (UP if (m["avg"] or 0) >= 0 else DOWN)) for m in ms]
+                plot(bar_fig(labs, [("Average return", vals_, cols_)],
                              height=200, suffix="%", hline=0, legend=False), key="v_season")
-                best = max(ms, key=lambda m: m["avg"] if m["avg"] is not None else -99)
-                worst = min(ms, key=lambda m: m["avg"] if m["avg"] is not None else 99)
-                H(f'<div class="muted small">Average return by month over the last {sea["n_years"]} years</div>'
+                own_ = [m for m in ms if m.get("src", "own") == "own" and m["avg"] is not None] or \
+                    [m for m in ms if m["avg"] is not None]
+                best = max(own_, key=lambda m: m["avg"])
+                worst = min(own_, key=lambda m: m["avg"])
+                if mode_ == "own":
+                    cap_ = f'Average return by month over the last {sea["n_years"]} years'
+                elif mode_ == "short":
+                    cap_ = (f'Listed recently — average by month over its {sea.get("n_months")} trading months '
+                            f'(one or two values per month, a small sample)')
+                else:
+                    cap_ = (f'Listed recently — coloured bars use its own {sea.get("n_months")} months, grey bars are '
+                            f'the S&amp;P 500 average for months it has not traded yet'
+                            + (f' ({sea["bench_years"]} years)' if sea.get("bench_years") else ''))
+                H(f'<div class="muted small">{cap_}</div>'
                   f'<div class="planrow" style="margin-top:8px"><span class="l">Strongest month</span>'
                   f'<span class="v" style="color:{UP}">{MONTHS_TR[best["month"] - 1]} '
                   f'{pct(best["avg"])} · {tr(best["win"], 0)}% positive</span></div>'
