@@ -314,6 +314,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   lists; `render_fund_drill(..., f)`). `en.merge_quarters` adds SEC quarters to Yahoo's `get_quarterly` for the Quarter
   by Quarter view. Seasonality: `en.seasonality_full(px, bench)` — mode own (full history), short (≥ 12 own months,
   young listing) or mixed (own months + grey S&P 500 months, captioned); never invented values.
+- v5.63 (owner — AMZN showed "No reported EPS"): `value_bundle` takes `eps_last` from `_eps_last_chain` — Yahoo analyst
+  `eps_last_fy`, `d.eps`, `an.trailing_eps`, last `f` EPS (or net income ÷ shares), latest SEC annual EPS (≤ 600 days
+  old), sum of the last 4 reported quarters, price ÷ P/E (`d` or own peer valuation), SEC TTM net income ÷ shares.
+  `render_value_future` falls back to the no-EPS note only when there is neither EPS nor `dhist` (driver model).
+  Calm view switching (`pulse_fx.js`, VER 5.63 — bump VER with every change or the old script keeps running): while
+  `body.pnav` is set (internal link, from `_NAV_JS`) and on the first build, `body.pcalm` hides everything after the
+  header (`:has(.hdr-line) ~ *`), and after 140 ms a skeleton veil `#pulse-veil` ("Loading <page · symbol>") sits under
+  the header; when the run ends the new page fades in as a whole (`preveal`, .36 s). Safety: reveal after 12 s (boot 8 s).
+  Widget reruns (sliders, selects) are not veiled.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
