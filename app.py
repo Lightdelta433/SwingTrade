@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.64"
+APP_VERSION = "5.65"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4377,7 +4377,15 @@ def value_bundle(sym, token, peer_ovr=()):
     wacc = round(wc["wacc"], 2)
     if f and en._ok(f["fcf"][-1]) and en._ok(f["shares"][-1]) and f["fcf"][-1] > 0:
         nd_ = f["net_debt"][-1] if en._ok(f["net_debt"][-1]) else 0.0
-        dcfv = en.dcf(f["fcf"][-1], f["shares"][-1], g_lt, 10, wacc, 2.5, nd_)
+        # v5.65 (Besitzer: DCF realistischer): Start-Cashflow normalisiert (Einmal-Spitzen gedämpft), Wachstum in die
+        #   Nähe des Umsatzwachstums gezogen, Obergrenzen / Diskontsatz-Untergrenze in en.dcf
+        fcf0_, norm_ = en.dcf_start_fcf(f["fcf"])
+        g_dcf = g_lt
+        if en._ok(g_rev) and en._ok(g_lt) and g_lt > g_rev + 10:
+            g_dcf = (g_lt + g_rev) / 2.0          # Gewinnwachstum weit über Umsatzwachstum hält nicht 10 Jahre
+        dcfv = en.dcf(fcf0_, f["shares"][-1], g_dcf, 10, wacc, 2.5, nd_)
+        if dcfv:
+            dcfv.update({"fcf0": fcf0_, "normalized": norm_, "g_in": g_dcf})
         rdcf = en.reverse_dcf(d["last"], f["fcf"][-1], f["shares"][-1], 10, wacc, 2.5, nd_)
     return {"d": d, "f": f, "r": r, "an": an, "peers": peers, "peer_src": peer_src, "vals": vals, "pm": pm,
             "band": band, "fsc": fsc, "zsc": zsc, "cons": cons, "cyc": cyc, "sea": sea, "grade": grade,
@@ -4622,7 +4630,11 @@ def render_basis(dh, origin, cur, cyc):
         f'<td class="muted" style="text-align:left">{esc(r["source"])}</td></tr>' for r in dh.get("basis") or [])
     src = {"sec": "the company's latest SEC filings (10-Q / 10-K)", "yahoo": "the company's latest reports via "
            "Yahoo Finance"}.get(dh.get("basis_src"), "the company's last annual report")
-    with st.expander("Data basis — the reported company figures the model starts from", expanded=False):
+    # v5.65: steht jetzt im Model-Settings-Dropdown (Expander) — Expander dürfen nicht verschachtelt werden → Schalter
+    if not st.toggle("Data basis — the reported company figures the model starts from", key="vbasis_show",
+                     value=False):
+        return
+    with st.container():
         H(f'<div class="muted small">Starting values come from {src}. Nothing here is estimated or generated: if '
           f'a figure is not in the filings, the model falls back to the last annual report and says so.</div>'
           f'<div class="dtab-wrap"><table class="ptab dtab"><thead><tr><th></th><th>Value</th>'
@@ -4654,8 +4666,10 @@ def value_cfg(b, sym):
             ss[wk] = saved[k]
     fy_opts = list(range(0, PEAK_MAX + 1))
     drv = st_.get("driver")
-    with st.container(border=True):
-        H('<div class="panel-title">Model Settings</div><div class="muted small">Defaults come from analyst '
+    # v5.65 (Besitzer): Model Settings als aufklappbares Dropdown direkt über dem Value Path (zu beim Öffnen)
+    with st.expander("⚙  Model settings — cycle, growth, multiple and yearly revenue growth for the value path",
+                     expanded=False):
+        H('<div class="muted small">Defaults come from analyst '
           'estimates and the company\'s history; anything you change is saved for this stock. '
           + ('Revenue growth drives the model: revenue → operating margin → interest on net debt → tax → share '
              'count → EPS; capex sets free cash flow and net debt.' if drv else '') + '</div>')
@@ -4892,8 +4906,10 @@ def peer_scatter(sym, vals, peers, height=300):
     ys = [p[2] for p in pts]
     caps = [p[3] for p in pts]
     mx = max(caps) or 1.0
-    sizes = [14 + 34 * (c / mx) ** 0.5 for c in caps]
-    cols = [ACCENT if p[0] == sym else "#4A515C" for p in pts]
+    # v5.65 (Besitzer): Firmenlogos in den Kreisen — Kreise etwas größer, helle Scheibe als Logo-Hintergrund; die
+    #   eigene Firma bleibt blau (Logo auf Blau, weißer Rand)
+    sizes = [24 + 30 * (c / mx) ** 0.5 for c in caps]
+    cols = [ACCENT if p[0] == sym else "#E9ECF1" for p in pts]
     fig = go.Figure()
     sl, ic = en._fit(xs, ys)
     if abs(sl) > 1e-9:
@@ -4904,16 +4920,42 @@ def peer_scatter(sym, vals, peers, height=300):
     fig.add_trace(go.Scatter(
         x=xs, y=ys, mode="markers+text", text=[p[0] for p in pts], textposition="middle right",
         textfont=dict(color=TXT, size=11),
-        marker=dict(size=sizes, color=cols, opacity=[0.55 if p[4] else 0.95 for p in pts],
-                    line=dict(width=[2 if p[0] == sym else 1 for p in pts],
-                              color=[TXT if p[0] == sym else "#0A0B0D" for p in pts])),
+        marker=dict(size=sizes, color=cols, opacity=[0.6 if p[4] else 0.97 for p in pts],
+                    line=dict(width=[2.5 if p[0] == sym else 1 for p in pts],
+                              color=["#FFFFFF" if p[0] == sym else "#2A2F37" for p in pts])),
         customdata=[[big(p[3], ""), "<br>≈ trend estimate (no analyst forecast)" if p[4] else ""] for p in pts],
         showlegend=False,
         hovertemplate="<b>%{text}</b><br>Growth %{x:.1f}%<br>" + ("Fwd P/E" if mode == "eps" else "P/S")
                       + " %{y:.1f}<br>Market cap %{customdata[0]}%{customdata[1]}<extra></extra>"))
     fig.update_xaxes(title="Fwd EPS growth" if mode == "eps" else "Revenue growth", ticksuffix="%")
     fig.update_yaxes(title="Fwd P/E" if mode == "eps" else "P/S", ticksuffix="x")
-    return _layout(fig, height, margin=dict(l=8, r=40, t=10, b=34)), mode
+    # v5.65: Logos als Bilder in Datenkoordinaten — feste Achsenbereiche, Größe ≈ 70 % des Kreises (sizing "contain"
+    #   hält das Seitenverhältnis); bekannt fehlende Logos (md.logo_state == "") bleiben weg, der Kreis bleibt
+    mt, mb = 10, 34
+    plot_h = max(120, height - mt - mb)
+    xr = (max(xs) - min(xs)) or 10.0
+    yr = (max(ys) - min(ys)) or 10.0
+    x_lo, x_hi = min(xs) - xr * 0.12, max(xs) + xr * 0.22
+    y_lo, y_hi = min(ys) - yr * 0.16, max(ys) + yr * 0.16
+    fig.update_xaxes(range=[x_lo, x_hi])
+    fig.update_yaxes(range=[y_lo, y_hi])
+    plot_w = 460.0                                    # angenommene Plotbreite (iPad-Karte); "contain" begrenzt
+    imgs = []
+    for p, s_ in zip(pts, sizes):
+        try:
+            st_l = md.logo_state(p[0])
+        except Exception:
+            st_l = None
+        url = (st_l or md.logo_url(p[0])) if st_l != "" else ""
+        if not url:
+            continue
+        px_ = s_ * 0.7
+        imgs.append(dict(source=url, xref="x", yref="y", x=p[1], y=p[2], xanchor="center", yanchor="middle",
+                         sizex=px_ * (x_hi - x_lo) / plot_w, sizey=px_ * (y_hi - y_lo) / plot_h, sizing="contain",
+                         layer="above", opacity=0.6 if p[4] else 1.0))
+    if imgs:
+        fig.update_layout(images=imgs)
+    return _layout(fig, height, margin=dict(l=8, r=40, t=mt, b=mb)), mode
 
 
 def fair_path_chart(path, px, price, qp=None, sel_fy=None, sel_q=None, height=320):
@@ -4964,9 +5006,12 @@ def fair_path_chart(path, px, price, qp=None, sel_fy=None, sel_q=None, height=32
         pr = next((r for r in rows if r["fy"] == path["peak_fy"]), None)
         if pr:
             # Plotly'de tarih + annotation_text birlikte hata verir → x'i epoch milisaniye olarak ver
-            fig.add_vline(x=pd.Timestamp(pr["end"]).timestamp() * 1000, line=dict(color=WARN, width=1, dash="dot"),
-                          annotation_text=f"earnings peak {pr['label']}", annotation_position="top",
-                          annotation_font=dict(color=WARN, size=10))
+            # v5.65 (Besitzer: nichts überlappt): Beschriftung im Plot oben rechts an der Linie, mit Hintergrund —
+            #   die Legende steht jetzt unter dem Chart
+            fig.add_vline(x=pd.Timestamp(pr["end"]).timestamp() * 1000, line=dict(color=WARN, width=1, dash="dot"))
+            fig.add_annotation(x=pd.Timestamp(pr["end"]), y=1, yref="paper", yanchor="top", xanchor="left",
+                               xshift=4, showarrow=False, text=f"earnings peak {pr['label']}",
+                               font=dict(color=WARN, size=10), bgcolor="rgba(10,11,13,.85)")
     # seçili yıl / çeyrek
     if qp and sel_fy in (qp.get("fy_end") or {}):
         fe = pd.Timestamp(qp["fy_end"][sel_fy])
@@ -4983,16 +5028,20 @@ def fair_path_chart(path, px, price, qp=None, sel_fy=None, sel_q=None, height=32
             if rr:
                 pt = (pd.Timestamp(rr["end"]), rr["value"]["base"], rr["label"])
         if pt:
-            fig.add_trace(go.Scatter(x=[pt[0]], y=[pt[1]], mode="markers+text", name=pt[2],
+            fig.add_trace(go.Scatter(x=[pt[0]], y=[pt[1]], mode="markers", name=pt[2],
                                      marker=dict(size=14, symbol="diamond-open", color=WARN, line=dict(width=2)),
-                                     text=[f"{pt[2]} · {tr(pt[1], 1)}"], textposition="top center",
-                                     textfont=dict(color=WARN, size=11), showlegend=False,
-                                     hovertemplate=f"{pt[2]}: %{{y:.2f}}<extra></extra>"))
-    fig.add_hline(y=price, line=dict(color=MUT, width=1, dash="dash"),
-                  annotation_text=f"today {tr(price)}", annotation_position="top left",
-                  annotation_font=dict(color=MUT, size=10))
-    fig.update_layout(legend=dict(orientation="h", y=1.16, x=0))
-    return _layout(fig, height, legend=True, margin=dict(l=4, r=10, t=28, b=4))
+                                     showlegend=False, hovertemplate=f"{pt[2]}: %{{y:.2f}}<extra></extra>"))
+            # v5.65: Label als Kästchen mit Pfeil nach oben versetzt — läuft nicht in Linien / Punkte hinein
+            fig.add_annotation(x=pt[0], y=pt[1], text=f"{pt[2]} · {tr(pt[1], 1)}", showarrow=True, arrowhead=0,
+                               arrowcolor=WARN, ax=0, ay=-30, font=dict(color=WARN, size=11),
+                               bgcolor="rgba(10,11,13,.9)", bordercolor=rgba(WARN, 0.5), borderpad=3)
+    fig.add_hline(y=price, line=dict(color=MUT, width=1, dash="dash"))
+    fig.add_annotation(x=0, xref="paper", y=price, yanchor="bottom", xanchor="left", showarrow=False,
+                       text=f"today {tr(price)}", font=dict(color=MUT, size=10), bgcolor="rgba(10,11,13,.8)")
+    # v5.65 (Besitzer): Legende unter dem Chart, damit sie nicht mit „earnings peak“ / Titeln kollidiert
+    fig = _layout(fig, height + 30, legend=True, margin=dict(l=4, r=10, t=14, b=54))
+    fig.update_layout(legend=dict(orientation="h", y=-0.1, yanchor="top", x=0, font=dict(size=11)))   # nach _layout!
+    return fig
 
 
 Q_COL = {"reported": "#8D96A5", "analyst": None, "model": None}
@@ -5018,10 +5067,21 @@ def quarter_bar_fig(qp, sel_fy, sel_q, height=230):
                                                      else "rgba(0,0,0,0)" for q_ in pts], width=2)),
             error_y=err,
             text=[("" if q_.get("qoq") is None else pct(q_["qoq"], 0)) for q_ in pts], textposition="outside",
+            textfont=dict(size=10), cliponaxis=False,
             hovertemplate="FY%{x}: %{y:.2f}<extra>" + name + "</extra>"))
-    fig.update_layout(barmode="overlay", legend=dict(orientation="h", y=1.2, x=0))
+    fig.update_layout(barmode="overlay", uniformtext=dict(minsize=9, mode="hide"))
     fig.update_xaxes(categoryorder="array", categoryarray=[f"{q_['fy'] % 100:02d} Q{q_['q']}" for q_ in xs])
-    return _layout(fig, height, legend=True, margin=dict(l=4, r=8, t=30, b=4))
+    # v5.65 (Besitzer: keine überlappenden Zahlen): Platz über / unter den Balken für die QoQ-Beschriftung und die
+    #   Fehlerbalken, Legende unter dem Chart (vorher oben über den Beschriftungen)
+    tops = [max(q_["eps"]["base"], q_["eps"].get("bull", q_["eps"]["base"])) for q_ in xs if en._ok(q_["eps"]["base"])]
+    lows = [min(q_["eps"]["base"], q_["eps"].get("bear", q_["eps"]["base"])) for q_ in xs if en._ok(q_["eps"]["base"])]
+    if tops:
+        hi_, lo_ = max(tops + [0.0]), min(lows + [0.0])
+        pad_ = (hi_ - lo_) * 0.22 or 0.1
+        fig.update_yaxes(range=[lo_ - (pad_ if lo_ < 0 else 0), hi_ + pad_])
+    fig = _layout(fig, height + 34, legend=True, margin=dict(l=4, r=8, t=10, b=58))
+    fig.update_layout(legend=dict(orientation="h", y=-0.22, yanchor="top", x=0, font=dict(size=10)))
+    return fig
 
 
 def _src_badge(q_):
@@ -5042,7 +5102,9 @@ def render_quarters(b, path, qp, sym, dec, sel_fy, sel_q):
     rows = qp["by_fy"][sel_fy]
     fe = pd.Timestamp(qp["fy_end"][sel_fy])
     yr = next((r for r in path["rows"] if r["fy"] == sel_fy), None)
-    c1, c2 = st.columns([1.45, 1], gap="large")
+    # v5.65 (Besitzer: keine überlappenden Texte / Zahlen): Tabelle in voller Breite (auf dem iPad waagerecht
+    #   scrollbar statt gequetscht), Chart und Erklärung darunter — vorher zwei enge Spalten nebeneinander
+    c1, c2 = st.container(), st.container()
     with c1:
         trs = ""
         for q_ in rows:
@@ -5073,8 +5135,9 @@ def render_quarters(b, path, qp, sym, dec, sel_fy, sel_q):
                 f'<td>{tr(fy_eps, 2) if en._ok(fy_eps) else ""}</td>'
                 f'<td>{tr(yr["value"]["base"], dec) if yr else ""}</td><td class="muted small">'
                 f'{"Σ Q1–Q4 = FY" if yr else "reported year"}</td></tr>')
-        H(f'<table class="ptab qtab"><thead><tr><th>Quarter</th><th>EPS</th><th>QoQ</th><th>YoY</th>'
-          f'<th>Revenue</th><th>TTM EPS</th><th>Value</th><th>Source</th></tr></thead><tbody>{trs}</tbody></table>')
+        H(f'<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="ptab qtab" '
+          f'style="min-width:660px;white-space:nowrap"><thead><tr><th>Quarter</th><th>EPS</th><th>QoQ</th><th>YoY</th>'
+          f'<th>Revenue</th><th>TTM EPS</th><th>Value</th><th>Source</th></tr></thead><tbody>{trs}</tbody></table></div>')
         H(f'<div class="muted small" style="margin-top:6px">Fiscal year FY{sel_fy} ends {fe.strftime("%b %d, %Y")}. '
           f'QoQ = vs the previous quarter, YoY = vs the same quarter a year earlier. Value = TTM EPS (last four '
           f'quarters) × the multiple at that date — Q4 equals the fiscal-year value. Past quarters show the actual '
@@ -14014,14 +14077,12 @@ def render_value_model(b, sym):
     # v5.62 (Besitzer): statt „Valuation Range by Method“ steht hier der komplette Modellteil — Model Settings,
     #   Value Path (Chart, Year by Year, EPS), Model Drivers, Quarter by Quarter, Sensitivity und DCF — für jede
     #   Aktie offen, nicht mehr in einem zugeklappten Expander
-    H('<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 2px 0">'
-      '<span class="panel-title" style="font-size:16px">Value Path &amp; DCF</span><span class="muted small">'
-      'revenue · margin · debt · capex model, model settings, sensitivity and discounted cash flow</span></div>')
-    render_value_future(b)
-    with st.container(border=True):
-        title = {"cyclical": "Cycle Checks", "defensive": "Growth, Margins &amp; Dividend Safety",
-                 "growth": "Growth Quality", "capital": "Debt, Profit Growth &amp; Consistency"}[vt]
-        H(f'<div class="panel-title">{title}</div>' + checks_html(checks))
+    render_value_future(b)        # v5.65: Überschrift „Value Path & DCF“ setzt render_value_future selbst (nur mit Inhalt)
+    if checks:                    # v5.65: ohne prüfbare Daten keine leere Karte
+        with st.container(border=True):
+            title = {"cyclical": "Cycle Checks", "defensive": "Growth, Margins &amp; Dividend Safety",
+                     "growth": "Growth Quality", "capital": "Debt, Profit Growth &amp; Consistency"}[vt]
+            H(f'<div class="panel-title">{title}</div>' + checks_html(checks))
     # v5.34 (Owner): „Dividend Yield vs Its History“ direkt unter den Checks — bei JEDEM Modelltyp, sobald die Firma
     # Dividende zahlt (vorher nur bei „Defensive“; Apple wechselte auf Auto → Capital Intensive und der Chart verschwand)
     # v5.64 (Besitzer): ohne Dividende (keine Zahlung in den Kursdaten, im Cashflow oder in den Jahreszahlen) fällt die
@@ -14031,7 +14092,7 @@ def render_value_model(b, sym):
     if pays:
         _div_card(divst, div_why, b)
     # tipe özel grafik
-    if vt == "cyclical":
+    if vt == "cyclical" and b.get("wk") is not None and len(b["wk"]) > 60:     # v5.65: nur mit genug Kurshistorie
         c5, c6 = st.columns([1, 1.35], gap="medium")
         with c5:
             with st.container(border=True):
@@ -14140,29 +14201,52 @@ def render_value_future(b):
     d, an = b["d"], b["an"]
     sym = d.get("ticker") or ACTIVE
     dec = pdec(sym, d["last"])
-    H('<div class="muted small" style="margin-bottom:6px">' + (
-        'Revenue growth → operating margin → interest on net debt → tax → share count → EPS, with capex, free '
-        'cash flow and net debt rolled forward · valued on P/E and/or EV/EBIT · three scenarios. '
-        if b.get("dhist") else 'Analyst EPS estimates → cycle → forward multiple · three scenarios. ')
-      + 'This path assumes the market keeps pricing the stock the way it does today, so it is shown for reference '
-        'and not used in the blended fair value.</div>')
+    # v5.65 (Besitzer): ist kein Value Path möglich (z. B. CoreWeave), verschwinden Überschrift, Model Settings und
+    #   Pfad-Karten ganz — kein leerer Rahmen, kein „nicht möglich“-Text; ein sinnvoller DCF bleibt allein stehen
+    def _head(with_path):
+        H('<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 2px 0">'
+          f'<span class="panel-title" style="font-size:16px">{"Value Path &amp; DCF" if with_path else "Discounted Cash Flow"}'
+          '</span><span class="muted small">'
+          + ('revenue · margin · debt · capex model, sensitivity and discounted cash flow' if with_path else
+             'free cash flow based value') + '</span></div>')
+        if with_path:
+            H('<div class="muted small" style="margin-bottom:6px">' + (
+                'Revenue growth → operating margin → interest on net debt → tax → share count → EPS, with capex, free '
+                'cash flow and net debt rolled forward · valued on P/E and/or EV/EBIT · three scenarios. '
+                if b.get("dhist") else 'Analyst EPS estimates → cycle → forward multiple · three scenarios. ')
+              + 'This path assumes the market keeps pricing the stock the way it does today, so it is shown for '
+                'reference and not used in the blended fair value.</div>')
     if not en._ok(b.get("eps_last")) and not b.get("dhist"):
-        # v5.62: kein EPS → trotzdem DCF und reverse DCF zeigen (Bereich bleibt für jede Aktie gefüllt)
-        # v5.63: nur wenn weder EPS noch Jahresabschlüsse für das Treibermodell da sind
-        with st.container(border=True):
-            H('<div class="panel-title">Value Path</div><div class="muted">No reported EPS for this company yet, so '
-              'the earnings path cannot be built — the cash-flow view below still applies.</div>')
-        _dcf_card(b, dec)
+        if _dcf_ok(b):
+            _head(False)
+            _dcf_card(b, dec)
         return
-    cfg = value_cfg(b, sym)
+    head_ph = st.empty()
+    with head_ph.container():
+        _head(True)
+    cfg_ph = st.empty()              # Model Settings als Dropdown — wird entfernt, wenn kein Pfad entsteht
+    with cfg_ph.container():
+        cfg = value_cfg(b, sym)
     est = an.get("fy") or []
     path = build_path(b, cfg)
     if not path:
-        with st.container(border=True):
-            H('<div class="panel-title">Value Path</div><div class="muted">This fiscal year\'s earnings are negative, '
-              'so a multiple-based path cannot be built with these settings — try another valuation lens or earnings '
-              'peak above. The cash-flow view below still applies.</div>')
-        _dcf_card(b, dec)
+        # eigene, geänderte Einstellungen → Dropdown bleibt, damit man sie zurücksetzen kann; sonst alles weg
+        try:
+            dft_ = vp_state(b, sym)["defaults"]
+            cur_ = dict((ss.get("vp_cfg") or {}).get(sym) or {})
+            custom_ = any(cur_.get(k) != v for k, v in dft_.items() if k in cur_)
+        except Exception:
+            custom_ = False
+        if custom_:
+            H('<div class="muted small" style="margin:4px 0 8px">These model settings give no valid value path for '
+              'this company — change them back in the settings above.</div>')
+        else:
+            cfg_ph.empty()
+            head_ph.empty()
+        if _dcf_ok(b):
+            if not custom_:
+                _head(False)
+            _dcf_card(b, dec)
         return
     b["path"] = path
     try:
@@ -14335,11 +14419,14 @@ def render_value_future(b):
     b["sens"] = sens
     # v5.64 (Besitzer): ohne positiven Free Cashflow kein DCF-Block — Sensitivity nimmt dann die ganze Breite
     has_dcf = _dcf_ok(b)
-    if has_dcf:
+    if has_dcf and sens:
         c3, c4 = st.columns([1.3, 1], gap="medium")
-    else:
+    elif sens:
         c3, c4 = st.container(), None
-    with c3:
+    else:                                   # v5.65: keine Sensitivity → keine leere Karte; DCF (falls da) allein
+        c3, c4 = None, (st.container() if has_dcf else None)
+    for c3_ in ([c3] if c3 is not None else []):
+      with c3_:
         with st.container(border=True):
             lab = (("revenue drop after peak" if path.get("drivers") else "post-peak drop")
                    if (sens and sens["key"] == "drop") else "long-term growth (YoY)")
@@ -14362,18 +14449,25 @@ def render_value_future(b):
                 H(f'<table class="ptab"><thead><tr><th>{"Drop" if sens["key"] == "drop" else "Growth"}</th>'
                   f'{head}</tr></thead><tbody>{body}</tbody></table>')
             else:
-                H('<div class="muted">Could not be calculated.</div>')
+                H('<div class="muted">No sensitivity grid for these settings.</div>')
     if c4 is not None:
         with c4:
             _dcf_card(b, dec)
-    c5, c6 = st.columns(2, gap="medium")
+    # v5.65 (Besitzer): ohne P/E-Historie (keine positiven Gewinne) fällt die P/E-Karte weg, der EPS-Chart nimmt die
+    #   ganze Breite
+    ps_ = b.get("pe_ser")
+    if ps_ is not None and len(ps_) > 20:
+        c5, c6 = st.columns(2, gap="medium")
+    else:
+        c5, c6 = st.container(), None
     with c5:
         with st.container(border=True):
             H('<div class="panel-title">Earnings per Share: History and Projection</div>'
               '<div class="muted small">Bars are reported EPS · filled dot analyst estimate, hollow dot '
               'model</div>')
             plot(eps_proj_fig(b["f"], path), key="v_eps")
-    _value_future_tail(b, path, c6)
+    if c6 is not None:
+        _value_future_tail(b, path, c6)
 
 
 def _dcf_ok(b):
@@ -14419,8 +14513,13 @@ def _dcf_card(b, dec):
                   f'<div class="tile"><span class="k">Versus today</span>'
                   f'<span class="v" style="color:{col(up)}">{pct(up)}</span></div></div>'
                   f'<div class="muted small">{tr(dv["discount"], 1)}% discount · {tr(dv["terminal"], 1)}% '
-                  f'terminal growth · starting growth {tr(dv["growth"], 1)}%, fading to terminal over 10 years · '
-                  f'{tr(dv["terminal_share"], 0)}% of the value comes from the terminal value.</div>')
+                  f'terminal growth · growth {tr(dv["growth"] * 0.85, 1)}% for 3 years, then fading to terminal by year '
+                  f'10 · {tr(dv["terminal_share"], 0)}% of the value comes from the terminal value.</div>'
+                  + (f'<div class="muted small" style="margin-top:4px">Starting cash flow normalised to '
+                     f'{big(dv["fcf0"], d.get("currency") or "USD")} — the last year was far above the 3-year median.'
+                     f'</div>' if dv.get("normalized") else '')
+                  + '<div class="muted small" style="margin-top:4px">Kept realistic: starting growth at most '
+                    f'{tr(en.DCF_G_CAP, 0)}%, discount rate at least {tr(en.DCF_R_MIN, 0)}%.</div>')
                 if b.get("is_cyc"):
                     H('<div class="muted small" style="margin-top:4px">For a cyclical company the starting cash flow '
                       'depends on where it is in the cycle — read the DCF together with the path above.</div>')

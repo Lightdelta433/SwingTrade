@@ -334,6 +334,22 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   years; else old `pe_series`); band lines = 10th / 50th / 90th percentile of the shown series. Sidebar: the AI card
   (`_AI_CARD`) and `_AI_SB_CSS` are part of the sidebar markdown block, `render_ai_launcher(card=False)`; Demo → IBKR
   and IBKR → AI card are both 14 px.
+- v5.65 (owner): Growth / Multiple Map (`peer_scatter`) shows company logos inside the circles (Plotly layout images in
+  data coordinates, fixed axis ranges, ~70 % of the circle, `sizing="contain"`, assumed plot width 460 px; known-missing
+  logos skipped); other circles are a light disc `#E9ECF1`, the selected company stays blue (`ACCENT`, white ring).
+  Impossible blocks disappear completely: `render_value_future` writes the "Value Path & DCF" header and the Model
+  Settings into `st.empty` placeholders and clears them when no path can be built (only DCF stays, titled "Discounted
+  Cash Flow", if `_dcf_ok`); with user-changed settings the dropdown stays with a one-line hint. No Sensitivity card
+  without a grid, no P/E card without a P/E series (EPS chart full width), no checks card without checks, cyclical
+  timing / Price Cycles only with > 60 weekly bars. Model Settings = `st.expander` ("⚙ Model settings …", collapsed)
+  directly above the Value Path; the "Data basis" inside is an `st.toggle` (`vbasis_show`) — expanders cannot nest.
+  Charts: `fair_path_chart` legend below the plot (set AFTER `_layout`, which overrides legends), "earnings peak" and
+  "today" as boxed annotations, selected point label as an arrow annotation; `quarter_bar_fig` y headroom for QoQ
+  labels / error bars, legend below; Quarter by Quarter table full width in a horizontal scroll box (min 660 px),
+  chart and text below. DCF (`en.dcf`): start growth ≤ `DCF_G_CAP` 25 %, discount ≥ `DCF_R_MIN` 8 % and ≥ terminal +
+  4 pts, 85 % of the start growth for 3 years then linear fade to terminal; `realistic=False` only inside
+  `reverse_dcf`; app: start FCF via `en.dcf_start_fcf` (last year > 1.5× the 3-year median → average of both), growth
+  halfway to revenue growth when EPS growth is > 10 pts above it. All method DCFs use the realistic version too.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

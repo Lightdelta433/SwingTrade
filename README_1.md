@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.64 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.65 · Backtest Lab v1.8
+
+## Neu in v5.65 (Deutsch) — Logos in der Map, nur sinnvolle Blöcke, keine Überlappungen, DCF, Model-Settings-Dropdown
+
+**Dateien:** `app.py`, `engine.py`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Growth / Multiple Map: Firmenlogos in den Kreisen (helle Scheibe); die ausgewählte Firma bleibt blau.
+* Nicht mögliche Blöcke verschwinden ganz (z. B. CoreWeave): Value Path samt Überschrift und Model Settings, DCF ohne
+  positiven Free Cashflow, Sensitivity ohne Raster, P/E-Band ohne positive Gewinne (EPS-Chart dann volle Breite),
+  Checks ohne Daten, Zyklus-Karten ohne genug Kurshistorie. Keine leeren Rahmen oder „nicht möglich“-Texte.
+* Keine Überlappungen: Value-Path-Legende unter dem Chart, „earnings peak“ / „today“ / gewählter Punkt als Kästchen;
+  Quarter by Quarter mit Tabelle in voller Breite (auf dem iPad waagerecht scrollbar), Chart darunter mit Platz für
+  die Beschriftungen.
+* DCF realistischer: Startwachstum höchstens 25 %, Diskontsatz mindestens 8 % (und 4 Punkte über dem ewigen
+  Wachstum), Wachstum 3 Jahre bei 85 % des Startwerts, dann linear auf das ewige Wachstum; einmalige Cashflow-Spitzen
+  werden geglättet, Gewinnwachstum weit über dem Umsatzwachstum wird halbiert. Gilt auch für die DCF-Methoden im
+  Fair Value.
+* Model Settings: aufklappbares Dropdown direkt über dem Value Path — nur bei Firmen mit Value Path.
 
 ## Neu in v5.64 (Deutsch) — Impressum, Fair Value, DCF / Dividende nur wenn sinnvoll, P/E-Historie, Seitenleiste
 
