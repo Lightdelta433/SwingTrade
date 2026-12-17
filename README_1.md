@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.61 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.62 · Backtest Lab v1.8
+
+## Neu in v5.62 (Deutsch) — Value Path & DCF für alle Aktien, mehr Historie, Seasonality immer gefüllt
+
+**Dateien:** `app.py`, `engine.py`, `mock_data.py`, `tools/fetch_sec_data.py`, neu `tools/sec_universe.txt`, übrige
+Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Valuation Model: „Valuation Range by Method“ ist entfernt. An seiner Stelle steht für jede Aktie offen der komplette
+  Modellteil „Value Path & DCF“: Model Settings, Value-Path-Chart, Year by Year, EPS, Model Drivers, Quarter by
+  Quarter, Sensitivity, DCF, EPS-Historie und P/E-Band. Ohne EPS oder ohne Pfad gibt es einen Hinweis plus DCF.
+* Mehr Historie aus SEC: Alle Begriffe einer Kennzahl werden zusammengeführt (Firmen wechseln die Bezeichnung,
+  z. B. 2018), und IFRS-Daten von 20-F-Emittenten (z. B. ältere IREN-Jahre) werden gelesen. Fundamentals zeigen bis zu
+  10 Jahre statt ~4, Quarterly Results zusätzliche Geschäftsjahre mit gemeldeten Quartalen, Quarter by Quarter
+  füllt fehlende Quartale aus SEC. Die Bewertung selbst rechnet unverändert mit denselben Jahreszahlen wie vorher.
+* SEC-Spiegel: Format 3, zusätzlich IREN, CoreWeave, Nebius, Strategy und weitere kleinere Werte.
+* Seasonality: Bei jungen Aktien (z. B. CoreWeave) statt „Not enough history.“ die eigenen Monate (kleine
+  Stichprobe, so beschriftet); fehlende Monate kommen grau vom S&amp;P 500.
 
 ## Neu in v5.61 (Deutsch) — zweite Kursquellen: Binance und Finnhub
 

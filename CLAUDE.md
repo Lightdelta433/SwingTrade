@@ -300,6 +300,20 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `(hover:hover) and (pointer:fine)` (wrapper `stMain`, `allowNestedScroll`, news lists / data frames / popovers
   excluded); iPad touch keeps native scrolling. React Bits is React-only — its effects (split text, shiny text,
   aurora, magnet) are rebuilt in vanilla JS / CSS. Never add or remove child nodes of React-owned elements from JS.
+- v5.62 (owner): "Valuation Range by Method" (`football_fig`, `v_ff`) is gone again — in its place `render_value_model`
+  shows the full model part for EVERY stock, not in a collapsed expander: header "Value Path & DCF", then
+  `render_value_future` (Model Settings, Value Path chart, Year by Year, EPS, Model Drivers, Quarter by Quarter,
+  Sensitivity, DCF, EPS history, P/E band). Without EPS or without a path it still shows a Value Path note plus the
+  DCF card (`_dcf_card`). More history: `md._sec_facts_pack` merges all concept names per metric (latest-ending one is
+  the base, older periods from the others fill gaps; `_sec_metric_series`) and reads `ifrs-full` (20-F filers, e.g.
+  IREN's older years; `_SEC_Q_IFRS`, `_SEC_BS_IFRS`); USD only, a foreign-currency filer keeps one concept. Mirror format
+  `v: 3` (`tools/fetch_sec_data.py`), extra symbols in `tools/sec_universe.txt` (IREN, CRWV, NBIS, MSTR …).
+  `en.fiscal_quarters` adds older fiscal years from SEC annual periods (`sec_fy_ends`, ≤ 10 years) but drops added
+  years without a single reported quarter; `en.extend_annual(f, sec)` prepends SEC years and fills gaps for the
+  Fundamentals charts ONLY (valuation keeps the original `f`; Growth Rates recomputed with `en.yoy` from the extended
+  lists; `render_fund_drill(..., f)`). `en.merge_quarters` adds SEC quarters to Yahoo's `get_quarterly` for the Quarter
+  by Quarter view. Seasonality: `en.seasonality_full(px, bench)` — mode own (full history), short (≥ 12 own months,
+  young listing) or mixed (own months + grey S&P 500 months, captioned); never invented values.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.61"
+DATA_VERSION = "5.62"
 
 try:
     import yfinance as yf
@@ -4495,11 +4495,12 @@ _SEC_BS_SERIES = {
 }
 
 
-def _sec_instant_series(gaap):
+def _sec_instant_series(gaap, spec=None):
     """Bilanço kalemleri: {metric: {end: value}} (aynı tarih için en son dosyalanan değer).
-    Borç = uzun vadeli (kısa vadeli kısmı hariç) + kısa vadeli borçlar; nakit = nakit + kısa vadeli yatırımlar."""
+    Borç = uzun vadeli (kısa vadeli kısmı hariç) + kısa vadeli borçlar; nakit = nakit + kısa vadeli yatırımlar.
+    v5.62: `spec` = eigene Begriffsliste (IFRS); Begriffe werden zusammengeführt statt nur den längsten zu nehmen."""
     raw = {}
-    for m, names in _SEC_BS_SERIES.items():
+    for m, names in (spec or _SEC_BS_SERIES).items():
         best = {}
         for nm in names:
             arr = (((gaap.get(nm) or {}).get("units") or {}).get("USD")) or []
@@ -4512,7 +4513,9 @@ def _sec_instant_series(gaap):
                 if prev is None or str(x.get("filed", "")) >= prev[1]:
                     cur[e] = (float(v), str(x.get("filed", "")))
             if len(cur) > len(best):
-                best = cur
+                best, cur = cur, best
+            for e, x in cur.items():            # v5.62: fehlende Stichtage aus den übrigen Begriffen
+                best.setdefault(e, x)
         raw[m] = {e: v for e, (v, _) in best.items()}
     out = {}
     if raw.get("assets"):
@@ -4588,30 +4591,88 @@ def get_sec_quarterly(t):
     return out
 
 
+# v5.62 (Besitzer: mehr Historie, z. B. IREN): IFRS-Begriffe — ausländische Emittenten (20-F) melden unter „ifrs-full“.
+#   Sie füllen nur Zeiträume, die unter US-GAAP fehlen (IREN: ältere Jahre als 20-F, ab FY2025 10-K).
+_SEC_Q_IFRS = {
+    "revenue": ["Revenue", "RevenueFromContractsWithCustomers"],
+    "gross": ["GrossProfit"],
+    "op_income": ["ProfitLossFromOperatingActivities"],
+    "net_income": ["ProfitLoss", "ProfitLossAttributableToOwnersOfParent"],
+    "eps": ["DilutedEarningsLossPerShare", "BasicAndDilutedEarningsLossPerShare", "BasicEarningsLossPerShare"],
+    "ocf": ["CashFlowsFromUsedInOperatingActivities"],
+    "capex": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "PurchaseOfPropertyPlantAndEquipment"],
+    "da": ["DepreciationAndAmortisationExpense",
+           "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss"],
+    "dil_shares": ["AdjustedWeightedAverageShares", "WeightedAverageShares"],
+}
+_SEC_BS_IFRS = {"assets": ["Assets"], "equity": ["Equity", "EquityAttributableToOwnersOfParent"],
+                "cash": ["CashAndCashEquivalents"], "ltd_nc": ["NoncurrentPortionOfNoncurrentBorrowings",
+                                                               "LongtermBorrowings"],
+                "ltd_c": ["CurrentPortionOfNoncurrentBorrowings", "CurrentBorrowings"]}
+
+
+def _sec_metric_series(nodes_list, metric):
+    """v5.62: alle Begriffe eines Kennzahl-Felds zusammenführen — der Begriff mit dem jüngsten Zeitraum ist die
+    Grundlage, ältere Zeiträume aus anderen Begriffen füllen Lücken (Firmen wechseln den Begriff, z. B. „Revenues“ →
+    „RevenueFromContractWithCustomer…“ 2018). Nur USD (EPS: USD/shares, Aktien: shares)."""
+    def collect(any_unit):
+        res = []
+        for nodes, names in nodes_list:
+            for nm in names:
+                node = nodes.get(nm)
+                if not node:
+                    continue
+                units = node.get("units") or {}
+                if metric == "eps":
+                    arr = units.get("USD/shares")
+                elif metric == "dil_shares":
+                    arr = units.get("shares")
+                else:
+                    arr = units.get("USD")
+                if not arr and any_unit:
+                    arr = next(iter(units.values()), None)
+                if not arr:
+                    continue
+                per = _sec_periods(arr)
+                if per:
+                    res.append(per)
+                    if any_unit:            # fremde Währung: nur ein Begriff, nichts mischen
+                        return res
+        return res
+    pers = collect(False) or collect(True)
+    if not pers:
+        return None
+    pers.sort(key=lambda p: max(e for _, e in p), reverse=True)
+    best = dict(pers[0])
+    for per in pers[1:]:
+        for k, v in per.items():
+            if k not in best:
+                best[k] = v
+    return best
+
+
 def _sec_facts_pack(js, cik):
     """companyfacts JSON → {'src','series','bs','instant','latest','cik'} (get_sec_quarterly ve ayna için ortak)."""
     out = {"src": "none", "series": {}}
-    gaap = (js.get("facts") or {}).get("us-gaap") or {}
+    facts = js.get("facts") or {}
+    gaap = facts.get("us-gaap") or {}
+    ifrs = facts.get("ifrs-full") or {}
     for metric, names in _SEC_Q_CONCEPTS.items():
-        best, best_end = None, ""
-        for nm in names:
-            node = gaap.get(nm)
-            if not node:
-                continue
-            units = node.get("units") or {}
-            arr = units.get("USD/shares") if metric == "eps" else (units.get("USD") or next(iter(units.values()), []))
-            if not arr:
-                continue
-            per = _sec_periods(arr)
-            last = max((e for _, e in per), default="")
-            if last > best_end:
-                best, best_end = per, last
+        best = _sec_metric_series([(gaap, names), (ifrs, _SEC_Q_IFRS.get(metric) or [])], metric)
         if best:
             out["series"][metric] = best
     try:
         out["bs"] = _sec_instant_series(gaap)
+        if ifrs:                              # v5.62: IFRS-Bilanz für Stichtage, die unter US-GAAP fehlen
+            ib = _sec_instant_series({("ifrs:" + k): v for k, v in ifrs.items()},
+                                     {m: ["ifrs:" + n for n in ns] for m, ns in _SEC_BS_IFRS.items()})
+            for m, ser in ib.items():
+                cur = out["bs"].setdefault(m, {})
+                for e, v in ser.items():
+                    cur.setdefault(e, v)
     except Exception:
-        out["bs"] = {}
+        out["bs"] = out.get("bs") or {}
     # ---- v4.0: bilanço kalemleri (son değer) + kapak sayfasındaki hisse sayısı + son dosyalama
     inst = {}
 
