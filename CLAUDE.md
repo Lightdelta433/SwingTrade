@@ -323,6 +323,17 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   header (`:has(.hdr-line) ~ *`), and after 140 ms a skeleton veil `#pulse-veil` ("Loading <page · symbol>") sits under
   the header; when the run ends the new page fades in as a whole (`preveal`, .36 s). Safety: reveal after 12 s (boot 8 s).
   Widget reruns (sliders, selects) are not veiled.
+- v5.64 (owner): Imprint shows both phone numbers (`IMPRINT_PHONES`, `tel:` links; a secrets `phone` is added if new).
+  `en.blend` winsorises: with ≥ 3 methods each counts at most 1.6× away from the weighted median (`capped`, shown under
+  the fair value as "Counted at most 1.6× …"); the table still shows the raw method value. DCF block only with a
+  computed DCF (last FCF > 0, `_dcf_ok`) — otherwise no card at all and Sensitivity takes the full width; with
+  positive FCF the card states it (`_fcf_line`: last FY FCF, FCF margin, SEC TTM). "Dividend Yield vs Its History" only
+  when the company pays (divst `d0`, cash-flow dividends or `f.dividends_paid` in the last 3 years) — also for
+  Defensive (overrides the v5.32 "always" rule for non-payers). P/E history: `_pe_hist` → `en.pe_series_ttm` (price ÷
+  TTM EPS of 4 reported quarters from `fiscal_quarters`, valid from quarter end + 40 days; else annual EPS incl. SEC
+  years; else old `pe_series`); band lines = 10th / 50th / 90th percentile of the shown series. Sidebar: the AI card
+  (`_AI_CARD`) and `_AI_SB_CSS` are part of the sidebar markdown block, `render_ai_launcher(card=False)`; Demo → IBKR
+  and IBKR → AI card are both 14 px.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
