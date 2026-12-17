@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.65"
+APP_VERSION = "5.66"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -311,10 +311,48 @@ def _smooth_pan(fig, select=False):
     return fig
 
 
+def _no_overlap(fig):
+    """v5.66 (Besitzer: auf Valuation darf sich keine Schrift überlagern oder berühren) — für alle Charts mit Key
+    „v_…“: Balken-Beschriftungen „outside“ bekommen Platz nach oben / unten, werden nicht abgeschnitten und bei zu
+    wenig Platz ausgeblendet statt überlagert; eine waagerechte Legende über dem Plot wandert unter den Plot;
+    Beschriftungen (Annotationen) bekommen einen Hintergrund, damit Linien sie nicht berühren."""
+    try:
+        lay = fig.layout
+        bars = [t for t in fig.data if getattr(t, "type", "") == "bar" and getattr(t, "textposition", None) == "outside"
+                and t.text is not None and getattr(t, "orientation", None) != "h"]
+        if bars:
+            fig.update_traces(cliponaxis=False, textfont_size=10, selector=dict(type="bar"))
+            fig.update_layout(uniformtext=dict(minsize=8, mode="hide"))
+            if lay.yaxis.range is None:
+                ys = []
+                for t in fig.data:
+                    if getattr(t, "type", "") == "bar" and getattr(t, "yaxis", None) in (None, "y") and t.y is not None:
+                        ys += [float(v) for v in t.y if v is not None and en._ok(v)]
+                if ys:
+                    hi, lo = max(ys + [0.0]), min(ys + [0.0])
+                    span = (hi - lo) or abs(hi) or 1.0
+                    fig.update_layout(yaxis=dict(range=[lo - (0.16 * span if lo < 0 else 0.0), hi + 0.18 * span]))
+        lg = lay.legend
+        shown = [t for t in fig.data if t.showlegend is not False and t.name]
+        if lay.showlegend is not False and len(shown) >= 2 and (lg.orientation == "h") and \
+                (lg.y is None or lg.y >= 0.98):
+            mb = (lay.margin.b if lay.margin and lay.margin.b is not None else 30)
+            fig.update_layout(legend=dict(y=-0.14, yanchor="top", x=0, xanchor="left"), margin=dict(b=mb + 34))
+        bg = "rgba(255,255,255,.85)" if LIGHT else "rgba(10,11,13,.82)"
+        for a in (lay.annotations or ()):
+            if a.bgcolor is None:
+                a.bgcolor = bg
+    except Exception:
+        pass
+    return fig
+
+
 def plot(fig, config=None, key=None, select=False):
     """Plotly grafiği. select=True: tıklanan noktayı döndürür (Streamlit ≥ 1.35)."""
     if LIGHT:
         fig = _light_fig(fig)
+    if key and str(key).startswith("v_"):
+        fig = _no_overlap(fig)
     fig = _smooth_pan(fig, select)
     kw = {}
     if select and _HAS_SELECT:
@@ -4894,6 +4932,58 @@ def _scatter_pts(sym, vals, peers, gk, pk):
     return pts
 
 
+def _label_slots(pts, sizes, xs, ys, height, plot_w=460.0):
+    """v5.66 (Besitzer: keine überlappenden Schriften): für jeden Punkt die erste Beschriftungsposition (rechts,
+    links, oben, unten, schräg), deren Textkasten weder einen anderen Kasten noch einen fremden Kreis berührt.
+    Pixel werden aus denselben Achsenbereichen geschätzt wie die Logos in peer_scatter."""
+    xr = (max(xs) - min(xs)) or 10.0
+    yr = (max(ys) - min(ys)) or 10.0
+    x_lo, x_hi = min(xs) - xr * 0.12, max(xs) + xr * 0.22
+    y_lo, y_hi = min(ys) - yr * 0.16, max(ys) + yr * 0.16
+    ph = max(120.0, height - 44.0)
+    cx = [(x - x_lo) / (x_hi - x_lo) * plot_w for x in xs]
+    cy = [(y_hi - y) / (y_hi - y_lo) * ph for y in ys]
+    circles = [(cx[i], cy[i], sizes[i] / 2.0 + 2) for i in range(len(pts))]
+    placed, out = [], []
+    order = sorted(range(len(pts)), key=lambda i: -sizes[i])
+
+    def box(i, pos):
+        w, h = 7.2 * len(str(pts[i][0])) + 6, 15.0
+        r = sizes[i] / 2.0 + 3
+        x, y = cx[i], cy[i]
+        return {"middle right": (x + r, y - h / 2, x + r + w, y + h / 2),
+                "middle left": (x - r - w, y - h / 2, x - r, y + h / 2),
+                "top center": (x - w / 2, y - r - h, x + w / 2, y - r),
+                "bottom center": (x - w / 2, y + r, x + w / 2, y + r + h),
+                "top right": (x + r * 0.7, y - r * 0.7 - h, x + r * 0.7 + w, y - r * 0.7),
+                "bottom right": (x + r * 0.7, y + r * 0.7, x + r * 0.7 + w, y + r * 0.7 + h),
+                "top left": (x - r * 0.7 - w, y - r * 0.7 - h, x - r * 0.7, y - r * 0.7),
+                "bottom left": (x - r * 0.7 - w, y + r * 0.7, x - r * 0.7, y + r * 0.7 + h)}[pos]
+
+    def hits(bx, i):
+        for b2 in placed:
+            if not (bx[2] + 2 < b2[0] or b2[2] + 2 < bx[0] or bx[3] + 1 < b2[1] or b2[3] + 1 < bx[1]):
+                return True
+        for j, (x, y, r) in enumerate(circles):
+            if j == i:
+                continue
+            nx, ny = min(max(x, bx[0]), bx[2]), min(max(y, bx[1]), bx[3])
+            if (nx - x) ** 2 + (ny - y) ** 2 < r * r:
+                return True
+        return bx[0] < 0 or bx[2] > plot_w + 36 or bx[1] < -4 or bx[3] > ph + 4
+    res = {}
+    for i in order:
+        best = "middle right"
+        for pos in ("middle right", "middle left", "top center", "bottom center", "top right", "bottom right",
+                    "top left", "bottom left"):
+            if not hits(box(i, pos), i):
+                best = pos
+                break
+        placed.append(box(i, best))
+        res[i] = best
+    return [res[i] for i in range(len(pts))]
+
+
 def peer_scatter(sym, vals, peers, height=300):
     """Büyüme / çarpan haritası — çizginin üstü büyümesine göre pahalı. v5.44: ileri EPS büyümesi × ileri F/K için
     yeterli değer yoksa yedek eksenler gelir büyümesi × P/S (aynı mantık). Dönüş: (fig, mod) ya da (None, None)."""
@@ -4917,8 +5007,9 @@ def peer_scatter(sym, vals, peers, height=300):
         fig.add_trace(go.Scatter(x=[x0, x1], y=[sl * x0 + ic, sl * x1 + ic], mode="lines",
                                  line=dict(color=ACCENT, width=1.2, dash="dash"),
                                  hoverinfo="skip", showlegend=False))
+    tpos = _label_slots(pts, sizes, xs, ys, height)           # v5.66: Tickerbeschriftungen ohne Überlappung
     fig.add_trace(go.Scatter(
-        x=xs, y=ys, mode="markers+text", text=[p[0] for p in pts], textposition="middle right",
+        x=xs, y=ys, mode="markers+text", text=[p[0] for p in pts], textposition=tpos,
         textfont=dict(color=TXT, size=11),
         marker=dict(size=sizes, color=cols, opacity=[0.6 if p[4] else 0.97 for p in pts],
                     line=dict(width=[2.5 if p[0] == sym else 1 for p in pts],
@@ -5039,8 +5130,9 @@ def fair_path_chart(path, px, price, qp=None, sel_fy=None, sel_q=None, height=32
     fig.add_annotation(x=0, xref="paper", y=price, yanchor="bottom", xanchor="left", showarrow=False,
                        text=f"today {tr(price)}", font=dict(color=MUT, size=10), bgcolor="rgba(10,11,13,.8)")
     # v5.65 (Besitzer): Legende unter dem Chart, damit sie nicht mit „earnings peak“ / Titeln kollidiert
-    fig = _layout(fig, height + 30, legend=True, margin=dict(l=4, r=10, t=14, b=54))
-    fig.update_layout(legend=dict(orientation="h", y=-0.1, yanchor="top", x=0, font=dict(size=11)))   # nach _layout!
+    fig = _layout(fig, height + 40, legend=True, margin=dict(l=4, r=10, t=14, b=66))
+    # nach _layout! v5.66: etwas tiefer, damit die Legende die Jahreszahlen der x-Achse nicht berührt
+    fig.update_layout(legend=dict(orientation="h", y=-0.17, yanchor="top", x=0, font=dict(size=11)))
     return fig
 
 
@@ -13970,6 +14062,32 @@ def _divst_live(b, sym):
     return ds2 or ds, why
 
 
+def _pays_dividend(sym, divst, r, f):
+    """v5.66: zahlt die Firma ihren Aktionären Dividende?
+    1) Dividenden-Statistik mit laufender Zahlung (`d0` > 0) → ja.
+    2) Dividenden-Ereignisse aus den Kursdaten: Zahlung in den letzten 24 Monaten → ja; echte Antwort ohne ein einziges
+       Ereignis → nein (auch wenn im Cashflow etwas steht, z. B. Vorzugsdividenden vor dem Börsengang).
+    3) Nur wenn die Kursdaten nicht antworten: Dividenden im Cashflow der letzten 2 Jahre."""
+    if ((divst or {}).get("d0") or 0) > 0:
+        return True
+    try:
+        divs = md.get_dividends(sym)
+    except Exception:
+        divs = None
+    if divs is not None and divs.attrs.get("src") == "real":
+        if len(divs) == 0:
+            return False
+        try:
+            last = pd.Timestamp(divs.index.max())
+            if last.tzinfo is not None:
+                last = last.tz_localize(None)
+            return (pd.Timestamp.now() - last).days <= 730 and float(divs.iloc[-8:].sum()) > 0
+        except Exception:
+            return True
+    dv_f = [x for x in ((f or {}).get("dividends_paid") or [])[-2:] if en._ok(x) and abs(x) > 0]
+    return bool(dv_f) or (en._ok((r or {}).get("dividends")) and abs(r["dividends"]) > 0)
+
+
 def _div_card(divst, div_why, b):
     """v5.34: Karte „Dividend Yield vs Its History“ (alle Modelltypen) — ohne Daten mit dem Grund statt leer."""
     ds = divst or {}
@@ -14087,25 +14205,18 @@ def render_value_model(b, sym):
     # Dividende zahlt (vorher nur bei „Defensive“; Apple wechselte auf Auto → Capital Intensive und der Chart verschwand)
     # v5.64 (Besitzer): ohne Dividende (keine Zahlung in den Kursdaten, im Cashflow oder in den Jahreszahlen) fällt die
     #   Karte ganz weg — auch bei „Defensive“; zahlt die Firma, bleibt sie wie bisher (mit Begründung, wenn Daten fehlen)
-    dv_f = [x for x in ((f or {}).get("dividends_paid") or [])[-3:] if en._ok(x) and abs(x) > 0]
-    pays = ((divst or {}).get("d0") or 0) > 0 or (en._ok(r.get("dividends")) and abs(r["dividends"]) > 0) or bool(dv_f)
-    if pays:
+    # v5.66 (Besitzer, z. B. CRWV): entscheidend sind echte Dividenden-Zahlungen an Aktionäre — Cashflow-Posten allein
+    #   (z. B. Vorzugsaktien vor dem Börsengang) zählen nicht, wenn die Kursdaten sicher keine Dividende zeigen
+    if _pays_dividend(ACTIVE, divst, r, f):
         _div_card(divst, div_why, b)
     # tipe özel grafik
+    # v5.66 (Besitzer): Karte „Cycle Position & Timing“ entfernt — Price Cycles steht allein in voller Breite
     if vt == "cyclical" and b.get("wk") is not None and len(b["wk"]) > 60:     # v5.65: nur mit genug Kurshistorie
-        c5, c6 = st.columns([1, 1.35], gap="medium")
-        with c5:
-            with st.container(border=True):
-                H(timing_html(b.get("timing")))
-        with c6:
-            with st.container(border=True):
-                H('<div class="panel-title">Price Cycles</div><div class="muted small">Weekly closes (log scale) · '
-                  'past peaks and troughs · orange band: estimated window for the next turn (purple: earnings-path '
-                  'window when the two disagree)</div>')
-                if b.get("wk") is not None and len(b["wk"]) > 60:
-                    plot(cycle_fig(b["wk"], b.get("timing")), key="v_type")
-                else:
-                    H('<div class="muted">Not enough price history.</div>')
+        with st.container(border=True):
+            H('<div class="panel-title">Price Cycles</div><div class="muted small">Weekly closes (log scale) · '
+              'past peaks and troughs · orange band: estimated window for the next turn (purple: earnings-path '
+              'window when the two disagree)</div>')
+            plot(cycle_fig(b["wk"], b.get("timing")), key="v_type")
     elif vt == "capital":
         with st.container(border=True):
             H('<div class="panel-title">Profits vs Debt</div><div class="muted small">EBITDA and total debt by '

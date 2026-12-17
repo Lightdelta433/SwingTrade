@@ -350,6 +350,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   4 pts, 85 % of the start growth for 3 years then linear fade to terminal; `realistic=False` only inside
   `reverse_dcf`; app: start FCF via `en.dcf_start_fcf` (last year > 1.5× the 3-year median → average of both), growth
   halfway to revenue growth when EPS growth is > 10 pts above it. All method DCFs use the realistic version too.
+- v5.66 (owner): the "Cycle Position & Timing" card is removed (`timing_html` no longer rendered; Price Cycles stands
+  alone, full width). Dividend card only via `_pays_dividend`: `divst.d0` > 0, or dividend events in the price data in
+  the last 24 months; a real price-data answer with no event = no dividend even if the cash flow shows dividends (e.g.
+  CRWV preferred dividends before the IPO); cash-flow dividends count only when the price data did not answer.
+  No overlapping text on Valuation: `plot()` runs `_no_overlap` for every key starting with "v_" (outside bar labels get
+  headroom, `cliponaxis=False`, `uniformtext` hide; a horizontal legend above the plot moves below it, + 34 px bottom
+  margin; annotations get a background box). `peer_scatter` places ticker labels with `_label_slots` (first free slot
+  of 8 around each circle, estimated in pixels). Value Path legend at y −0.17.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
