@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.64"
+ENGINE_VERSION = "5.65"
 NAN = float("nan")
 
 
@@ -3222,17 +3222,48 @@ def value_sensitivity(price, eps_last, est, cfg, rows_vals, mults, years=5):
     return {"key": key, "rows": list(rows_vals), "multiples": list(mults), "grid": grid, "years": years}
 
 
-def dcf(fcf0, shares, growth_pct, years=10, discount=9.0, terminal=2.5, net_debt=0.0):
-    """İndirgenmiş nakit akışı: büyüme uç değere doğru azalarak gider."""
+DCF_G_CAP = 25.0        # v5.65: höchstes Startwachstum im DCF (%) — darüber dominiert eine Annahme das Ergebnis
+DCF_R_MIN = 8.0         # v5.65: kleinster Diskontsatz (%) für Aktien
+DCF_SPREAD_MIN = 4.0    # v5.65: Diskontsatz mindestens 4 Punkte über dem ewigen Wachstum
+
+
+def dcf_start_fcf(fcfs):
+    """v5.65: Start-Cashflow normalisiert — liegt das letzte Jahr mehr als 1,5× über dem Median der letzten 3 positiven
+    Jahre (Einmaleffekt), zählt der Mittelwert aus beiden. Rückgabe (fcf0, normalisiert?)."""
+    xs = [float(x) for x in (fcfs or []) if _ok(x)]
+    if not xs:
+        return NAN, False
+    last = xs[-1]
+    pos = [x for x in xs[-3:] if x > 0]
+    if last > 0 and len(pos) >= 2:
+        med = float(np.median(pos))
+        if last > 1.5 * med:
+            return (last + med) / 2.0, True
+    return last, False
+
+
+def dcf(fcf0, shares, growth_pct, years=10, discount=9.0, terminal=2.5, net_debt=0.0, realistic=True):
+    """İndirgenmiş nakit akışı: büyüme uç değere doğru azalarak gider.
+    v5.65 (Besitzer: realistischer): Startwachstum ≤ DCF_G_CAP %, Diskontsatz ≥ DCF_R_MIN % und ≥ ewiges Wachstum +
+    DCF_SPREAD_MIN Punkte; das Wachstum hält in den ersten 3 Jahren 85 % des Startwerts und fällt dann linear auf das
+    ewige Wachstum. `realistic=False` nur für den reverse DCF (dort wird das Wachstum gesucht)."""
     if not (_ok(fcf0) and _ok(shares)) or shares <= 0 or fcf0 <= 0:
         return None
+    g_in = growth_pct if _ok(growth_pct) else 5.0
+    if realistic:
+        g_in = min(g_in, DCF_G_CAP)
+        discount = max(float(discount), DCF_R_MIN, float(terminal) + DCF_SPREAD_MIN)
     r, t = discount / 100.0, terminal / 100.0
     if r <= t:
         r = t + 0.02
-    g0 = max(-0.1, min(0.5, (growth_pct if _ok(growth_pct) else 5.0) / 100.0))
+    g0 = max(-0.1, min(0.5, g_in / 100.0))
     pv, fcf = 0.0, float(fcf0)
     for k in range(1, int(years) + 1):
-        gk = g0 + (t - g0) * (k - 1) / max(1, years - 1)     # büyüme kademeli olarak uç değere iner
+        if realistic:
+            hold, g1 = 3, g0 * 0.85
+            gk = g1 if k <= hold else g1 + (t - g1) * (k - hold) / max(1, years - hold)
+        else:
+            gk = g0 + (t - g0) * (k - 1) / max(1, years - 1)     # büyüme kademeli olarak uç değere iner
         fcf *= (1 + gk)
         pv += fcf / ((1 + r) ** k)
     tv = fcf * (1 + t) / (r - t)
@@ -3246,8 +3277,9 @@ def reverse_dcf(price, fcf0, shares, years=10, discount=9.0, terminal=2.5, net_d
     """Bugünkü fiyat hangi büyümeyi fiyatlıyor? (ikiye bölerek çözülür)"""
     if not (_ok(price) and _ok(fcf0) and _ok(shares)) or price <= 0 or fcf0 <= 0 or shares <= 0:
         return None
+    discount = max(float(discount), DCF_R_MIN, float(terminal) + DCF_SPREAD_MIN)   # v5.65: wie im DCF
     lo, hi = -20.0, 45.0
-    f = lambda g: (dcf(fcf0, shares, g, years, discount, terminal, net_debt) or {}).get("value", NAN)
+    f = lambda g: (dcf(fcf0, shares, g, years, discount, terminal, net_debt, realistic=False) or {}).get("value", NAN)
     vlo, vhi = f(lo), f(hi)
     if not (_ok(vlo) and _ok(vhi)):
         return None
