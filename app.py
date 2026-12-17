@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.62"
+APP_VERSION = "5.63"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -4364,8 +4364,10 @@ def value_bundle(sym, token, peer_ovr=()):
     elif f and len(f["revenue"]) >= 2 and en._ok(f["revenue"][-1]) and en._ok(f["revenue"][-2]) and f["revenue"][-2] > 0:
         g_rev = (f["revenue"][-1] / f["revenue"][-2] - 1) * 100
     g_rev = max(-5.0, min(cap_hi, g_rev)) if en._ok(g_rev) else 6.0
-    eps_last = next((x for x in (an.get("eps_last_fy"), d.get("eps"), (f["eps"][-1] if f else None))
-                     if en._ok(x)), None)
+    # v5.63 (Besitzer: AMZN zeigte „No reported EPS“): EPS des letzten Geschäftsjahres über eine Kette von Quellen —
+    #   Yahoo-Analyst (yearAgoEps), Yahoo-Kurs-Info, Jahresabschluss (letzter gültiger Wert bzw. Nettogewinn ÷ Aktien),
+    #   SEC 10-K (letzter Jahreszeitraum), Summe der letzten 4 gemeldeten Quartale, Kurs ÷ KGV. Nur echte Zahlen.
+    eps_last = _eps_last_chain(sym, d, an, f, vals, basis)
     dcfv = rdcf = None
     wacc = round(wc["wacc"], 2)
     if f and en._ok(f["fcf"][-1]) and en._ok(f["shares"][-1]) and f["fcf"][-1] > 0:
@@ -4383,6 +4385,51 @@ def value_bundle(sym, token, peer_ovr=()):
             "px": px.tail(1300) if px is not None else None,
             "bench": bench.tail(1300) if bench is not None else None,
             "pe_ser": en.pe_series(px.tail(1300), f) if (f and px is not None) else None}
+
+
+def _eps_last_chain(sym, d, an, f, vals, basis):
+    """v5.63: EPS des letzten abgeschlossenen Geschäftsjahres (oder TTM) aus der ersten Quelle, die eine Zahl hat."""
+    an, d, f = an or {}, d or {}, f or {}
+
+    def ok(x):
+        return en._ok(x) and abs(float(x)) < 1e5
+    for x in (an.get("eps_last_fy"), d.get("eps"), an.get("trailing_eps")):
+        if ok(x):
+            return float(x)
+    eps_ = f.get("eps") or []
+    if eps_ and ok(eps_[-1]):
+        return float(eps_[-1])
+    ni_, sh_ = (f.get("net_income") or [None])[-1:], (f.get("shares") or [None])[-1:]
+    if ni_ and sh_ and en._ok(ni_[0]) and en._ok(sh_[0]) and sh_[0] > 0:
+        return float(ni_[0]) / float(sh_[0])
+    try:                                      # SEC: jüngster Jahreszeitraum (10-K / 20-F)
+        ser = (md.get_sec_quarterly(sym) or {}).get("series") or {}
+        ann = []
+        for k, v in (ser.get("eps") or {}).items():
+            a_, b_ = pd.Timestamp(k[0]), pd.Timestamp(k[1])
+            if 340 <= (b_ - a_).days <= 380 and ok(v):
+                ann.append((b_, float(v)))
+        if ann and (pd.Timestamp.now() - max(ann)[0]).days < 600:
+            return max(ann)[1]
+    except Exception:
+        pass
+    try:                                      # Summe der letzten 4 gemeldeten Quartale (TTM)
+        rows = [r for r in (md.get_quarterly(sym) or {}).get("q") or [] if ok(r.get("eps"))]
+        rows.sort(key=lambda r: pd.Timestamp(r["end"]))
+        if len(rows) >= 4 and (pd.Timestamp(rows[-1]["end"]) - pd.Timestamp(rows[-4]["end"])).days <= 300:
+            return float(sum(r["eps"] for r in rows[-4:]))
+    except Exception:
+        pass
+    v_ = (vals or {}).get(sym) or {}
+    pe_ = next((x for x in (d.get("pe"), v_.get("pe")) if en._ok(x) and x > 0), None)
+    if pe_ and en._ok(d.get("last")) and d["last"] > 0:
+        return float(d["last"]) / float(pe_)
+    b_ = (basis or {}).get("items") or {}
+    ni, sh = (b_.get("ni_ttm") or {}), (b_.get("dil_shares") or b_.get("shares_out") or {})
+    niv, shv = (ni.get("val") if isinstance(ni, dict) else ni), (sh.get("val") if isinstance(sh, dict) else sh)
+    if en._ok(niv) and en._ok(shv) and shv > 0:
+        return float(niv) / float(shv)
+    return None
 
 
 MULT_MODES = ["Today's market multiple", "Peers' forward P/E median", "Own P/E median", "Manual"]
@@ -14052,8 +14099,9 @@ def render_value_future(b):
         if b.get("dhist") else 'Analyst EPS estimates → cycle → forward multiple · three scenarios. ')
       + 'This path assumes the market keeps pricing the stock the way it does today, so it is shown for reference '
         'and not used in the blended fair value.</div>')
-    if not en._ok(b.get("eps_last")):
+    if not en._ok(b.get("eps_last")) and not b.get("dhist"):
         # v5.62: kein EPS → trotzdem DCF und reverse DCF zeigen (Bereich bleibt für jede Aktie gefüllt)
+        # v5.63: nur wenn weder EPS noch Jahresabschlüsse für das Treibermodell da sind
         with st.container(border=True):
             H('<div class="panel-title">Value Path</div><div class="muted">No reported EPS for this company yet, so '
               'the earnings path cannot be built — the cash-flow view below still applies.</div>')

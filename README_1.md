@@ -1,4 +1,17 @@
-# Pulse — Market Dashboard (Streamlit) · v5.62 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.63 · Backtest Lab v1.8
+
+## Neu in v5.63 (Deutsch) — Value Path findet EPS zuverlässig, ruhiges Umschalten
+
+**Dateien:** `app.py`, `pulse_fx.js`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+* Value Path (z. B. Amazon): Das EPS des letzten Geschäftsjahres kommt jetzt über eine Kette echter Quellen —
+  Yahoo-Analysten, Yahoo-Kursdaten, Jahresabschluss, SEC 10-K, Summe der letzten vier Quartale, Kurs ÷ KGV, SEC
+  Nettogewinn ÷ Aktien. Damit erscheinen Model Settings, Value-Path-Chart (Bear / Base / Bull / quarterly / Price),
+  Year by Year und EPS (fiscal year) wieder. Der Hinweis „No reported EPS“ kommt nur noch, wenn weder EPS noch
+  Jahresabschlüsse vorhanden sind.
+* Ruhiges Umschalten: Beim Wechsel über Menü, Watchlist-Chips oder Links (und beim ersten Aufbau) verschwinden alte
+  Inhalte sofort; nach 0,14 s zeigt ein schlichter Ladezustand (Skelett-Karten, „Loading Valuation · AMZN“) unter
+  dem Header. Ist die Seite fertig, blendet sie als Ganzes ein — keine fremden Symbole, keine halben Zwischenstände.
 
 ## Neu in v5.62 (Deutsch) — Value Path & DCF für alle Aktien, mehr Historie, Seasonality immer gefüllt
 

@@ -7,7 +7,7 @@
  * Kindknoten einfügen oder entfernen); alles, was versteckt wird, kommt spätestens über den CSS-Rückfall zurück.
  */
 (function () {
-  var VER = "5.57";
+  var VER = "5.63";
   var W = window, D = document;
   if (W.__pulseFx && W.__pulseFx.v === VER) return;
   if (W.__pulseFx && W.__pulseFx.stop) { try { W.__pulseFx.stop(); } catch (e) {} }
@@ -234,6 +234,113 @@
     st.textContent = ".lenis.lenis-smooth{scroll-behavior:auto!important}" +
       ".lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}.lenis.lenis-stopped{overflow:hidden}";
     D.head.appendChild(st);
+  }
+
+  // ---------- v5.63 (Besitzer: ruhigeres Umschalten): Seitenwechsel über interne Links (`body.pnav` aus _NAV_JS) und
+  //   der erste Aufbau zeigen unter dem Header einen kurzen, sauberen Ladezustand (Skelett-Karten + Ziel) statt alter
+  //   Symbole oder halb gebauter Seiten; ist der Lauf fertig, blendet die neue Seite als Ganzes ein. Sicherheitsnetz:
+  //   spätestens nach 12 s wird aufgedeckt. Kurze Läufe (< 140 ms) zeigen keine Karte.
+  function appEl() { return D.querySelector('[data-testid="stApp"]'); }
+  function runState() { var a = appEl(); return a ? a.getAttribute("data-test-script-state") : null; }
+  var calm = { on: false, t0: 0, veil: null, showT: null, maxT: null, label: "" };
+  function veilEl() {
+    if (calm.veil && calm.veil.isConnected) return calm.veil;
+    var v = D.createElement("div");
+    v.id = "pulse-veil";
+    v.setAttribute("aria-hidden", "true");
+    v.innerHTML = '<div class="pv-in"><div class="pv-top"><span class="pv-dot"></span><span class="pv-lab"></span></div>' +
+      '<div class="pv-row"><i style="width:58%"></i><i style="width:36%"></i></div>' +
+      '<div class="pv-grid"><b></b><b></b><b></b></div><div class="pv-row"><i style="width:84%"></i></div>' +
+      '<div class="pv-grid two"><b></b><b></b></div></div>';
+    D.body.appendChild(v);
+    calm.veil = v;
+    return v;
+  }
+  function placeVeil(v) {
+    var hdr = D.querySelector(".hdr-line"), main = D.querySelector('[data-testid="stMain"]');
+    var top = hdr ? Math.max(0, hdr.getBoundingClientRect().bottom + 8) : 80;
+    var r = main ? main.getBoundingClientRect() : { left: 0, width: W.innerWidth };
+    v.style.top = Math.round(top) + "px";
+    v.style.left = Math.round(r.left) + "px";
+    v.style.width = Math.round(r.width) + "px";
+  }
+  function calmLabel() {
+    try {
+      var q = new URLSearchParams(W.location.search);
+      var sec = q.get("sec") || "Markets", sym = q.get("sym") || "";
+      return sec + (sym && /Valuation|Markets|Short/.test(sec) ? " · " + sym : "");
+    } catch (e) { return ""; }
+  }
+  function calmStart() {
+    if (calm.on) return;
+    calm.on = true; calm.t0 = Date.now();
+    D.body.classList.add("pcalm");
+    D.body.classList.remove("preveal");
+    clearTimeout(calm.showT); clearTimeout(calm.maxT);
+    calm.showT = setTimeout(function () {             // nur wenn der Lauf spürbar dauert
+      if (!calm.on) return;
+      var v = veilEl(); placeVeil(v);
+      v.querySelector(".pv-lab").textContent = "Loading " + calmLabel();
+      v.classList.add("on");
+    }, 140);
+    calm.maxT = setTimeout(calmEnd, 12000);
+  }
+  function calmEnd() {
+    if (!calm.on) return;
+    calm.on = false;
+    clearTimeout(calm.showT); clearTimeout(calm.maxT);
+    // zwei Frames + kurze Pause, damit Charts / iframes ihre Größe haben, dann alles zusammen einblenden
+    W.requestAnimationFrame(function () {
+      W.requestAnimationFrame(function () {
+        setTimeout(function () {
+          D.body.classList.add("preveal");
+          D.body.classList.remove("pcalm");
+          if (calm.veil) calm.veil.classList.remove("on");
+          setTimeout(function () { D.body.classList.remove("preveal"); }, 420);
+        }, 90);
+      });
+    });
+  }
+  var bodyMo = new MutationObserver(function () {
+    var nav = D.body.classList.contains("pnav");
+    if (nav && !calm.on) calmStart();
+    else if (!nav && calm.on && calm.src === "nav") calmEnd();
+  });
+  bodyMo.observe(D.body, { attributes: true, attributeFilter: ["class"] });
+  FX.obs.push(bodyMo);
+  var _cs = calmStart;
+  calmStart = function () { calm.src = "nav"; _cs(); };
+  // erster Aufbau: läuft das Skript gerade (erste Seite), ruhig verdecken, bis es fertig ist (max. 8 s)
+  if (!FX.booted && runState() === "running" && !RM) {
+    FX.booted = true;
+    _cs(); calm.src = "boot";
+    var bootT = setInterval(function () {
+      if (runState() !== "running" || Date.now() - calm.t0 > 8000) { clearInterval(bootT); if (calm.src === "boot") calmEnd(); }
+    }, 90);
+  }
+  if (!D.getElementById("pulse-calm-css")) {
+    var cs = D.createElement("style"); cs.id = "pulse-calm-css";
+    cs.textContent =
+      'body.pcalm [data-testid="stElementContainer"]:has(.hdr-line)~*{opacity:0!important;transition:opacity .14s ease!important;' +
+      'pointer-events:none}' +
+      'body.preveal [data-testid="stElementContainer"]:has(.hdr-line)~*{transition:opacity .36s ease!important}' +
+      '#pulse-veil{position:fixed;z-index:999990;pointer-events:none;opacity:0;transition:opacity .2s ease;padding:6px 3.2% 0}' +
+      '#pulse-veil.on{opacity:1}' +
+      '#pulse-veil .pv-in{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}' +
+      '#pulse-veil .pv-top{display:flex;align-items:center;gap:10px;font:600 12px/1.2 system-ui,-apple-system,sans-serif;' +
+      'letter-spacing:.14em;text-transform:uppercase;color:#9AA3B2}' +
+      '#pulse-veil .pv-dot{width:8px;height:8px;border-radius:50%;background:#10E39A;box-shadow:0 0 12px rgba(16,227,154,.7);' +
+      'animation:pvpulse 1.1s ease-in-out infinite}' +
+      '#pulse-veil .pv-row{display:flex;gap:12px}#pulse-veil .pv-row i,#pulse-veil .pv-grid b{display:block;border-radius:12px;' +
+      'background:linear-gradient(100deg,#0d1118 30%,#161d27 50%,#0d1118 70%);background-size:220% 100%;' +
+      'animation:pskel 1.6s ease-in-out infinite;border:1px solid rgba(255,255,255,.04)}' +
+      '#pulse-veil .pv-row i{height:14px}#pulse-veil .pv-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}' +
+      '#pulse-veil .pv-grid.two{grid-template-columns:1.4fr 1fr}#pulse-veil .pv-grid b{height:120px}' +
+      '#pulse-veil .pv-grid.two b{height:200px}' +
+      '@keyframes pvpulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}' +
+      '@keyframes pskel{from{background-position:120% 0}to{background-position:-20% 0}}' +
+      '@media (prefers-reduced-motion:reduce){#pulse-veil .pv-dot,#pulse-veil .pv-row i,#pulse-veil .pv-grid b{animation:none}}';
+    D.head.appendChild(cs);
   }
 
   // ---------- Takt: auf DOM-Änderungen von Streamlit reagieren (gebündelt)
