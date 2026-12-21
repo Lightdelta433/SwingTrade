@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.67"
+CHART_VERSION = "5.68"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -475,7 +475,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.67"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.68"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -1201,7 +1201,7 @@ def vault(ns, save=None, armed=False, key="pulse_vault"):
 #   Indexwert-Plakette 6 Uhr, beide außerhalb der Zeigerreichweite), Info-Karten mit Ortszeit / Zeitzone / Status /
 #   Live-Countdown, offizielle Feiertags- und Frühschluss-Kalender 2026–2027, Zeitleiste in Nutzer-Ortszeit mit
 #   Overlap-Zeilen (Frankfurt × London, London × New York).
-_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="10">
+_CLOCK_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-clock" content="11">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet"
@@ -1779,12 +1779,19 @@ html.rdy .inner{opacity:1;transition:opacity .28s ease}
     document.documentElement.classList.add("rdy");
   }
   function fitNow(){
-    fitRaf = 0; snap();
-    var w = document.getElementById("wrap"), h = Math.ceil(Math.max(w.getBoundingClientRect().height, w.scrollHeight)) + 2;
+    if (fitRaf) { cancelAnimationFrame(fitRaf); fitRaf = 0; }
+    snap();
+    var w = document.getElementById("wrap");
+    if (!w || w.clientWidth < 40) {          // v5.68: noch ohne Breite (iframe versteckt / Höhe 0) → vorläufige Höhe,
+      if (!lastH) { lastH = 760; send("streamlit:setFrameHeight", {height: 760}); }   // damit es sichtbar wird
+      return;
+    }
+    var h = Math.ceil(Math.max(w.getBoundingClientRect().height, w.scrollHeight)) + 2;
     if (h < 240) return;                                   // Zwischenzustand beim Umbau nie als Höhe senden
     if (Math.abs(h - lastH) > 1) { lastH = h; send("streamlit:setFrameHeight", {height: h}); }
   }
-  function fit(){ if (!fitRaf) fitRaf = requestAnimationFrame(fitNow); }
+  // v5.68: Chrome lässt requestAnimationFrame in versteckten / 0-hohen iframes nicht laufen → Zeit-Rückfall
+  function fit(){ if (fitRaf) return; fitRaf = requestAnimationFrame(fitNow); setTimeout(function(){ if (fitRaf) fitNow(); }, 150); }
   window.addEventListener("message", function(ev){
     var d = ev.data || {};
     if (d.type !== "streamlit:render") return;
@@ -1797,7 +1804,7 @@ html.rdy .inner{opacity:1;transition:opacity .28s ease}
   drawQuotes();
   requestAnimationFrame(frame);
   send("streamlit:componentReady", {apiVersion: 1});
-  snap(); setTimeout(fit, 60); setTimeout(fit, 400); setTimeout(fit, 1500);
+  snap(); fitNow(); setTimeout(fit, 60); setTimeout(fit, 400); setTimeout(fit, 1500); setTimeout(fit, 4000);
   setTimeout(function(){ document.documentElement.classList.add("rdy"); }, 900);   // Rückfall: nie unsichtbar bleiben
   window.addEventListener("orientationchange", function(){ setTimeout(fit, 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);

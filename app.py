@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.67"
+APP_VERSION = "5.68"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1054,8 +1054,10 @@ H("""
 .block-container{padding-top:3.2rem;padding-bottom:3rem;max-width:1520px}
 header[data-testid="stHeader"]{background:transparent}
 .pulse-anchor{height:0;scroll-margin-top:72px}
-div[data-testid="stElementContainer"]:has(iframe[height="0"]),
-.element-container:has(iframe[height="0"]){display:none}
+/* v5.68: unsichtbare Helfer-iframes (Höhe 0) ausblenden — aber nie die Uhr / Weltuhr: die messen ihre Höhe erst im
+   iframe; mit display:none hat Chrome dort keine Breite und keine Frames, die Uhr bliebe für immer unsichtbar */
+div[data-testid="stElementContainer"]:has(iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"])),
+.element-container:has(iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"])){display:none}
 .hdr{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
 .navbar{display:flex;gap:4px;flex-wrap:wrap}
@@ -1300,59 +1302,24 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdown"],
 .st-key-vhead [data-testid="stElementContainer"]:has(.vright) [data-testid="stMarkdownContainer"]{height:100%;margin-bottom:0 !important}
 /* v5.57 (Besitzer): Kacheln sitzen am unteren Rand (margin-top:auto; pulse_fx.js setzt die Höhe von .vright auf die
-   Zeilenhöhe), darüber füllt die Bühne .vhero den freien Platz: Aurora, Punktraster, Lichtstrahl, großer Name */
+   Zeilenhöhe), darüber steht der Firmenname. v5.68 (Besitzer): ruhig und sachlich — keine laufende Welle, kein
+   Aurora / Punktraster / Lichtstrahl, kein Glanz- oder Intro-Effekt; Name, Kürzel und Sektor · Branche bleiben. */
 .vright{display:flex;flex-direction:column;height:100%;gap:12px;--bc:#ECEEF1}
-.vright .vgrid{margin-top:auto;opacity:0;animation:vsafe .01s 2.4s forwards}
-.vhero{position:relative;flex:1 1 auto;min-height:170px;display:flex;flex-direction:column;justify-content:center;gap:12px;
- padding:22px 24px;border-radius:16px;overflow:hidden;isolation:isolate;
- background:linear-gradient(155deg,color-mix(in srgb,var(--bc) 10%,#07080b) 0%,#07080b 72%);
- border:1px solid color-mix(in srgb,var(--bc) 28%,transparent);
- box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 40px -18px color-mix(in srgb,var(--bc) 60%,transparent)}
-.vhero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
- background:radial-gradient(260px circle at var(--mx,-999px) var(--my,-999px),color-mix(in srgb,var(--bc) 20%,transparent),transparent 70%)}
-.vaur{position:absolute;inset:-35%;z-index:-3;pointer-events:none}
-.vaur i{position:absolute;width:62%;height:62%;border-radius:50%;opacity:.6;
- background:radial-gradient(circle closest-side,color-mix(in srgb,var(--bc) 42%,transparent),transparent)}
-.vaur i:nth-child(1){left:8%;top:12%}
-.vaur i:nth-child(2){left:44%;top:30%;opacity:.42}
-.vaur i:nth-child(3){left:22%;top:46%;opacity:.5;background:radial-gradient(circle closest-side,rgba(255,255,255,.09),transparent)}
-.vdots{position:absolute;inset:0;z-index:-2;pointer-events:none;opacity:.55;
- background-image:radial-gradient(rgba(255,255,255,.17) 1px,transparent 1.3px);background-size:18px 18px;
- -webkit-mask-image:radial-gradient(ellipse at 72% 38%,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at 72% 38%,#000 0%,transparent 70%)}
-.vbeam{position:absolute;left:0;right:0;top:0;height:1px;overflow:hidden;pointer-events:none}
-.vbeam::after{content:"";position:absolute;top:0;left:-40%;width:40%;height:100%;
- background:linear-gradient(90deg,transparent,var(--bc),#fff,var(--bc),transparent)}
-.vwave{position:absolute;left:0;bottom:0;width:200%;height:38%;z-index:-1;pointer-events:none;color:var(--bc);opacity:.55}
-.vsub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;font-weight:600;letter-spacing:.24em;
- text-transform:uppercase;color:color-mix(in srgb,var(--bc) 55%,#ECEEF1)}
+.vright .vgrid{margin-top:auto}
+.vhero{position:relative;flex:1 1 auto;min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:12px;
+ padding:22px 24px;border-radius:16px;overflow:hidden;background:#0B0D11;
+ border:1px solid color-mix(in srgb,var(--bc) 26%,#22262D)}
+.vsub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;font-weight:600;letter-spacing:.2em;
+ text-transform:uppercase;color:#A3ABB8}
 .vsub b{font-family:"SF Mono",ui-monospace,monospace;letter-spacing:.12em;padding:3px 9px;border-radius:999px;
- color:#0A0B0D;background:var(--bc);box-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent)}
-.vsub i{font-style:normal;opacity:.75}
+ color:#0A0B0D;background:var(--bc)}
+.vsub i{font-style:normal}
 .vname{font-family:"Didot","Bodoni 72","Playfair Display","Bodoni MT","Palatino Linotype",Georgia,serif;
  font-size:var(--fs,clamp(36px,5.2vw,78px));font-weight:700;line-height:1;letter-spacing:-.006em;color:var(--bc);
- perspective:700px;overflow-wrap:normal;word-break:keep-all;margin:0}
-.vname .vw{display:inline-block;white-space:nowrap;opacity:0;animation:vsafe .01s 2.4s forwards}
-.vname .vc{display:inline-block;color:var(--bc);transform-origin:50% 100%;will-change:auto;
- text-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent),0 0 46px color-mix(in srgb,var(--bc) 28%,transparent)}
-@keyframes vsafe{to{opacity:1}}
-@keyframes vcin{from{opacity:0;transform:translate3d(0,85%,0) rotateX(-78deg);filter:blur(12px)}
- to{opacity:1;transform:none;filter:blur(0)}}
-@keyframes vshine{0%,76%,100%{color:var(--bc);text-shadow:0 0 18px color-mix(in srgb,var(--bc) 55%,transparent),
- 0 0 46px color-mix(in srgb,var(--bc) 28%,transparent)}
- 84%{color:#FFFFFF;text-shadow:0 0 14px rgba(255,255,255,.75),0 0 40px var(--bc),0 0 80px color-mix(in srgb,var(--bc) 50%,transparent)}}
-@keyframes vaur{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(12%,-8%,0) scale(1.16)}
- 100%{transform:translate3d(-10%,7%,0) scale(.9)}}
-@keyframes vbeam{0%{transform:translateX(0)}55%,100%{transform:translateX(350%)}}
-@keyframes vwave{to{transform:translate3d(-50%,0,0)}}
-@media (prefers-reduced-motion:no-preference){
- .vaur i{animation:vaur 17s ease-in-out infinite alternate}
- .vaur i:nth-child(2){animation-duration:23s;animation-delay:-7s}
- .vaur i:nth-child(3){animation-duration:29s;animation-delay:-13s}
- .vbeam::after{animation:vbeam 5.5s cubic-bezier(.6,0,.4,1) infinite}
- .vwave{animation:vwave 22s linear infinite}
- .vname .vc{animation:vshine 7s ease-in-out infinite;animation-delay:calc(2.6s + var(--i,0) * 90ms)}}
-@media (prefers-reduced-motion:reduce){.vname .vw,.vright .vgrid{opacity:1;animation:none}}
-@media (max-width:900px){.vhero{min-height:140px;padding:18px}}
+ overflow-wrap:normal;word-break:keep-all;margin:0}
+.vname .vw{display:inline-block;white-space:nowrap}
+.vname .vc{color:var(--bc)}
+@media (max-width:900px){.vhero{min-height:130px;padding:18px}}
 .ptab{width:100%;border-collapse:collapse;font-size:12.5px}
 .ptab th{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#8D96A5;font-weight:700;
  padding:9px 8px;text-align:right;border-bottom:1px solid #22262D;white-space:nowrap}
@@ -5404,26 +5371,6 @@ _NAME_FIX = {"MSTR": "Strategy", "CRWV": "CoreWeave", "NBIS": "Nebius", "IREN": 
              "RKLB": "Rocket Lab", "SOFI": "SoFi"}
 
 
-def _vwave_svg():
-    """Ruhig laufende Kurslinie am unteren Rand der Namensbühne: zwei gleiche Perioden nebeneinander, CSS schiebt um
-    50 % — nahtlos, nur transform."""
-    pts = []
-    for x in range(0, 801, 8):
-        y = 34 - 11 * math.sin(2 * math.pi * x / 400) - 6 * math.sin(2 * math.pi * x * 3 / 400 + 1.1) \
-            - 3 * math.sin(2 * math.pi * x * 7 / 400 + .4)
-        pts.append(f"{x},{y:.1f}")
-    line = "M" + " L".join(pts)
-    return ('<svg class="vwave" viewBox="0 0 800 64" preserveAspectRatio="none" aria-hidden="true">'
-            '<defs><linearGradient id="vwg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" '
-            'stop-opacity=".28"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'
-            f'<path d="{line} L800,64 L0,64 Z" fill="url(#vwg)"/>'
-            f'<path d="{line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
-            '</svg>')
-
-
-_VWAVE = _vwave_svg()
-
-
 def _vname_html(nm):
     """Firmenname als Wörter / Buchstaben-Spans (.vw / .vc mit --i) für die Animation; Leerzeichen bleiben Umbruchstellen."""
     out, i = [], 0
@@ -5551,8 +5498,8 @@ def render_value_head(b, sym):
             if nm_.upper() == str(sym).upper():
                 nm_ = _NAME_FIX.get(str(sym).upper()) or _full_name((md.NAMES.get(sym) or ("",))[0], sym) or nm_
             sub_ = " · ".join(x for x in [d.get("sector"), d.get("industry")] if x)
+            # v5.68 (Besitzer): ohne laufende Welle und Deko-Ebenen — nur Name, Kürzel, Sektor · Branche
             H(f'<div class="vright" style="--bc:{_brand_color(sym)}"><div class="vhero">'
-              f'<div class="vaur"><i></i><i></i><i></i></div><div class="vdots"></div><div class="vbeam"></div>{_VWAVE}'
               f'<div class="vname" aria-label="{esc(nm_)}">{_vname_html(nm_)}</div>'
               f'<div class="vsub"><b>{esc(sym)}</b>{"<i>" + esc(sub_) + "</i>" if sub_ else ""}</div></div>'
               f'<div class="vgrid">' + "".join(
@@ -14079,13 +14026,13 @@ def _sb_hero(sym, d, sb):
     if g:
         stats += f'<div><div class="sb-k">Factor grade</div><div style="margin-top:3px">{_sb_g(g)}</div></div>'
     H(f'<div class="sb-hero" style="--bc2:{bc}38">'
-      f'<div style="display:flex;gap:18px;align-items:center;flex:1 1 420px;min-width:0">{avatar(sym, 66, d.get("name"))}'
+      f'<div style="display:flex;gap:18px;align-items:center;flex:1 1 360px;min-width:0">{avatar(sym, 66, d.get("name"))}'
       f'<div style="display:flex;flex-direction:column;gap:8px;min-width:0">'
       f'<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="sb-name">{esc(nm_)}</span>'
       f'<span class="sb-tick mono">{esc(sym)}</span></div>'
       f'<div class="sb-k" style="font-size:13px">{esc(meta)}</div>'
       f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(pills)}</div></div></div>'
-      f'<div style="flex:0 1 470px;display:flex;flex-direction:column;gap:14px;min-width:0">'
+      f'<div style="flex:0 1 430px;display:flex;flex-direction:column;gap:14px;min-width:0">'
       f'<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">'
       f'<div><div class="sb-k">{esc(px_when(sym, d))} · {esc(cur)}</div><div style="display:flex;align-items:baseline;'
       f'gap:10px"><span class="mono sb-price">{tr(d["last"], dec)}</span><span class="sb-pill" style="background:'
@@ -14467,7 +14414,7 @@ def _sb_fund(sym, nm, d, sb, lvl):
         tbl = (f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:10px">'
                f'<span class="sb-h">Edge vs competitors</span><span class="sb-k">Best value in each column in green · '
                f'peers: {esc(", ".join(list(pv)[:6]))}</span></div><div style="overflow-x:auto"><table class="sb-t" '
-               f'style="min-width:{560 + 60 * max(0, len(cols_) - 5)}px"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>')
+               f'style="min-width:{470 + 60 * max(0, len(cols_) - 5)}px"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>')
     adv, dis = _sb_adv(sym, own, pv, traits)
     side = ""
     if adv:
@@ -14481,7 +14428,7 @@ def _sb_fund(sym, nm, d, sb, lvl):
                  + "".join(f'<div class="sb-row" style="gap:8px;margin-bottom:8px">{_sbi("x", "#FDA4AF", 18, 2.5)}'
                            f'<span class="sb-txt">{esc(x)}</span></div>' for x in dis) + '</div>')
     if tbl or side:
-        H('<div class="sb-split">' + (_sb_card(tbl, 'style="flex:1.4 1 560px"') if tbl else "")
+        H('<div class="sb-split">' + (_sb_card(tbl, 'style="flex:1.5 1 500px"') if tbl else "")
           + (f'<div style="flex:1 1 320px;display:flex;flex-direction:column;gap:16px;min-width:0">{side}</div>' if side
              else "") + '</div>')
     if lvl == "Detailed":
@@ -14643,7 +14590,7 @@ def _sb_tech(sym, d, sb, lvl):
                    'symbol right now.</div>'))
         return
     dec = pdec(sym, d["last"])
-    c1, c2 = st.columns([2.3, 1], gap="medium")
+    c1, c2 = st.columns([2.05, 1], gap="medium")      # v5.68: rechte Spalte breiter (iPad wie Laptop)
     with c1:
         with st.container(key="sb_chartcard"):
             H(f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px"><span class="sb-h">Price, zones '
@@ -14670,19 +14617,22 @@ def _sb_tech(sym, d, sb, lvl):
             dist = "—" if role == "now" else pct(lv["dist"], 1)
             dcol = SOFT if role in ("now", "ma") else ("#FCA5A5" if lv["dist"] > 0 else "#6EE7B7")
             bg = 'background:rgba(236,238,241,.06);' if role == "now" else ""
-            nmx = lv["name"] + (" · " + ("held" if lv.get("status") == "held" else "untested")
-                                if role == "retest" else "")
-            tch = (f' <span class="sb-k">{lv["touches"]}×</span>' if lvl == "Detailed" and lv.get("touches") else "")
+            # v5.68: kompakt (iPad wie Laptop) — Name in einer Zeile, Zone klein darunter, rechts der Abstand
+            nmx = {"52-week high": "52W high", "52-week low": "52W low", "Price now": "Price"}.get(lv["name"], lv["name"])
+            if role == "retest":
+                nmx = "Retest · " + ("held" if lv.get("status") == "held" else "untested")
+            tch = (f' · {lv["touches"]}×' if lvl == "Detailed" and lv.get("touches") else "")
+            zl = "" if role == "now" else f'<span class="sb-z">{zone_}{tch}</span>'
             rows += (f'<tr><th scope="row" style="{bg}"><span style="display:inline-flex;align-items:center;gap:8px;'
-                     f'font-weight:{800 if role == "now" else 600};color:{"#C4B5FD" if role == "retest" else "#ECEEF1"}">'
-                     f'{mark}{esc(nmx)}</span>{tch}</th>'
-                     f'<td class="mono" style="text-align:right;white-space:nowrap;font-size:12.5px;{bg}">{zone_}</td>'
-                     f'<td class="mono" style="text-align:right;color:{dcol};{bg}">{dist}</td></tr>')
+                     f'white-space:nowrap;font-weight:{800 if role == "now" else 600};'
+                     f'color:{"#C4B5FD" if role == "retest" else "#ECEEF1"}">{mark}{esc(nmx)}</span>{zl}</th>'
+                     f'<td class="mono" style="text-align:right;white-space:nowrap;color:{dcol};{bg}">'
+                     f'{zone_ if role == "now" else dist}</td></tr>')
         H(_sb_card(f'<div class="sb-row" style="align-items:baseline;margin-bottom:6px"><span class="sb-h" style="flex:1">'
                    f'Levels &amp; zones</span><span class="sb-k">from {tr(d["last"], dec)}</span></div>'
-                   f'<table class="sb-t"><thead><tr><th scope="col" style="width:42%">Level</th><th scope="col" '
-                   f'style="width:38%;text-align:right">Zone</th><th scope="col" style="width:20%;text-align:right">Away</th>'
-                   f'</tr></thead><tbody>{rows}</tbody></table>', 'style="margin-bottom:16px"'))
+                   f'<table class="sb-t sb-lv"><thead><tr><th scope="col">Level · zone</th><th scope="col" '
+                   f'style="text-align:right">Away</th></tr></thead><tbody>{rows}</tbody></table>',
+                   'style="margin-bottom:16px"'))
         m_ = tech["macd"]
         mcol = {"Strong": UP, "Recovering": "#67E8F9", "Cooling": WARN, "Weak": DOWN}.get(tech["mom"], SOFT)
         zl_ = ("above" if m_["above0"] and m_["sig"] > 0 else "below" if (not m_["above0"]) and m_["sig"] < 0
@@ -15036,14 +14986,15 @@ def render_brief():
     sb = dict(sb, _px=(b or {}).get("px"))
     d = md.live_detail(sym, sb["d"])
     nm = _sb_hero(sym, d, sb)
-    t1, t2 = st.columns([2.5, 1.5], gap="small", vertical_alignment="center")
+    t1, t2 = st.columns([2.3, 1.7], gap="small", vertical_alignment="center")
     with t1:
         tab = seg("Brief tab", SB_TABS, "sb_tab", "Overview", fmt=lambda o: f"{SB_TAB_ICON[o]} {o}")
     with t2:
-        a1, a2, a3 = st.columns([2.4, 1, 1.6], gap="small", vertical_alignment="center")
+        a1, a2, a3 = st.columns([1.9, 0.7, 1.5], gap="small", vertical_alignment="center")
         with a1:
             if ai is not None:
-                st.button(f"Ask Pulse AI about {sym}", key="sb_ai", type="primary", icon=":material/auto_awesome:",
+                st.button("Ask Pulse AI", key="sb_ai", type="primary", icon=":material/auto_awesome:",
+                          help=f"Pulse AI explains {sym} from this brief",
                           on_click=_ai_open, args=(f"Explain {nm} ({sym}) for me from the Stock Brief: what the company "
                                                    f"does, its factor grades, the chart and the news — in simple words.",),
                           **_wkw(st.button))
@@ -15083,9 +15034,9 @@ def render_brief():
 _SB_CSS = """<style>
 .sb-eb{font:600 11px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em;color:#8FB0FF}
 .sb-card{background:#111317;border:1px solid #22262D;border-radius:18px;padding:18px 20px;box-sizing:border-box;min-width:0}
-.sb-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:16px}
-.sb-g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-bottom:16px}
-.sb-g5{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px}
+.sb-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,268px),1fr));gap:16px;margin-bottom:16px}
+.sb-g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-bottom:16px}
+.sb-g5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:14px}
 .sb-split{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch;margin-bottom:16px}
 .sb-h{font-size:16px;font-weight:700;color:#ECEEF1;line-height:1.3}
 .sb-k{font-size:12px;color:#8D96A5}
@@ -15156,7 +15107,10 @@ a.sb-nt:hover{color:#9DB8FF!important}
 .sb-xlogo{width:40px;height:40px;border-radius:11px;background:#000000;border:1px solid #2A2F37;display:flex;
   align-items:center;justify-content:center;font:800 19px 'Source Sans 3',sans-serif;color:#FFFFFF;flex:none}
 .sb-av{width:30px;height:30px;border-radius:50%;border:2px solid;flex:none}
-.sb-links{display:flex;gap:14px;justify-content:flex-end;flex-wrap:wrap;font-size:13px}
+.sb-links{display:flex;gap:12px;justify-content:flex-end;flex-wrap:nowrap;font-size:13px;white-space:nowrap}
+.sb-lv th,.sb-lv td{padding:7px 6px}
+.sb-lv .sb-z{display:block;font:500 12px 'JetBrains Mono',ui-monospace,monospace;color:#8D96A5;margin:2px 0 0 20px;
+  white-space:nowrap}
 .sb-skel i{display:block;height:12px;border-radius:6px;margin:10px 0;background:linear-gradient(90deg,#16191E,#22262D,#16191E);
   background-size:200% 100%;animation:sbsk 1.4s linear infinite}
 @keyframes sbsk{from{background-position:200% 0}to{background-position:-200% 0}}

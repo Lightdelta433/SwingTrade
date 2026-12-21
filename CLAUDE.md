@@ -377,6 +377,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `_sb_grok_poll` (fragment, 4 s). Without a key the X card shows Reddit / StockTwits / X counts from
   `get_market_pulse`. News summary `_sb_news_lines` asks Pulse AI as user "stock-brief" (not the users' daily limit),
   else newest headline per topic. Narrow screens (≤ 1100 px): chart / news columns stack (CSS `:has(.st-key-sb_…)`).
+- v5.68 (owner): Valuation head is calm — no running wave (`_VWAVE` removed), no aurora / dot grid / beam, no
+  shine, intro or hover magnet (overrides the v5.57 stage); `.vhero` keeps only the name (`_vname_html`, size fitted
+  by `pulse_fx.js` `fitName`), ticker pill and sector · industry. `pulse_fx.js` VER 5.68. World clock on laptops: the
+  global rule that hides element containers with `iframe[height="0"]` excludes `pulse_clock` / `pulse_radar` — a hidden
+  component iframe gets no width and no `requestAnimationFrame` in Chrome, so the clock never sent its height (Safari
+  was fine); `_CLOCK_HTML` (meta 11) `fit()` falls back to `setTimeout` and sends a provisional 760 px while it has no
+  width. Never hide a self-sizing component before it has measured itself. Stock Brief tablet layout: grids use
+  `minmax(min(100%, 268 / 200 / 150 px), 1fr)` so a 1366 px iPad with sidebar gets the same 3 columns as a laptop;
+  Technicals columns 2.05 : 1, levels table = name + zone below + distance (`.sb-lv`), peer table min-width 470 px.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
