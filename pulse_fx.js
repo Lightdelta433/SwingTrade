@@ -1,13 +1,13 @@
 /* Pulse FX (v5.57, Besitzer) — läuft im Hauptdokument der Streamlit-Seite (eingefügt über app._FX_JS).
- * - GSAP (cdn.jsdelivr.net, gsap 3.15.1): Intro des Firmennamens in der Valuation-Kopfkarte (Buchstaben steigen
- *   mit Unschärfe auf), Kacheln gestaffelt, Magnet-Effekt unter der Maus, Scroll-Reveal für Charts und Karten.
+ * - GSAP (cdn.jsdelivr.net, gsap 3.15.1): Scroll-Reveal für Charts und Karten. Valuation-Kopfkarte: nur die
+ *   Schriftgröße des Namens wird angepasst — v5.68 (Besitzer): kein Intro, kein Magnet-Effekt, keine Deko mehr.
  * - Lenis (lenis 1.3.30): weiches Scrollen mit Mausrad / Trackpad am Desktop. Touch (iPad) bleibt das native
  *   Scrollen des Geräts — das ist dort schon flüssig und Lenis würde es nur verzögern.
  * Regeln: nur opacity / transform / filter / clip-path animieren; nichts verändern, das React gehört (keine
  * Kindknoten einfügen oder entfernen); alles, was versteckt wird, kommt spätestens über den CSS-Rückfall zurück.
  */
 (function () {
-  var VER = "5.63";
+  var VER = "5.68";
   var W = window, D = document;
   if (W.__pulseFx && W.__pulseFx.v === VER) return;
   if (W.__pulseFx && W.__pulseFx.stop) { try { W.__pulseFx.stop(); } catch (e) {} }
@@ -39,7 +39,7 @@
   setTimeout(flushG, 1200);            // CDN zu langsam → CSS-Rückfall statt Warten
 
   // ---------- Valuation-Kopfkarte
-  var seen = new WeakMap(), hov = new WeakSet(), fitW = new WeakMap(), rowObs = new WeakSet();
+  var fitW = new WeakMap(), rowObs = new WeakSet();
   var ro = ("ResizeObserver" in W) ? new ResizeObserver(function () { schedule(40); }) : null;
   if (ro) FX.obs.push(ro);
 
@@ -76,77 +76,13 @@
     }
   }
 
-  function show(els) { Array.prototype.forEach.call(els, function (e) { e.style.animation = "none"; e.style.opacity = "1"; }); }
-
-  function intro(vr, nm) {
-    var words = nm.querySelectorAll(".vw"), chars = nm.querySelectorAll(".vc");
-    var grid = vr.querySelector(".vgrid"), tiles = vr.querySelectorAll(".vgrid .tile");
-    var sub = vr.querySelector(".vsub"), aur = vr.querySelector(".vaur");
-    if (RM) { show(words); if (grid) show([grid]); return; }
-    withGsap(function (g) {
-      if (!g) {                        // ohne GSAP: dieselbe Bewegung als CSS-Keyframes
-        Array.prototype.forEach.call(chars, function (c, i) {
-          c.style.animation = "vcin .95s cubic-bezier(.16,1,.3,1) " + (i * 45) + "ms both, vshine 7s ease-in-out " +
-            (2.6 + i * 0.09).toFixed(2) + "s infinite";
-        });
-        show(words); if (grid) show([grid]);
-        return;
-      }
-      g.set(chars, { opacity: 0, yPercent: 85, rotateX: -78, filter: "blur(12px)" });
-      if (tiles.length) g.set(tiles, { opacity: 0, y: 18, transition: "none" });
-      show(words); if (grid) show([grid]);
-      var tl = g.timeline({ defaults: { ease: "expo.out" } });
-      tl.to(chars, { opacity: 1, yPercent: 0, rotateX: 0, filter: "blur(0px)", duration: 1.15,
-        stagger: { each: 0.045 }, clearProps: "transform,filter" }, 0);
-      if (aur) tl.fromTo(aur, { opacity: 0, scale: 0.82 }, { opacity: 1, scale: 1, duration: 1.8, ease: "power2.out",
-        clearProps: "transform" }, 0);
-      if (sub) tl.fromTo(sub, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.9, clearProps: "transform" }, 0.35);
-      if (tiles.length) tl.to(tiles, { opacity: 1, y: 0, duration: 0.75, stagger: 0.035, ease: "power3.out",
-        clearProps: "transform,transition" }, 0.2);
-    });
-  }
-
-  // Desktop: Buchstaben heben sich unter der Maus an, Lichtkegel folgt dem Zeiger
-  function bindHover(hero) {
-    if (!FINE || RM || hov.has(hero)) return;
-    hov.add(hero);
-    var qs = new WeakMap(), cs = [];
-    function q(c) {
-      var g = W.gsap; if (!g) return null;
-      var f = qs.get(c);
-      if (!f) { f = g.quickTo(c, "y", { duration: 0.45, ease: "power3.out" }); qs.set(c, f); }
-      return f;
-    }
-    hero.addEventListener("pointerenter", function () {
-      cs = Array.prototype.map.call(hero.querySelectorAll(".vc"), function (c) {
-        var r = c.getBoundingClientRect(); return { c: c, x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-    });
-    hero.addEventListener("pointermove", function (e) {
-      var r = hero.getBoundingClientRect();
-      hero.style.setProperty("--mx", (e.clientX - r.left) + "px");
-      hero.style.setProperty("--my", (e.clientY - r.top) + "px");
-      cs.forEach(function (o) {
-        var d = Math.hypot(e.clientX - o.x, (e.clientY - o.y) * 0.6), f = q(o.c);
-        if (f) f(-Math.max(0, 1 - d / 140) * 12);
-      });
-    });
-    hero.addEventListener("pointerleave", function () {
-      hero.style.setProperty("--mx", "-999px");
-      cs.forEach(function (o) { var f = q(o.c); if (f) f(0); });
-    });
-  }
-
   function heroes() {
     Array.prototype.forEach.call(D.querySelectorAll(".vright"), function (vr) {
       var hero = vr.querySelector(".vhero"), nm = vr.querySelector(".vname");
       fitBox(vr);
       if (!hero || !nm) return;
       fitName(hero, nm);
-      var key = nm.getAttribute("aria-label") || nm.textContent;
-      if (seen.get(nm) !== key) { seen.set(nm, key); intro(vr, nm); }
-      bindHover(hero);
-      fitBox(vr);                      // Schriftgröße kann die Höhe ändern
+      fitBox(vr);                      // Schriftgröße kann die Höhe ändern (v5.68: ruhig — kein Intro / Magnet)
     });
   }
 

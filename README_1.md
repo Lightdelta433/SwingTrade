@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.67 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.68 · Backtest Lab v1.8
+
+## Neu in v5.68 (Deutsch) — iPad wie Laptop, Uhr am Laptop, ruhige Valuation-Kopfkarte
+
+**Dateien:** `app.py`, `chart.py`, `pulse_fx.js`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- **Global Trading Clocks am Laptop:** Die Uhr blieb in Chrome unsichtbar. Grund: eine CSS-Regel versteckt
+  iframes mit Höhe 0, die Uhr misst ihre Höhe aber erst im iframe — versteckt hatte sie in Chrome weder Breite noch
+  Frames und blieb für immer bei 0 (Safari auf dem iPad war nicht betroffen). Jetzt sind Uhr und Weltuhr von der Regel
+  ausgenommen, und die Uhr setzt ihre Höhe auch ohne Animations-Frames (vorläufige Höhe, dann die genaue).
+- **Stock Brief auf dem iPad wie am Laptop:** gleiche Spalten (3 Karten nebeneinander bei Overview / Fundamentals),
+  Kopfkarte mit Kurs rechts, breitere rechte Spalte bei Technicals, Kursmarken-Tabelle kompakt (Name, Zone darunter,
+  Abstand rechts), Vergleichstabelle ohne Abschneiden, Knopf „Ask Pulse AI“ kürzer, Links in einer Zeile. Die Daten
+  kommen auf beiden Geräten aus demselben Server-Cache.
+- **Valuation-Kopfkarte ruhig:** laufende Welle, Aurora, Punktraster, Lichtstrahl, Glanz-, Intro- und Magnet-Effekt
+  entfernt. Es bleiben Firmenname, Kürzel und Sektor · Branche.
 
 ## Neu in v5.67 (Deutsch) — neue Seite „Stock Brief“ (Aktie suchen)
 
