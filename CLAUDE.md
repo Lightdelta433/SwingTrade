@@ -386,6 +386,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   width. Never hide a self-sizing component before it has measured itself. Stock Brief tablet layout: grids use
   `minmax(min(100%, 268 / 200 / 150 px), 1fr)` so a 1366 px iPad with sidebar gets the same 3 columns as a laptop;
   Technicals columns 2.05 : 1, levels table = name + zone below + distance (`.sb-lv`), peer table min-width 470 px.
+- v5.69 (owner — "laptop 4 + 2, iPad 3 + 3; load faster"): card grids have a maximum column count, never more —
+  `.sb-g3` ≤ 3 (`minmax(max(min(100%,248px), calc((100% - 32px) / 3)), 1fr)`), `.sb-g4` / `.sb-g5` / `.vgrid` ≤ `--k`
+  (tiles: `--k` = count, 6 segments → 3; Valuation head / Profile tiles `_vgrid_k(n)`: 6 → 3, 8 → 4, 5 → 3),
+  `.sb-ngrid` ≤ 2. Do not go back to plain `auto-fit, minmax(Npx, 1fr)` for card rows. Speed: `md._ttl_cache` is
+  single-flight (same key in flight → others wait ≤ 45 s, then fetch themselves). `md.prefetch_symbol(t, peers, brief)`
+  runs every data call of Valuation / Stock Brief in parallel (6 workers) — called first in `value_bundle` and
+  `sb_bundle`; add new per-symbol data calls of those pages to `_pf_jobs`. `md.prefetch_bg(tickers)` = one daemon
+  thread for the whole app, 2 workers, each stock at most every 25 min, max 6, no indices / FX / crypto; triggered after
+  Valuation (watchlist), Stock Brief (recent + watchlist) and Markets (ACTIVE + 4 watchlist). State `_PF_BG` via
+  `globals().get`.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

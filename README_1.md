@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.68 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.69 · Backtest Lab v1.8
+
+## Neu in v5.69 (Deutsch) — gleiche Anordnung auf Laptop und iPad, schnelleres Laden
+
+**Dateien:** `app.py`, `mock_data.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta), `CODEMAP.md`,
+`CLAUDE.md`, `README_1.md`.
+
+- **Gleiche Anordnung:** Kartenraster passten sich nur der Breite an — breiter Laptop 4 + 2 Karten, iPad 3 + 3. Jetzt
+  feste Höchstzahl: Stock Brief höchstens 3 Karten je Reihe (6 Eigenschaften = 3 + 3), Segment- und Terminkacheln
+  so viele Spalten wie Kacheln (6 Segmente = 3 + 3), Nachrichten höchstens 2 nebeneinander; Valuation-Kopfkacheln und
+  Profil-Kacheln wählen die Spaltenzahl nach Anzahl (6 → 3 + 3, 8 → 4 + 4). Kopfkarte bleibt auch auf kleineren
+  Laptops zweispaltig. Geprüft bei 1920 px, 1290 px (mit Seitenleiste) und iPad 1366 px.
+- **Schneller:** Valuation und Stock Brief holten die Daten einer Aktie nacheinander (Firma, Abschlüsse, Kurse,
+  Analysten, Peers, SEC, Dividenden …) — die Wartezeit war die Summe. Jetzt laufen alle Abfragen gleichzeitig
+  (`md.prefetch_symbol`), die Wartezeit ist ungefähr die der langsamsten. Gleiche Abfragen werden nie doppelt gestellt
+  (auch nicht, wenn iPad und Laptop dieselbe Aktie öffnen). Beim Lesen einer Aktie und auf Markets lädt Pulse die
+  nächsten Watchlist-Aktien und die gewählte Aktie leise im Hintergrund vor — Öffnen von Valuation und Wechsel des
+  Unternehmens kommen dann aus dem Zwischenspeicher.
 
 ## Neu in v5.68 (Deutsch) — iPad wie Laptop, Uhr am Laptop, ruhige Valuation-Kopfkarte
 

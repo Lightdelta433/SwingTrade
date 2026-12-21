@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.68"
+DATA_VERSION = "5.69"
 
 try:
     import yfinance as yf
@@ -76,24 +76,48 @@ def _degraded(val):
 
 
 def _ttl_cache(ttl, fail_ttl=None):
+    """Zeitlich begrenzter Cache. v5.69: „single flight“ — fragen mehrere Threads / Sitzungen gleichzeitig dasselbe
+    an (z. B. Vorladen + Seite, iPad + Laptop), läuft die Abfrage nur einmal; die anderen warten (max. 45 s) und
+    bekommen dasselbe Ergebnis."""
+    import threading as _thr
     fail_ttl = ttl if fail_ttl is None else fail_ttl
 
     def deco(fn):
-        store = {}
+        store, inflight, lk = {}, {}, _thr.Lock()
+
+        def _put(key, val):
+            store[key] = (time.time(), val, fail_ttl if _degraded(val) else ttl)
+            if len(store) > 600:
+                for k in list(store)[:150]:
+                    store.pop(k, None)
 
         @functools.wraps(fn)
         def wrap(*args, **kwargs):
             key = (args, tuple(sorted(kwargs.items())))
-            now = time.time()
             hit = store.get(key)
-            if hit is not None and now - hit[0] < hit[2]:
+            if hit is not None and time.time() - hit[0] < hit[2]:
                 return hit[1]
-            val = fn(*args, **kwargs)
-            store[key] = (now, val, fail_ttl if _degraded(val) else ttl)
-            if len(store) > 600:
-                for k in list(store)[:150]:
-                    store.pop(k, None)
-            return val
+            with lk:
+                ev = inflight.get(key)
+                own = ev is None
+                if own:
+                    ev = inflight[key] = _thr.Event()
+            if not own:
+                ev.wait(45)
+                hit = store.get(key)
+                if hit is not None and time.time() - hit[0] < hit[2]:
+                    return hit[1]
+                val = fn(*args, **kwargs)          # Erster hängt / ist fehlgeschlagen → selbst holen
+                _put(key, val)
+                return val
+            try:
+                val = fn(*args, **kwargs)
+                _put(key, val)
+                return val
+            finally:
+                with lk:
+                    inflight.pop(key, None)
+                ev.set()
 
         wrap.clear = store.clear
         return wrap
@@ -6952,3 +6976,74 @@ def grok_x(t, name="", start=True):
     _GROK_RUN.add(t)
     _th.Thread(target=_grok_job, args=(t, name), daemon=True).start()
     return {"src": "loading"}
+
+
+
+# ======================================================================
+# v5.69 — Schneller laden: alle Daten einer Aktie parallel vorladen, Watchlist im Hintergrund vorwärmen
+# ======================================================================
+# Valuation / Stock Brief holten ihre Daten nacheinander (Firma, Abschlüsse, Kurse, Analysten, Peers, SEC, Dividenden …)
+# — die Wartezeit war die Summe aller Abfragen. prefetch_symbol startet alle zugleich (die Caches oben sind „single
+# flight“, abhängige Abfragen warten aufeinander statt doppelt zu laufen), danach treffen die Seiten nur noch Caches.
+# prefetch_bg wärmt beim Lesen einer Aktie die nächsten Watchlist-Aktien leise vor (ein Thread, 2 parallel, je Aktie
+# höchstens alle 25 min) — der Wechsel zum nächsten Unternehmen kommt dann aus dem Cache.
+_PF_BG = globals().get("_PF_BG") or {"busy": False, "last": {}, "lock": None}
+
+
+def _pf_jobs(t, peers=None, brief=False):
+    def _vals():
+        pp = [p for p in (peers or get_peers(t, 5)) if p and p != t]
+        get_valuations([t] + pp)
+        if brief:
+            for p in pp:
+                get_history(p)
+    jobs = [lambda: get_company_detail(t), lambda: get_statements(t), lambda: get_history(t), lambda: get_history("SPY"),
+            lambda: get_analyst(t), _vals, lambda: get_sec_quarterly(t), lambda: get_latest_basis(t),
+            lambda: get_yf_quarterly_fin(t), lambda: get_history_max(t), lambda: get_dividends(t),
+            lambda: get_risk_free(), lambda: get_history("^TNX"), lambda: get_revenue_breakdown(t),
+            lambda: get_earnings_info(t), lambda: get_analyst_detail(t), lambda: get_quarterly(t)]
+    if brief:
+        jobs += [lambda: get_share_profile(t), lambda: get_insiders(t)]
+    return jobs
+
+
+def _pf_run(job):
+    try:
+        job()
+    except Exception:
+        pass
+
+
+def prefetch_symbol(t, peers=None, brief=False, workers=6):
+    """Alle Daten einer Aktie gleichzeitig holen (Ergebnis landet in den Caches). Gibt die Dauer in Sekunden zurück."""
+    if not t:
+        return 0.0
+    t0 = time.time()
+    _pmap(_pf_run, _pf_jobs(t, peers, brief), workers=workers)
+    return time.time() - t0
+
+
+def prefetch_bg(tickers, brief=False, max_n=6):
+    """Nächste Aktien (Watchlist) leise im Hintergrund vorladen — ein Thread für die ganze App, 2 Abfragen parallel."""
+    import threading as _th
+    if _PF_BG.get("lock") is None:
+        _PF_BG["lock"] = _th.Lock()
+    now = time.time()
+    todo = [t for t in dict.fromkeys(tickers or []) if t and now - _PF_BG["last"].get(t, 0) > 1500
+            and not (t.startswith("^") or "=" in t or t.endswith("-USD"))][:max_n]     # nur Aktien (kein Index / FX / Krypto)
+    if not todo:
+        return
+    with _PF_BG["lock"]:
+        if _PF_BG["busy"]:
+            return
+        _PF_BG["busy"] = True
+
+    def run():
+        try:
+            for t in todo:
+                _PF_BG["last"][t] = time.time()
+                prefetch_symbol(t, brief=brief, workers=2)
+                time.sleep(0.3)
+        finally:
+            _PF_BG["busy"] = False
+    _th.Thread(target=run, daemon=True, name="pulse-prefetch").start()

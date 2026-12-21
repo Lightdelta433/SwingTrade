@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.68"
+APP_VERSION = "5.69"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1293,7 +1293,9 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 [class*="st-key-aiwhy_"] .greason{margin:2px 0 4px 0}
 .gtext b{color:#ECEEF1}
 /* değer analizi */
-.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+/* v5.69: Spaltenzahl --k aus der Kachelanzahl (_vgrid_k) → gleiche Reihen auf Laptop und iPad */
+.vgrid{display:grid;--k:3;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,128px),
+  calc((100% - (var(--k) - 1) * 8px) / var(--k))),1fr));gap:8px}
 /* v5.56 (Besitzer): Kennzahlen-Kacheln reichen bis unten in die Box, oben steht der Firmenname in Markenfarbe */
 .st-key-vhead [data-testid="stHorizontalBlock"]{align-items:stretch}
 .st-key-vhead [data-testid="stColumn"]{display:flex;flex-direction:column}
@@ -4295,6 +4297,10 @@ def _fill_self_vals(vals, sym, d, f, r, an, basis, band, px):
 @st.cache_data(ttl=1800, show_spinner="Fetching financial statements…")
 def value_bundle(sym, token, peer_ovr=()):
     """Değer analizi için gereken her şey tek yerde — hepsi gerçek veriden."""
+    try:      # v5.69: alle Abfragen dieser Aktie gleichzeitig statt nacheinander (danach nur noch Cache-Treffer)
+        md.prefetch_symbol(sym, peers=[p for p in peer_ovr if p != sym] or None)
+    except Exception:
+        pass
     d = md.get_company_detail(sym)
     if not d:
         return None
@@ -5354,6 +5360,10 @@ def render_value():
     render_value_cycle(b)
     if f:
         render_value_quality(b)
+    try:      # v5.69: nächste Watchlist-Aktien leise vorladen → Wechsel kommt aus dem Cache
+        md.prefetch_bg([t for t in ss.watchlist[:8] if t != sym])
+    except Exception:
+        pass
 
 
 _BRAND = {"NVDA": "#76B900", "AAPL": "#C7CCD1", "MSFT": "#00A4EF", "GOOGL": "#4285F4", "GOOG": "#4285F4",
@@ -5369,6 +5379,12 @@ _BRAND = {"NVDA": "#76B900", "AAPL": "#C7CCD1", "MSFT": "#00A4EF", "GOOGL": "#42
 # v5.57: Name, wenn die Datenquelle nur das Kürzel liefert
 _NAME_FIX = {"MSTR": "Strategy", "CRWV": "CoreWeave", "NBIS": "Nebius", "IREN": "IREN", "HOOD": "Robinhood",
              "RKLB": "Rocket Lab", "SOFI": "SoFi"}
+
+
+def _vgrid_k(n):
+    """v5.69 (Besitzer: Laptop 4 + 2, iPad 3 + 3): feste Spaltenzahl je Kachelanzahl, damit die Reihen auf jedem Gerät
+    gleich und möglichst voll sind (6 → 3 + 3, 8 → 4 + 4, 5 → 3 + 2). Zu schmal → CSS nimmt weniger Spalten."""
+    return {0: 1, 1: 1, 2: 2, 3: 3, 4: 4, 5: 3, 6: 3, 7: 4, 8: 4, 9: 3}.get(int(n), 4)
 
 
 def _vname_html(nm):
@@ -5502,7 +5518,7 @@ def render_value_head(b, sym):
             H(f'<div class="vright" style="--bc:{_brand_color(sym)}"><div class="vhero">'
               f'<div class="vname" aria-label="{esc(nm_)}">{_vname_html(nm_)}</div>'
               f'<div class="vsub"><b>{esc(sym)}</b>{"<i>" + esc(sub_) + "</i>" if sub_ else ""}</div></div>'
-              f'<div class="vgrid">' + "".join(
+              f'<div class="vgrid" style="--k:{_vgrid_k(len(tiles))}">' + "".join(
                   f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
                   for k, v in tiles) + "</div>" + tgt_ + "</div>")
 
@@ -13816,6 +13832,10 @@ def _sb_wl(t):
 def sb_bundle(sym, token, peer_ovr=(), vt=""):
     """v5.67: alles für den Stock Brief — nutzt das Valuation-Paket (gleicher Cache) und ergänzt TTM-Quartale,
     Faktor-Noten, Eigenschaften, technisches Bild, Segmente, Bilanztermin, Insider, Short-Daten (parallel geholt)."""
+    try:      # v5.69: Valuation- und Brief-Daten in einem parallelen Durchgang
+        md.prefetch_symbol(sym, peers=[p for p in peer_ovr if p != sym] or None, brief=True)
+    except Exception:
+        pass
     b = value_bundle(sym, token, peer_ovr)
     if not b:
         return None
@@ -14026,13 +14046,13 @@ def _sb_hero(sym, d, sb):
     if g:
         stats += f'<div><div class="sb-k">Factor grade</div><div style="margin-top:3px">{_sb_g(g)}</div></div>'
     H(f'<div class="sb-hero" style="--bc2:{bc}38">'
-      f'<div style="display:flex;gap:18px;align-items:center;flex:1 1 360px;min-width:0">{avatar(sym, 66, d.get("name"))}'
+      f'<div style="display:flex;gap:18px;align-items:center;flex:1 1 320px;min-width:0">{avatar(sym, 66, d.get("name"))}'
       f'<div style="display:flex;flex-direction:column;gap:8px;min-width:0">'
       f'<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="sb-name">{esc(nm_)}</span>'
       f'<span class="sb-tick mono">{esc(sym)}</span></div>'
       f'<div class="sb-k" style="font-size:13px">{esc(meta)}</div>'
       f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(pills)}</div></div></div>'
-      f'<div style="flex:0 1 430px;display:flex;flex-direction:column;gap:14px;min-width:0">'
+      f'<div style="flex:0 1 400px;display:flex;flex-direction:column;gap:14px;min-width:0">'
       f'<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">'
       f'<div><div class="sb-k">{esc(px_when(sym, d))} · {esc(cur)}</div><div style="display:flex;align-items:baseline;'
       f'gap:10px"><span class="mono sb-price">{tr(d["last"], dec)}</span><span class="sb-pill" style="background:'
@@ -14205,10 +14225,12 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                       + '</div>')
         title = {"product": f"What {nm} sells", "segment": f"{nm}'s businesses", "geo": f"Where {nm} sells"}.get(
             seg_["key"], f"What {nm} sells")
+        k5 = len(segs) if len(segs) <= 5 else 3          # v5.69: 6 Segmente → 3 + 3 statt 5 + 1
         H(_sb_card(f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px">'
                    f'<span class="sb-h">{esc(title)}</span><span class="sb-k">Share of sales and growth vs a year ago · '
                    f'SEC filing{" · fiscal year to " + fy if fy else ""}</span></div>'
-                   f'<div class="sb-mix">{bar}</div><div class="sb-g5">{tiles}</div>', 'style="margin-bottom:16px"'))
+                   f'<div class="sb-mix">{bar}</div><div class="sb-g5" style="--k:{k5}">{tiles}</div>',
+                   'style="margin-bottom:16px"'))
     if lvl == "Detailed" and d.get("summary_en"):
         facts = " · ".join(x for x in [d.get("industry"), d.get("country"),
                                        (f"{int(d['employees']):,} employees" if en._ok(d.get("employees")) else "")]
@@ -14260,7 +14282,7 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                           (f'{dtc:.1f} days to cover · ' if en._ok(dtc) else "")
                           + f'as of {esc(snap[-1].get("date") or "")}'))
     if tiles:
-        H('<div class="sb-g4">' + "".join(_sb_card(
+        H(f'<div class="sb-g4" style="--k:{len(tiles)}">' + "".join(_sb_card(
             f'<div class="sb-row"><div class="sb-ic" style="background:{bg}">{_sbi(ic, c_)}</div><div style="min-width:0;'
             f'flex:1"><div class="sb-k">{esc(k_)}</div><div class="mono" style="font-size:19px;font-weight:700;margin:2px 0;'
             f'color:{"#FDBA74" if v_ == "Net sellers" else "#ECEEF1"}">{esc(v_)}</div><div style="font-size:13px;'
@@ -15029,14 +15051,24 @@ def render_brief():
     else:
         _sb_news(sym, nm, d, sb, lvl, mp)
     H('<div class="sb-k" style="text-align:center;margin-top:18px">Educational only — not investment advice.</div>')
+    try:      # v5.69: zuletzt angesehene + Watchlist-Aktien leise vorladen (schneller Wechsel)
+        md.prefetch_bg([t for t in list(ss.get("sb_recent") or [])[1:4] + list(ss.watchlist[:6]) if t != sym],
+                       brief=True)
+    except Exception:
+        pass
 
 
 _SB_CSS = """<style>
 .sb-eb{font:600 11px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em;color:#8FB0FF}
 .sb-card{background:#111317;border:1px solid #22262D;border-radius:18px;padding:18px 20px;box-sizing:border-box;min-width:0}
-.sb-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,268px),1fr));gap:16px;margin-bottom:16px}
-.sb-g4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-bottom:16px}
-.sb-g5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-top:14px}
+/* v5.69 (Besitzer: Laptop zeigte 4 + 2 Karten): höchstens 3 (g3) bzw. --k Spalten, nie mehr — Laptop und iPad
+   ordnen gleich an (3 + 3); schmaler als die Mindestbreite → weniger Spalten */
+.sb-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,248px),calc((100% - 32px) / 3)),1fr));gap:16px;
+  margin-bottom:16px}
+.sb-g4{display:grid;--k:4;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,200px),
+  calc((100% - (var(--k) - 1) * 16px) / var(--k))),1fr));gap:16px;margin-bottom:16px}
+.sb-g5{display:grid;--k:5;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,150px),
+  calc((100% - (var(--k) - 1) * 12px) / var(--k))),1fr));gap:12px;margin-top:14px}
 .sb-split{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch;margin-bottom:16px}
 .sb-h{font-size:16px;font-weight:700;color:#ECEEF1;line-height:1.3}
 .sb-k{font-size:12px;color:#8D96A5}
@@ -15097,7 +15129,8 @@ _SB_CSS = """<style>
 .sb-mac .sb-eyb{flex:none;padding-top:2px}
 .sb-mood{flex:1;display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:18px;border:1px solid #22262D;
   box-sizing:border-box;min-width:0}
-.sb-ngrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:6px}
+.sb-ngrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,260px),calc((100% - 10px) / 2)),1fr));
+  gap:10px;margin-top:6px}
 .sb-nw{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:#0C0D10;
   border:1px solid #1C1F25;min-width:0}
 .sb-nt{font-size:15px;font-weight:600;line-height:1.35;color:#ECEEF1!important;text-decoration:none!important}
@@ -15166,6 +15199,11 @@ def main():
          "Short Term": render_short, "Demo": render_demo, "Backtest": render_backtest,
          "Forex & News": render_forex}[SEC]()
         ss["_ai_cap"] = None
+        if SEC == "Markets" and ACTIVE:
+            try:      # v5.69: Valuation / Stock Brief der gerade gewählten Aktie leise vorladen → Öffnen geht schnell
+                md.prefetch_bg([ACTIVE] + [t for t in ss.watchlist[:4] if t != ACTIVE])
+            except Exception:
+                pass
         render_footer()
         try:                     # v5.59: Pulse AI — fester Platz neben der Seitenleiste (Fehler bricht die Seite nicht)
             ai_panel()
@@ -16370,7 +16408,7 @@ def render_value_cycle(b):
                     ("Max drawdown (3 yrs)", cyc.get("max_dd"), lambda x: f'{tr(x, 1)}%'),
                     ("Years revenue shrank", cyc.get("rev_down_years"), str)]
             tiles = [(k, f(v)) for k, v, f in raw_ if en._ok(v)]
-            H('<div class="vgrid">' + "".join(
+            H(f'<div class="vgrid" style="--k:{_vgrid_k(len(tiles))}">' + "".join(
                 f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{v}</span></div>'
                 for k, v in tiles) + "</div>")
             H('<div class="muted small" style="margin-top:8px">A downside capture above 100% means the stock '
