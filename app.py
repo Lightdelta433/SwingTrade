@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.70"
+APP_VERSION = "5.71"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -484,6 +484,8 @@ V512_WIDGETS = ["bot_strat", "bot_alloc", "bot_aidir", "bot_c15", "bot_reg", "bo
 V513_WIDGETS = ["w_si_sym"]
 # v5.14 — Marke: gespeicherte Pair-Lab-Werte einmal auf die neuen Standardwerte (|z| 2,5 · Fenster 120) gehoben
 V514_WIDGETS = ["pl_v514"]
+# v5.71 — Marke: die ungewollt gespeicherte blaue Linie im EUR/USD-Chart des Besitzers wurde einmal entfernt
+V571_WIDGETS = ["dr_v571"]
 # Widget anahtarları (kullanıcı ayarları) — sayfa değişse de korunur
 WIDGET_KEYS = ["flt_logic", "flt_min", "flt_name", "acct", "w_risk", "w_tf", "w_fxtf", "w_lb", "w_fxlb", "w_fxc",
                "w_calday",
@@ -495,7 +497,7 @@ WIDGET_KEYS = ["flt_logic", "flt_min", "flt_name", "acct", "w_risk", "w_tf", "w_
                "bt_f_pole", "bt_f_min", "bt_f_max", "bt_f_depth", "bt_f_vol", "bt_f_tp1", "bt_cf_weekly",
                "bt_cf_adx", "bt_cf_regime", "bt_i_ten", "bt_i_kij", "bt_i_sen", "bt_i_atr", "bt_i_bounce",
                "bt_i_preset", "bt_ichi_cmp", "bt_i_mode", "bt_i_wk", "bt_i_adx", "w_ichi_mode", "w_ichi_btc", "bt_w_n1", "bt_w_n2", "bt_w_os", "bt_w_vol", "bt_w_h", "bt_w_mult",
-               "bt_w_win"] + V58_WIDGETS + V59_WIDGETS + V512_WIDGETS + V513_WIDGETS + V514_WIDGETS
+               "bt_w_win"] + V58_WIDGETS + V59_WIDGETS + V512_WIDGETS + V513_WIDGETS + V514_WIDGETS + V571_WIDGETS
 PERSIST = ["watchlist", "journal", "journal_closed", "flt_rows", "flt_ver", "flt_lastN", "bt_extra",
            "bt_extra_ver", "bt_ran", "bt_saved",
            "draws", "alerts", "ch_cfg", "ch_type", "ch_rev", "ch_n", "tf_pending",
@@ -2228,6 +2230,25 @@ chart_data = ch.chart_data   # tek kaynak: chart.py
 # ----------------------------------------------------------------------
 # Grafik bileşeni olayları (çizim, alarm, indikatör ayarı, grafik türü)
 # ----------------------------------------------------------------------
+_V571_LINES = ("trend", "info", "extended", "ray")
+
+
+def _draws_v571():
+    """v5.71 (owner): die blaue Linie im EUR/USD-Chart war eine ungewollt gespeicherte Zeichnung (auf dem iPad wurde
+    bei aktivem Werkzeug aus einem Wischen eine Trendlinie). Einmal pro Konto: beim Besitzer werden die Linien-
+    Zeichnungen auf EUR/USD entfernt; andere Symbole und andere Nutzer bleiben unberührt. Die Marke dr_v571 wird mit
+    dem Profil gespeichert, damit es nur einmal passiert."""
+    au = ss.get("auth") or {}
+    if ss.get("dr_v571") or not au.get("user"):
+        return
+    if au.get("role") == "owner":
+        dr = ss.get("draws")
+        lst = dr.get("EURUSD=X") if isinstance(dr, dict) else None
+        if isinstance(lst, list):
+            dr["EURUSD=X"] = [d for d in lst if not (isinstance(d, dict) and d.get("type") in _V571_LINES)]
+    ss["dr_v571"] = True
+
+
 def handle_chart_event(ev, nkey="ch_n"):
     if not isinstance(ev, dict):
         return
@@ -2288,6 +2309,7 @@ def render_big_chart(sym, tf, height=600, tf_key="w_tf", lb=None, ov_fn=None, co
         except Exception:
             ov = None          # katman hesaplanamazsa grafik yine çizilir
     fit = fit or {}
+    _draws_v571()
     ev = ch.render_chart(payload, ss.draws.get(sym, []), ss.alerts.get(sym, []),
                          ss.ch_type, height=height, rev=ss.ch_rev, key=comp_key, light=LIGHT, ov=ov,
                          fit=fit.get("fit", 0.0), hmax=fit.get("hmax", 0), pmin=fit.get("pmin", 0))
@@ -14756,9 +14778,10 @@ def _sb_tech(sym, d, sb, lvl):
               f'&amp; momentum</span><span class="sb-k">Daily candles · last {250 if lvl == "Detailed" else 130} sessions · '
               f'zones from swing highs / lows weighted by touches, volume and recency</span></div>')
             plot(_sb_chart(px, tech, lvl), key="sb_chart")
-            # v5.70 (Besitzer): alle erkannten Muster genau, mit den Werten, aus denen sie folgen
-            pats = tech.get("patterns") or []
-            if not pats:
+            # v5.70: Muster genau, mit den Werten, aus denen sie folgen · v5.71 (Besitzer): höchstens die 2 stärksten
+            pats = list(tech.get("patterns") or [])[:2]
+            if "patterns" not in tech:      # alter Cache ohne Liste
+                pats = []
                 pat, dv = tech.get("pattern"), tech.get("div")
                 if pat:
                     pats.append({"name": pat["name"], "kind": pat["kind"], "detail": pat["note"], "ago": None})
@@ -14783,8 +14806,12 @@ def _sb_tech(sym, d, sb, lvl):
                   f'<div style="display:flex;align-items:center;gap:10px">{_sbi("alert", WARN, 20)}<b style="color:{WARN}">'
                   f'Pattern{"s" if len(pats) > 1 else ""} spotted · {len(pats)}</b>'
                   + (f'<span class="sb-k">{nb} bullish · {nr} bearish — {lean}</span>' if lean else "")
-                  + f'</div>{body_}<div class="sb-k" style="font-size:11.5px">Last 60 sessions of daily candles · rules '
-                    f'on swing points; targets = pattern height from the neckline · not a forecast</div></div>')
+                  + f'</div>{body_}<div class="sb-k" style="font-size:11.5px">Only the strongest current patterns (max 2) · '
+                    f'ranked by type, clarity and recency; failed or finished ones are left out · targets = pattern height '
+                    f'from the neckline · not a forecast</div></div>')
+            elif "patterns" in tech:
+                H('<div class="sb-k" style="margin-top:10px;padding:10px 12px;border:1px solid #22262D;border-radius:12px">'
+                  'No standout chart pattern right now — Pulse only shows clear, still-valid patterns.</div>')
     with c2:
         rows = ""
         for lv in tech["levels"]:
@@ -14837,15 +14864,16 @@ def _sb_tech(sym, d, sb, lvl):
                          ("SMA 50", tr(tech["sma50"], dec) if en._ok(tech["sma50"]) else ""),
                          ("SMA 200", tr(tech["sma200"], dec) if en._ok(tech["sma200"]) else "")) if v_)
                      + '</div>')
-        H(_sb_card(f'<div class="sb-row" style="align-items:center;margin-bottom:10px"><span class="sb-h" style="flex:1">'
+        # v5.71: sb-momcard füllt die rechte Spalte bis zur Unterkante der Chart-Karte (Kanten bündig)
+        H('<div class="sb-card sb-momcard" style="display:flex;flex-direction:column;gap:12px">'
+          + f'<div class="sb-row" style="align-items:center;margin-bottom:10px"><span class="sb-h" style="flex:1">'
                    f'Momentum</span><span class="sb-pill" style="background:{mcol}22;color:{mcol}">{esc(tech["mom"])}</span>'
                    f'</div><div class="sb-row" style="align-items:center;gap:14px;margin-bottom:12px">{_sb_gauge(tech["rsi"])}'
                    f'<div style="min-width:0"><div style="display:flex;align-items:baseline;gap:8px"><span class="mono" '
                    f'style="font-size:30px;font-weight:700">{tr(tech["rsi"], 0)}</span><span class="sb-k">RSI 14 · '
                    f'{esc(tech["rsi_lbl"].lower())}</span></div><div class="sb-txt" style="font-size:13px;color:#A3ABB8">'
                    f'{esc(rsi_txt)}</div></div></div><div class="sb-mac"><span class="sb-eyb" style="color:#8FB0FF">MACD</span>'
-                   f'<div class="sb-txt" style="font-size:13px">{esc(mtxt)}</div></div>{rs_html}{extra}',
-                   'style="display:flex;flex-direction:column;gap:12px"'))
+                   f'<div class="sb-txt" style="font-size:13px">{esc(mtxt)}</div></div>{rs_html}{extra}</div>')
     # --- Kurzfassung, Checkliste, Setup
     st_ = tech["setup"]
     scol = {"Setup ready": UP, "Wait": WARN, "Avoid": DOWN}.get(st_["status"], SOFT)
@@ -14924,7 +14952,12 @@ def _sb_news(sym, nm, d, sb, lvl, mp):
     nw = (mp or {}).get("news") or {}
     soc = (mp or {}).get("social") or {}
     now = time.time()
-    items = [i for i in (nw.get("items") or []) if i.get("title")]
+    # v5.71 (Besitzer): nur Meldungen / Beiträge über DIESES Unternehmen — keine Marktberichte, keine fremden Firmen,
+    # keine $SPY-/Watchlist-Posts (filtert auch noch zwischengespeicherte Daten; SEC-Meldungen sind immer eigene)
+    items = [i for i in (nw.get("items") or []) if i.get("title") and (
+        i.get("provider") == "sec" or md.is_focused(sym, nm, i["title"] + " " + str(i.get("summary") or "")))]
+    soc = dict(soc, top=[p_ for p_ in (soc.get("top") or [])
+                         if md.is_focused(sym, nm, p_.get("title"), social=True)])
     wk = [i for i in items if i.get("ts") and now - i["ts"] <= 7 * 86400]
     titles = tuple(i["title"] for i in sorted(wk or items, key=lambda x: -x.get("ts", 0))[:14])
     # --- Zusammenfassung + Stimmung
@@ -15029,7 +15062,21 @@ def _sb_news(sym, nm, d, sb, lvl, mp):
             if id(it) in ids or not it.get("title"):
                 continue
             more.append({"title": it["title"], "link": it.get("url"), "source": it.get("source"), "_k": "Headlines",
-                         "_t": _sb_ts(it.get("ts")), "when": _sb_ago(it.get("ts")), "sentiment": _sb_sent(it.get("sent"))})
+                         "_t": _sb_ts(it.get("ts")), "when": _sb_ago(it.get("ts")),
+                         "sentiment": _sb_sent(it.get("s"), 0.15)})
+        # v5.71: weitere Meldungen nur über dieses Unternehmen (Google News, 30 Tage) — ohne Doppelte
+        seen_ = {re.sub(r"[^a-z0-9]+", "", str(x.get("title") or "").lower())[:64] for x in items}
+        try:
+            for it in md.company_news_more(sym).get("items") or []:
+                k_ = re.sub(r"[^a-z0-9]+", "", it["title"].lower())[:64]
+                if not k_ or k_ in seen_:
+                    continue
+                seen_.add(k_)
+                more.append({"title": it["title"], "link": it.get("url"), "source": it.get("source"), "_k": "Headlines",
+                             "_t": _sb_ts(it.get("ts")), "when": _sb_ago(it.get("ts")),
+                             "sentiment": _sb_sent(it.get("s"), 0.15)})
+        except Exception:
+            pass
         try:                                     # Analysten-Einstufungen der letzten 90 Tage (Yahoo)
             for ch_ in (md.get_analyst_detail(sym).get("changes") or [])[:8]:
                 dt_ = pd.Timestamp(ch_.get("date"))
@@ -15055,10 +15102,12 @@ def _sb_news(sym, nm, d, sb, lvl, mp):
                              "when": _sb_ago(p_.get("ts")), "sentiment": _sb_sent(p_.get("sent"))})
         if more:
             kinds = " · ".join(k_ for k_ in ("Headlines", "Rating changes", "Posts") if any(x["_k"] == k_ for x in more))
-            more.sort(key=lambda x: -x["_t"])    # alles zusammen: neueste zuerst
+            # v5.71 (Besitzer): Unternehmens-Meldungen und Einstufungen zuerst (neueste oben), Beiträge erst danach —
+            # die stehen schon in der X-Karte darüber
+            more.sort(key=lambda x: (x["_k"] == "Posts", -x["_t"]))
             with st.container(key="sb_more"):
-                H(f'<div class="sb-row" style="align-items:baseline;margin-bottom:4px"><span class="sb-h" style="flex:1">'
-                  f'More from the feed</span><span class="sb-k">{esc(kinds)} · newest first</span></div>')
+                H(f'<div style="margin-bottom:4px"><div class="sb-h" style="white-space:nowrap">More about {esc(sym)}</div>'
+                  f'<div class="sb-k" style="margin-top:2px">{esc(kinds)} · this company only</div></div>')
                 with st.container(key="sb_more_list"):
                     H(news_rows(more[:24], left=lambda it, sc: f'<span class="sb-mdot" style="background:{sc}"></span>'))
 
@@ -15087,12 +15136,12 @@ def _sb_ts(ts):
         return 0.0
 
 
-def _sb_sent(v):
+def _sb_sent(v, thr=0.0):
     try:
         v = float(v)
     except (TypeError, ValueError):
         return ""
-    return "Bullish" if v > 0 else "Bearish" if v < 0 else ""
+    return "Bullish" if v > thr else "Bearish" if v < -thr else ""
 
 
 def _sb_xcard(sym, nm, soc, lvl):
@@ -15414,6 +15463,18 @@ a.sb-nt:hover{color:#9DB8FF!important}
 .st-key-sb_more .nw b{font-size:13px;font-weight:600}
 .st-key-sb_more .nwm>span:first-child{display:none}
 .sb-mdot{width:8px;height:8px;border-radius:50%;flex:none;margin-top:6px}
+/* v5.71 (Besitzer): Technicals — linke und rechte Spalte enden bündig; die Momentum-Karte (rechts) bzw. die
+   Chart-Karte (links) füllt den Rest bis zur Unterkante der anderen Spalte */
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard)>[data-testid="stColumn"]{display:flex;flex-direction:column}
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard)>[data-testid="stColumn"]>div{flex:1 1 auto;display:flex;
+  flex-direction:column}
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard) [data-testid="stLayoutWrapper"]:has(>.st-key-sb_chartcard){
+  flex:1 1 auto;display:flex;flex-direction:column}
+.st-key-sb_chartcard{flex:1 1 auto}
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard) [data-testid="stElementContainer"]:has(.sb-momcard),
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard) [data-testid="stElementContainer"]:has(.sb-momcard) *:has(.sb-momcard){
+  flex:1 1 auto;display:flex;flex-direction:column;width:100%}
+.sb-momcard{flex:1 1 auto}
 .st-key-sb_ai button{min-height:44px;border-radius:12px;font-weight:700}
 @media (max-width:760px){.sb-name{font-size:32px}.sb-price{font-size:32px}.sb-hero{padding:18px}}
 @media (max-width:1100px){

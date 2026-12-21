@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.70"
+DATA_VERSION = "5.71"
 
 try:
     import yfinance as yf
@@ -5347,10 +5347,42 @@ def _mentions(t, name, text):
         return True
     if len(t) >= 3 and re.search(r"(?<![A-Za-z])" + re.escape(t) + r"(?![A-Za-z])", text):
         return True
+    for al in _ALIAS.get(str(t).upper(), ()):        # v5.71: Marken-/Kurznamen (Google für Alphabet …)
+        if re.search(r"\b" + re.escape(al) + r"\b", text, re.I):
+            return True
     first = re.sub(r"[^A-Za-z ]", "", str(name or "")).split()
     key = first[0] if first else ""
     return len(key) >= 4 and key.lower() not in ("the", "inc", "corp", "group", "holdings") and \
         re.search(r"\b" + re.escape(key) + r"\b", text, re.I) is not None
+
+
+# v5.71 (Besitzer): im Stock Brief nur Meldungen / Beiträge, die wirklich dieses Unternehmen betreffen
+_ALIAS = {"GOOGL": ("Google", "YouTube", "Waymo"), "GOOG": ("Google", "YouTube", "Waymo"),
+          "META": ("Facebook", "Instagram", "WhatsApp"), "BRK-B": ("Berkshire",), "BRK-A": ("Berkshire",),
+          "TSM": ("TSMC",), "BABA": ("Alibaba",), "AMZN": ("AWS",), "MSFT": ("Azure",), "NVDA": ("Nvidia",)}
+_MKT_WRAP = re.compile(r"^\W*(stock market today|stocks? to watch|stocks making|stock movers|dow( jones)?\b|s&p 500\b|"
+                       r"nasdaq (composite|futures|100)\b|wall street\b|(stock )?futures\b|market (wrap|update|movers)|"
+                       r"morning (brief|bid|movers)|pre-?market\b|after-?hours movers|top (gainers|losers|movers)|"
+                       r"biggest (stock )?movers|midday movers|these \d+|\d+ (stocks|top stocks)|why the stock market|"
+                       r"markets? (today|live)|weekly (market )?recap)", re.I)
+_IDX_TAGS = {"SPY", "QQQ", "IWM", "DIA", "SPX", "NDX", "VIX", "ES_F", "NQ_F", "YM_F", "RTY_F", "TQQQ", "SQQQ", "SPXL",
+             "SPXS", "UVXY", "VXX", "SOXL", "SOXS", "SMH", "XLK", "XLF", "ARKK", "BTC.X", "ETH.X"}
+_CASHTAG = re.compile(r"\$([A-Za-z]{1,6}(?:[._][A-Za-z]{1,2})?)\b")
+
+
+def is_focused(t, name, text, social=False):
+    """Meldung / Beitrag wirklich über dieses Unternehmen? Es muss genannt sein (Ticker, $Ticker, Name, Marke) und
+    der Text darf kein Marktbericht sein. Beiträge (social=True) fallen zusätzlich weg, wenn sie fremde Index-Ticker
+    ($SPY, $QQQ …) oder zwei und mehr andere $Ticker mischen — das sind allgemeine Markt-/Watchlist-Posts."""
+    text = str(text or "")
+    if not _mentions(t, name, text) or _MKT_WRAP.search(text[:90]):
+        return False
+    if social:
+        base = str(t).upper()
+        others = {x.upper() for x in _CASHTAG.findall(text)} - {base, base.replace("-", "."), base.replace("-", "_")}
+        if (others & _IDX_TAGS) or len(others) >= 2:
+            return False
+    return True
 
 
 _RTOK = {"tok": None, "exp": 0.0}
@@ -5672,6 +5704,8 @@ def _social_sentiment(t):
         bear += sc["bear"]
         neu += sc["neutral"]
         for p_ in posts:
+            if not is_focused(t, name or t, p_["title"], social=True):
+                continue                    # v5.71: nur Beiträge über dieses Unternehmen (kein $SPY-/Watchlist-Mix)
             top.append({"src": label, "title": p_["title"][:160], "url": p_["url"], "sent": p_["sent"],
                         "eng": p_.get("score", 0) + p_.get("comments", 0), "ts": p_["ts"], "sub": p_.get("sub", "")})
     # ---- Finnhub: hazır sayımlar (gönderi metni yok). X doğrudan gelmiyorsa X boşluğunu bu doldurur.
@@ -5720,7 +5754,7 @@ def _social_sentiment(t):
     ok_any = any(v.get("ok") for v in src.values()) or hype["tracked"]
     out = {"sym": t, "src": "real" if ok_any else "none", "score": round(score, 1), "n": n_all,
            "label": sentiment_label(score, n_all), "bull": bull, "bear": bear, "neutral": neu,
-           "sources": src, "hype": hype, "top": top[:5], "fh": fh_used,
+           "sources": src, "hype": hype, "top": top[:15], "fh": fh_used,
            "checked": pd.Timestamp.now(tz=TZ).strftime("%H:%M")}
     if ok_any and n_all >= 5:
         hist = _SENT_HIST.setdefault(t, [])
@@ -5909,6 +5943,21 @@ def _news_google(t, name):
     q = f'"{name}" when:7d' if name and name.upper() != t else f'"{t}" stock when:7d'
     return _gated("n_google", "Google News", lambda: _rss_news(
         _GN_RSS, {"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"}, "google", "Google News"))
+
+
+@_ttl_cache(3600, fail_ttl=600)
+def company_news_more(t, name=""):
+    """v5.71 (Besitzer): weitere Meldungen NUR über dieses Unternehmen für den Stock-Brief-Feed — Google News der
+    letzten 30 Tage zum Firmennamen, gefiltert mit is_focused (keine Marktberichte, keine fremden Firmen)."""
+    t = str(t or "").upper()
+    name = name or company_name(t) or t
+    q = f'"{name}" when:30d' if name and name.upper() != t else f'"{t}" stock when:30d'
+    lst, err = _gated("n_google30", "Google News", lambda: _rss_news(
+        _GN_RSS, {"q": q, "hl": "en-US", "gl": "US", "ceid": "US:en"}, "google", "Google News"))
+    if lst is None:
+        return {"src": "none", "items": [], "err": err}
+    items = [it for it in lst if it.get("title") and is_focused(t, name, it["title"] + " " + it.get("summary", ""))]
+    return {"src": "real", "items": sorted(items, key=lambda x: -x.get("ts", 0))[:30], "err": ""}
 
 
 def _news_yahoo(t):
@@ -6144,8 +6193,9 @@ def _news_scan(t):
         for it in lst:
             if not it["title"] or (it["ts"] and now - it["ts"] > 8 * 86400):
                 continue
-            # arama kaynaklarında (Google / Brave) haberin gerçekten bu şirketle ilgili olması gerekir
-            if k in ("google", "brave") and not _mentions(t, name, it["title"] + " " + it["summary"]):
+            # v5.71: jede Quelle (außer SEC-Meldungen) — die Meldung muss wirklich dieses Unternehmen betreffen
+            # (vorher nur Google / Brave; Ticker-Feeds brachten Marktberichte und fremde Firmen)
+            if k != "sec" and not is_focused(t, name, it["title"] + " " + it["summary"]):
                 continue
             keep.append(it)
         src[k] = {"name": label, "ok": True, "err": "", "n": len(keep)}
@@ -7045,7 +7095,8 @@ def _pf_jobs(t, peers=None, brief=False):
             lambda: get_risk_free(), lambda: get_history("^TNX"), lambda: get_revenue_breakdown(t),
             lambda: get_earnings_info(t), lambda: get_analyst_detail(t), lambda: get_quarterly(t)]
     if brief:
-        jobs += [lambda: get_share_profile(t), lambda: get_insiders(t), lambda: get_short_interest(t)]
+        jobs += [lambda: get_share_profile(t), lambda: get_insiders(t), lambda: get_short_interest(t),
+                 lambda: company_news_more(t)]
     return jobs
 
 

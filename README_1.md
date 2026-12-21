@@ -1,4 +1,25 @@
-# Pulse — Market Dashboard (Streamlit) · v5.70 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.71 · Backtest Lab v1.8
+
+## Neu in v5.71 (Deutsch) — prägnante Muster, sauberer Chart, nur Unternehmens-News
+
+**Dateien:** `app.py`, `engine.py`, `mock_data.py`, `pulse_chart/index.html`, übrige Module nur Versionsnummer,
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- **Patterns spotted:** höchstens die 2 stärksten Muster statt einer langen Liste — bewertet nach Art, Klarheit und
+  Aktualität. Gescheiterte Formationen (z. B. ein Doppelboden, dessen Tiefs schon unterschritten sind), erledigte
+  (Kursziel erreicht) und alte fallen weg; je Richtung nur eine Chartformation (Doppeltop und SKS auf denselben Hochs
+  wären doppelt). Gibt es nichts Klares, steht nur „No standout chart pattern right now“. Auch „What the chart says“
+  nennt nur noch dieses Muster.
+- **Technicals bündig:** linke Spalte (Chart + Muster) und rechte Spalte (Levels + Momentum) enden auf gleicher Höhe.
+- **Blaue Linie im Chart:** war eine gespeicherte Zeichnung — auf dem iPad wurde bei aktivem Zeichenwerkzeug aus einem
+  Wischen eine Trendlinie. Jetzt setzt auf Touch nur ein kurzer Tipp einen Punkt, Wischen verschiebt das Chart. Die
+  Linie im EUR/USD-Chart des Besitzers wird einmal entfernt (andere Zeichnungen bleiben). Der blaue iOS-Markier-Griff
+  (langes Drücken markierte Text im Chart) erscheint nicht mehr.
+- **News nur zum Unternehmen:** jede Nachrichtenquelle (außer SEC-Meldungen) und jeder Beitrag muss das Unternehmen
+  nennen (Ticker, Name oder Marke, z. B. Google für Alphabet); Marktberichte („Stock market today …“) und Beiträge, die
+  $SPY / $QQQ oder mehrere fremde Ticker mischen, fallen weg. Der Feed rechts heißt „More about <Ticker>“, zeigt zuerst
+  Unternehmens-Meldungen und Analysten-Einstufungen und füllt mit weiteren Meldungen der letzten 30 Tage (Google News,
+  gefiltert) auf.
 
 ## Neu in v5.70 (Deutsch) — Stock Brief: volle Kacheln, Business-Punkte, Feed, Muster
 

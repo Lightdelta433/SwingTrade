@@ -415,6 +415,20 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   rating changes ≤ 90 days, extra posts, sorted by `_t`; CSS stretches the right column to the left one
   (`stLayoutWrapper` inside `sb_more` must flex too), ≤ 1100 px min-height 440. `[data-testid="stMarkdownContainer"]
   a.nw` has no underline. Watchlist star: `.st-key-sb_wl` flex-centred, 44 × 44 button.
+- v5.71 (owner): "Patterns spotted" shows at most the 2 strongest patterns — `en._brief_patterns(..., max_n=2)` scores
+  type weight × conf × recency, drops failed formations (close beyond the pattern extreme after the last pivot),
+  finished ones (target reached after the break) and stale ones, keeps one per family (chart formations: one per
+  direction `chart-bull` / `chart-bear`; div; candle; cross; retest), min score `_PAT_MIN` 0.36; empty list → "No
+  standout chart pattern right now". `chart_read` uses the same top pattern for `pattern` and the "Pattern:" line.
+  Technicals columns end flush (CSS on `:has(.st-key-sb_chartcard)`, `.sb-momcard` grows). Chart drawings: on touch a
+  drawing point is set only by a short tap (≤ 10 px, < 600 ms, `S.toolTap` in `pointerdown` / `endPointer`); a swipe
+  pans even with a tool active (it used to save a trendline — the owner's "blue line" on EUR/USD). The chart blocks
+  text selection / iOS callout (`user-select:none`, selection cleared on pointerdown). `app._draws_v571` removed the
+  owner's EUR/USD line drawings once (flag `dr_v571` in `V571_WIDGETS`). Company-only news: `md.is_focused(t, name,
+  text, social)` (`_mentions` + `_ALIAS` brand names, `_MKT_WRAP` market wraps, posts mixing `_IDX_TAGS` or ≥ 2 other
+  cashtags) filters every news source except SEC in `_news_scan`, `soc["top"]` (now up to 15) and — for cached data —
+  `_sb_news`; `md.company_news_more(t)` (Google News 30 days, 1 h cache, prefetched) fills the feed "More about
+  <sym>" (news + rating changes first, posts last).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

@@ -2,11 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.70">
+<meta name="pulse-ui" content="5.71">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* v5.71: kein Text-Markieren / Lupen-Menü im Chart — langes Drücken auf dem iPad markierte die (leere) Legende und
+   setzte den blauen iOS-Markier-Griff ins Chart. Eingabefelder (Alarm, Einstellungen) bleiben markierbar. */
+html,body,#app,#wrap,#tools,#legend,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,select,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 html,body{margin:0;padding:0;background:#0A0B0D;color:#ECEEF1;overflow:hidden;
  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;font-size:13px}
 #app{display:flex;flex-direction:column;height:100vh;width:100vw;background:#0A0B0D}
@@ -1989,9 +1993,11 @@ wrap.addEventListener("pointerdown",function(e){
   if(e.target&&e.target.closest&&e.target.closest("#ctl")) return;
   pointers.set(e.pointerId,pos(e));
   try{ wrap.setPointerCapture(e.pointerId); }catch(err){}
+  try{ const sl=window.getSelection(); if(sl&&sl.rangeCount) sl.removeAllRanges(); }catch(err){}   // v5.71
   const p=pos(e);
   moved=false; stopInertia(); S.panHist=[];
   if(pointers.size===2){
+    S.toolTap=null;
     // v5.35: Pinch merkt sich den Balken unter der Fingermitte; er bleibt beim Zoomen UND Verschieben unter den
     // Fingern (vorher wurde der Anker bei jeder Bewegung neu aus der schon veränderten Ansicht berechnet → Springen)
     const a=Array.from(pointers.values()), mx=(a[0].x+a[1].x)/2;
@@ -2001,14 +2007,21 @@ wrap.addEventListener("pointerdown",function(e){
   if(pointers.size>2){ panStart=null; return; }
   if(p.x>S.plotW){ panStart={scale:true,y:p.y,min:S.panes[0].min,max:S.panes[0].max}; return; }
   // çizim modundaysa nokta ekle
-  if(S.tool){ addPoint(p); return; }
-  const hitH = S.sel ? hitHandle(S.draws.filter(function(d){return d.id===S.sel;})[0]||{pts:[]},p.x,p.y) : -1;
-  if(hitH>=0){ pushUndo(); S.drag={kind:"handle",id:S.sel,idx:hitH}; return; }
-  const d=hitDraw(p.x,p.y);
-  if(d){ S.sel=d.id; pushUndo();
-    S.drag={kind:"move",id:d.id,x:p.x,y:p.y,orig:JSON.parse(JSON.stringify(d.pts))};
-    draw(); showStyleBar(d); return; }
-  if(S.sel){ S.sel=null; hidePop(); }
+  // v5.71: Auf Touch setzt nur ein kurzer Tipp einen Punkt (endPointer); Wischen verschiebt das Chart wie sonst.
+  // Vorher wurde bei aktivem Werkzeug aus jedem Wischen ungewollt eine gespeicherte Linie (blaue Trendlinie, iPad).
+  S.toolTap=null;
+  if(S.tool){
+    if(e.pointerType!=="touch"||TOOLS[S.tool].n===-1){ addPoint(p); return; }
+    S.toolTap={x:p.x,y:p.y,t:performance.now()};
+  } else {
+    const hitH = S.sel ? hitHandle(S.draws.filter(function(d){return d.id===S.sel;})[0]||{pts:[]},p.x,p.y) : -1;
+    if(hitH>=0){ pushUndo(); S.drag={kind:"handle",id:S.sel,idx:hitH}; return; }
+    const d=hitDraw(p.x,p.y);
+    if(d){ S.sel=d.id; pushUndo();
+      S.drag={kind:"move",id:d.id,x:p.x,y:p.y,orig:JSON.parse(JSON.stringify(d.pts))};
+      draw(); showStyleBar(d); return; }
+    if(S.sel){ S.sel=null; hidePop(); }
+  }
   const P0=S.panes[0];
   panStart={x:p.x,y:p.y,a:S.view.a,b:S.view.b, price:paneAt(p.y).id==="price",
             min:P0.min, max:P0.max, vert:!!(S.yMan&&!S.yAuto)};
@@ -2077,7 +2090,17 @@ wrap.addEventListener("pointermove",function(e){
 });
 function endPointer(e){
   const wasPan = panStart && !panStart.scale && !panStart.vert && moved;
+  const lastP = pointers.get(e.pointerId);
   pointers.delete(e.pointerId);
+  // v5.71: Touch + Zeichenwerkzeug — nur ein kurzer Tipp (≤ 10 px, < 600 ms) setzt den Punkt
+  if(S.toolTap&&S.tool&&pointers.size===0&&lastP&&e.type==="pointerup"){
+    const tp=S.toolTap; S.toolTap=null;
+    if(Math.hypot(lastP.x-tp.x,lastP.y-tp.y)<=10&&performance.now()-tp.t<600){
+      if(panStart&&!panStart.scale){ S.view.a=panStart.a; S.view.b=panStart.b; clampView(); }
+      panStart=null; S.panHist=[]; S.drawTapT=Date.now(); addPoint(tp); return;
+    }
+  }
+  S.toolTap=null;
   if(pinch&&pointers.size===1){
     // v5.35: ein Finger bleibt liegen → nahtlos weiter verschieben (kein Sprung beim Anheben des zweiten Fingers)
     const q=Array.from(pointers.values())[0], P0=S.panes[0];
@@ -2158,6 +2181,7 @@ wrap.addEventListener("touchend",function(e){
     return;
   }
   if(moved||now-tapT0>280){ lastTap=0; return; }
+  if(S.tool||now-(S.drawTapT||0)<450){ lastTap=0; return; }   // v5.71: Zeichen-Tipps zoomen nicht
   if(lastTap&&now-lastTap<320&&Math.hypot(x-tapX,y-tapY)<32){
     lastTap=0; S.tapZoomT=now; if(x<=S.plotW) zoomAt(x,0.55); return;
   }
