@@ -23,12 +23,17 @@ import csv
 import datetime as dt
 import io
 import json
+import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv"
+FRED_API = "https://api.stlouisfed.org/fred/series/observations"     # v5.72: offizielle API (kostenloser Schlüssel)
+FRED_TXT = "https://fred.stlouisfed.org/data/{k}.txt"
+FRED_KEY = os.environ.get("FRED_API_KEY", "").strip()
 PREV_URL = "https://raw.githubusercontent.com/Lightdelta433/SwingTrade/data/econ_us.json"
 TIC_URL = "https://ticdata.treasury.gov/resource-center/data-chart-center/tic/Documents/{p}{y}q{q}.html"
 SERIES = {
@@ -55,11 +60,18 @@ QUARTERLY = {"IEABC", "IEABCG", "IEABCS", "IEABCPI", "IEABCSI", "IEAI", "IIPUSNE
 REQUIRED = ("PI", "PCE", "PSAVERT")
 START = "2000-01-01"
 TIC_START = 2014
-UA = "Mozilla/5.0 (compatible; Pulse-data/1.0; +https://github.com/Lightdelta433/SwingTrade)"
+# v5.72: seit 19.12.2026 antwortet fredgraph.csv GitHub-Runnern mit HTTP 403 — Browser-Kopfzeilen, andere Pfade und
+# (wenn als Secret FRED_API_KEY hinterlegt) die offizielle API; nach einem 403 wird nicht weiter gehämmert.
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
+      "Safari/537.36")
+BLOCKED = {"csv": False, "txt": False}
+PATH_USED = {}
 
 
 def _get(url, timeout=60, accept="text/csv"):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept + ",*/*;q=0.5",
+                                               "Accept-Language": "en-US,en;q=0.9",
+                                               "Referer": "https://fred.stlouisfed.org/"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
@@ -67,6 +79,28 @@ def _get(url, timeout=60, accept="text/csv"):
 def fetch(ids):
     q = "id={}&cosd={}".format(",".join(ids), ",".join([START] * len(ids)))
     return _get(FRED + "?" + q)
+
+
+def fetch_api(k):
+    """Offizielle FRED-API (JSON) — braucht den kostenlosen Schlüssel als GitHub-Secret FRED_API_KEY."""
+    url = f"{FRED_API}?series_id={k}&api_key={FRED_KEY}&file_type=json&observation_start={START}"
+    js = json.loads(_get(url, timeout=40, accept="application/json"))
+    return [[o["date"][:10], round(float(o["value"]), 4)] for o in js.get("observations") or []
+            if o.get("value") not in (None, "", ".")]
+
+
+def fetch_txt(k):
+    """Älterer Textpfad fred.stlouisfed.org/data/<ID>.txt (Tabelle „DATE VALUE“)."""
+    out = []
+    for line in _get(FRED_TXT.format(k=k), timeout=40, accept="text/plain").splitlines():
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})\s+(-?[\d.]+)\s*$", line.strip())
+        if m:
+            out.append([m.group(1), round(float(m.group(2)), 4)])
+    return out
+
+
+def _is403(e):
+    return isinstance(e, urllib.error.HTTPError) and e.code in (401, 403, 429)
 
 
 def parse(text, ids):
@@ -88,23 +122,48 @@ def parse(text, ids):
 
 
 def fetch_group(ids, err):
-    """Bir grup tek istekte; olmazsa seri seri (tek bozuk kimlik hepsini düşürmesin)."""
-    for attempt in range(3):
-        try:
-            data = parse(fetch(ids), ids)
-            if any(data.values()):
-                return data
-        except Exception as e:  # ağ hatası → kısa bekleme, yeniden dene
-            err.append(str(e))
-            time.sleep(4 * (attempt + 1))
-    data = {}
-    for k in ids:
-        try:
-            data.update(parse(fetch([k]), [k]))
-        except Exception as e:
-            err.append(f"{k}: {e}")
-            data[k] = []
-        time.sleep(0.6)
+    """v5.72: Reihenfolge je Gruppe — offizielle API (mit Schlüssel) → fredgraph.csv (eine Anfrage, sonst Serie für
+    Serie) → Textpfad. Ein 403 sperrt den jeweiligen Pfad für den Rest des Laufs (kein Hämmern)."""
+    data = {k: [] for k in ids}
+    if FRED_KEY:
+        for k in ids:
+            try:
+                data[k] = fetch_api(k)
+                PATH_USED[k] = "api"
+            except Exception as e:
+                err.append(f"{k} (API): {e}")
+            time.sleep(0.25)
+        if all(data.values()):
+            return data
+    todo = [k for k in ids if not data[k]]
+    if todo and not BLOCKED["csv"]:
+        for attempt in range(2):
+            try:
+                got = parse(fetch(todo), todo)
+                for k, v in got.items():
+                    if v:
+                        data[k], PATH_USED[k] = v, "csv"
+                break
+            except Exception as e:
+                err.append(f"csv group: {e}")
+                if _is403(e):
+                    BLOCKED["csv"] = True
+                    break
+                time.sleep(4 * (attempt + 1))
+    for k in [k for k in ids if not data[k]]:
+        for path, fn in (("csv", lambda k_: parse(fetch([k_]), [k_])[k_]), ("txt", fetch_txt)):
+            if BLOCKED[path]:
+                continue
+            try:
+                rows = fn(k)
+                if rows:
+                    data[k], PATH_USED[k] = rows, path
+                    break
+            except Exception as e:
+                err.append(f"{k} ({path}): {e}")
+                if _is403(e):
+                    BLOCKED[path] = True
+            time.sleep(0.6)
     return data
 
 
@@ -178,7 +237,20 @@ def main(path):
         data[k] = monthly_mean(rows) if rows else []
     data["TICEXTDEBT"] = fetch_tic(pser.get("TICEXTDEBT"), err)
     if not all(data.get(k) for k in REQUIRED):
-        print("FRED did not deliver the required series:", "; ".join(err[-3:]) or "incomplete CSV", file=sys.stderr)
+        why = "; ".join(err[-3:]) or "incomplete CSV"
+        print("FRED did not deliver the required series:", why, file=sys.stderr)
+        # v5.72: Werte bleiben die alten (Zeitstempel t unverändert = ehrliches Alter), aber der Grund wird
+        # veröffentlicht, damit die App ihn statt „GitHub Action failing?“ zeigen kann.
+        if prev and prev.get("series"):
+            doc = dict(prev)
+            blocked = any("403" in x for x in err)
+            doc["last_try"] = int(time.time())
+            doc["last_err"] = (("FRED blocks GitHub's servers (HTTP 403)" if blocked else "FRED did not answer")
+                               + ("" if FRED_KEY else " — add a free FRED API key as GitHub secret FRED_API_KEY"))
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh, separators=(",", ":"))
+            print("kept previous values; status:", doc["last_err"])
+            return 2
         return 1
     missing = []
     for k in list(SERIES) + list(HIGH_FREQ) + ["TICEXTDEBT"]:
@@ -188,12 +260,14 @@ def main(path):
             missing.append(k)
     names = dict(SERIES, **HIGH_FREQ)
     names["TICEXTDEBT"] = "US gross external debt position (Treasury TIC), USD mn"
-    doc = {"v": 2, "t": int(time.time()), "src": "FRED (St. Louis Fed) — BEA, BLS, Census, DOL data · US Treasury TIC",
+    doc = {"v": 2, "t": int(time.time()), "last_try": int(time.time()), "last_err": "",
+           "via": sorted(set(PATH_USED.values())),
+           "src": "FRED (St. Louis Fed) — BEA, BLS, Census, DOL data · US Treasury TIC",
            "names": names, "freq": {k: ("q" if k in QUARTERLY else "m") for k in names},
            "series": {k: v for k, v in data.items() if v}}
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, separators=(",", ":"))
-    print("ok", len(doc["series"]), "series · not refreshed this run:", missing or "none")
+    print("ok", len(doc["series"]), "series via", doc["via"], "· not refreshed this run:", missing or "none")
     return 0
 
 
