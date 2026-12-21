@@ -247,6 +247,14 @@ def main(path):
     data["TICEXTDEBT"] = fetch_tic(pser.get("TICEXTDEBT"), err)
     if not all(data.get(k) for k in REQUIRED):
         why = "; ".join(err[-3:]) or "incomplete CSV"
+        if not FRED_KEY:       # Ist der API-Server erreichbar? (ohne Schlüssel → HTTP 400 = erreichbar)
+            try:
+                _get(f"{FRED_API}?series_id=PSAVERT&file_type=json", timeout=T_OUT, accept="application/json")
+                print("FRED API host: answered without key")
+            except urllib.error.HTTPError as e:
+                print(f"FRED API host reachable (HTTP {e.code} without key) — a FRED_API_KEY secret will work")
+            except Exception as e:
+                print(f"FRED API host not reachable either: {e}")
         print("FRED did not deliver the required series:", why, file=sys.stderr)
         # v5.72: Werte bleiben die alten (Zeitstempel t unverändert = ehrliches Alter), aber der Grund wird
         # veröffentlicht, damit die App ihn statt „GitHub Action failing?“ zeigen kann.
