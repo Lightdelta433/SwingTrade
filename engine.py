@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.69"
+ENGINE_VERSION = "5.70"
 NAN = float("nan")
 
 
@@ -1121,7 +1121,9 @@ def chart_patterns(df, left=4, right=4, lookback=180, tol=0.035, limit=4):
             if neck > max(L[i1], L[i2]):
                 conf = 0.55 + 0.25 * (1 - rel(L[i1], L[i2]) / tol) + (0.2 if px > neck else 0.0)
                 out.append({"name": "Double bottom", "kind": "bull", "conf": float(round(min(1.0, conf), 2)),
-                            "i": int(i2) + (len(df) - n),
+                            "i": int(i2) + (len(df) - n), "i0": int(i1) + (len(df) - n), "neck": neck,
+                            "lv": [float(L[i1]), float(L[i2])], "broken": bool(px > neck),
+                            "target": neck + (neck - min(L[i1], L[i2])),
                             "note": "neckline %s%s" % (fmt_num(neck, 2), " broken" if px > neck else " not broken yet")})
     if len(hi_i) >= 2:
         i1, i2 = hi_i[-2], hi_i[-1]
@@ -1132,7 +1134,9 @@ def chart_patterns(df, left=4, right=4, lookback=180, tol=0.035, limit=4):
             if neck < min(H[i1], H[i2]):
                 conf = 0.55 + 0.25 * (1 - rel(H[i1], H[i2]) / tol) + (0.2 if px < neck else 0.0)
                 out.append({"name": "Double top", "kind": "bear", "conf": float(round(min(1.0, conf), 2)),
-                            "i": int(i2) + (len(df) - n),
+                            "i": int(i2) + (len(df) - n), "i0": int(i1) + (len(df) - n), "neck": neck,
+                            "lv": [float(H[i1]), float(H[i2])], "broken": bool(px < neck),
+                            "target": neck - (max(H[i1], H[i2]) - neck),
                             "note": "neckline %s%s" % (fmt_num(neck, 2), " broken" if px < neck else " not broken yet")})
     # ---- omuz-baş-omuz / ters OBO
     if len(hi_i) >= 3:
@@ -1141,7 +1145,9 @@ def chart_patterns(df, left=4, right=4, lookback=180, tol=0.035, limit=4):
             mids = [j for j in lo_i if a < j < c]
             neck = float(np.mean([L[j] for j in mids])) if mids else float(L[a:c + 1].min())
             out.append({"name": "Head and shoulders", "kind": "bear", "conf": 0.72,
-                        "i": int(c) + (len(df) - n),
+                        "i": int(c) + (len(df) - n), "i0": int(a) + (len(df) - n), "neck": neck,
+                        "lv": [float(H[a]), float(H[b]), float(H[c])], "broken": bool(px < neck),
+                        "target": neck - (float(H[b]) - neck),
                         "note": "neckline %s%s" % (fmt_num(neck, 2), " broken" if px < neck else "")})
     if len(lo_i) >= 3:
         a, b, c = lo_i[-3], lo_i[-2], lo_i[-1]
@@ -1149,7 +1155,9 @@ def chart_patterns(df, left=4, right=4, lookback=180, tol=0.035, limit=4):
             mids = [j for j in hi_i if a < j < c]
             neck = float(np.mean([H[j] for j in mids])) if mids else float(H[a:c + 1].max())
             out.append({"name": "Inverse head and shoulders", "kind": "bull", "conf": 0.72,
-                        "i": int(c) + (len(df) - n),
+                        "i": int(c) + (len(df) - n), "i0": int(a) + (len(df) - n), "neck": neck,
+                        "lv": [float(L[a]), float(L[b]), float(L[c])], "broken": bool(px > neck),
+                        "target": neck + (neck - float(L[b])),
                         "note": "neckline %s%s" % (fmt_num(neck, 2), " broken" if px > neck else "")})
     # ---- üçgen (son 3 tepe / 3 dip eğimi)
     if len(hi_i) >= 3 and len(lo_i) >= 3:
@@ -11469,6 +11477,84 @@ def _flip_zones(d, zones, atr_now, look=120, pre=20):
     return out
 
 
+def _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price):
+    """v5.70 (Besitzer: „Pattern spotted“ genau und vollständig): ALLE klaren Muster der letzten Wochen mit Belegen —
+    Chartformationen (Niveaus, Daten, Nackenlinie, Kursziel nach der Formationshöhe), RSI- und MACD-Divergenzen
+    (Kurs- und Indikatorwerte an beiden Punkten), Kerzenmuster der letzten 3 Tage, Golden / Death Cross (≤ 30 Tage)
+    und Ausbruch mit bestandenem Retest. Döner: [{name, kind bull|bear|neutral, detail, ago, conf, type}], neueste /
+    stärkste zuerst. Nichts wird erfunden: jede Zeile nennt die Werte, aus denen sie folgt."""
+    n = len(d)
+    out = []
+
+    def dt(i):
+        try:
+            return pd.Timestamp(d.index[int(i)]).strftime("%b %d")
+        except (IndexError, TypeError, ValueError):
+            return ""
+    try:
+        whats = {"Double bottom": "two lows at", "Double top": "two highs at",
+                 "Head and shoulders": "left shoulder / head / right shoulder at",
+                 "Inverse head and shoulders": "left shoulder / head / right shoulder at"}
+        for p in chart_patterns(d, limit=6):
+            if p["conf"] < 0.55 or p["i"] < n - 60:
+                continue
+            if p.get("lv"):
+                det = (f'{whats.get(p["name"], "points at")} {" / ".join(fmt_num(v, 2) for v in p["lv"])} '
+                       f'({dt(p.get("i0", p["i"]))} → {dt(p["i"])}); neckline {fmt_num(p["neck"], 2)} '
+                       f'{"broken" if p.get("broken") else "not broken yet"}')
+                if _ok(p.get("target")) and p["target"] > 0:
+                    det += (f'; measured target ≈ {fmt_num(p["target"], 2)}'
+                            + ("" if p.get("broken") else " if the neckline breaks"))
+            else:
+                det = f'{p["note"]} (last swing {dt(p["i"])})'
+            out.append({"name": p["name"], "kind": p["kind"], "detail": det, "ago": n - 1 - int(p["i"]),
+                        "conf": p["conf"], "type": "chart"})
+    except Exception:
+        pass
+    for osc, lab in ((r_, "RSI"), (ml, "MACD")):
+        try:
+            seen = set()
+            for x in divergences(d, osc, limit=8):
+                if x["i2"] < n - 30 or x["kind"] in seen:
+                    continue
+                seen.add(x["kind"])
+                nm_, side_ = DIV_KINDS[x["kind"]]
+                hid = x["kind"].startswith("hid")
+                pr = ("higher low" if hid else "lower low") if side_ == "bull" else ("lower high" if hid else "higher high")
+                ov = ("lower low" if hid else "higher low") if side_ == "bull" else ("higher high" if hid else "lower high")
+                fo = "%.0f" if lab == "RSI" else "%.2f"
+                det = (f'price made a {pr} ({fmt_num(x["p1"], 2)} → {fmt_num(x["p2"], 2)}) while {lab} made a {ov} '
+                       f'({fo % x["o1"]} → {fo % x["o2"]}), {dt(x["i1"])} → {dt(x["i2"])}')
+                out.append({"name": f"{nm_} ({lab})", "kind": side_, "detail": det, "ago": n - 1 - int(x["i2"]),
+                            "conf": 0.6 if hid else 0.66, "type": "div"})
+        except Exception:
+            pass
+    try:
+        for cp in candle_patterns(d, lookback=3):
+            out.append({"name": f'{cp["name"]} candle', "kind": cp["kind"],
+                        "detail": f'{cp["bars"]}-candle pattern completed {dt(cp["i"])}'
+                                  + (" (today)" if cp["ago"] == 0 else f' ({cp["ago"]} sessions ago)'),
+                        "ago": cp["ago"], "conf": 0.55, "type": "candle"})
+    except Exception:
+        pass
+    if cross_ago is not None and cross_ago <= 30 and golden is not None:
+        v50, v200 = _last(s50), _last(s200)
+        out.append({"name": "Golden cross" if golden else "Death cross", "kind": "bull" if golden else "bear",
+                    "detail": f'SMA 50 crossed {"above" if golden else "below"} SMA 200 {cross_ago} sessions ago '
+                              f'(now {fmt_num(v50, 2)} vs {fmt_num(v200, 2)})',
+                    "ago": int(cross_ago), "conf": 0.62, "type": "cross"})
+    if retest and retest.get("status") == "held" and retest.get("rt") is not None and retest["rt"] >= n - 40:
+        up = retest.get("dir") == "up"
+        out.append({"name": "Breakout and retest" if up else "Breakdown and retest", "kind": "bull" if up else "bear",
+                    "detail": f'{"broke above" if up else "fell below"} {fmt_num(retest["lo"], 2)}–{fmt_num(retest["hi"], 2)}'
+                              + (f' on {dt(retest["b"])}' if retest.get("b") is not None else "")
+                              + f', came back to the zone on {dt(retest["rt"])} and '
+                              + ("held — old resistance now support" if up else "was rejected — old support now resistance"),
+                    "ago": n - 1 - int(retest["rt"]), "conf": 0.64, "type": "retest"})
+    out.sort(key=lambda x: (x["ago"], -x["conf"]))
+    return out[:8]
+
+
 def chart_read(df, bench=None):
     """v5.67: technisches Bild für den Stock Brief aus Tageskerzen — Trend (SMA 50 / 200, Kreuzungen, höhere Tiefs),
     Momentum (RSI, MACD, Divergenz), Zonen (Unterstützung / Widerstand / Retest), Muster, Kurzfassung und ein
@@ -11589,6 +11675,7 @@ def chart_read(df, bench=None):
         pat = ps[0] if ps else None
     except Exception:
         pat = None
+    patterns = _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price)
     # Relative Stärke, Volumen
     rs = NAN
     if bench is not None and len(bench) > 70:
@@ -11661,7 +11748,7 @@ def chart_read(df, bench=None):
             "trend": {"label": trend, "above50": up50, "above200": up200, "golden": golden, "cross_ago": cross_ago,
                       "higher_lows": higher_lows, "lows": hl},
             "zones": zones, "S": S, "R": R, "retest": retest, "levels": levels, "hi52": hi52, "lo52": lo52,
-            "div": dv, "pattern": pat, "rs": rs, "vol_ratio": vr, "lines": lines, "checks": checks,
+            "div": dv, "pattern": pat, "patterns": patterns, "rs": rs, "vol_ratio": vr, "lines": lines, "checks": checks,
             "setup": {"status": status, "items": items, "note": note, "rr": rr, "stop": stop, "target": tgt},
             "series": {"sma50": s50, "sma200": s200, "rsi": r_, "macd": ml, "sig": sg, "hist": hist}}
 

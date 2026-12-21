@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.69"
+APP_VERSION = "5.70"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1360,6 +1360,7 @@ a.lnk{color:#5B8CFF;text-decoration:none;font-weight:700}
 .nw{display:flex;gap:12px;padding:11px 6px;border-top:1px solid #1C1F25;text-decoration:none;
  align-items:flex-start;border-radius:10px}
 .nw:hover{background:#13161C}
+[data-testid="stMarkdownContainer"] a.nw{text-decoration:none;color:inherit}
 .nw b{font-size:13.5px;font-weight:700;line-height:1.35;display:block;color:#ECEEF1}
 .nw:hover b{color:#C3D4FF}
 .nw a{color:#ECEEF1;text-decoration:none}.nw a:hover{color:#C3D4FF}
@@ -13195,7 +13196,7 @@ _NAV_JS = """<script>
         attributeFilter: ['data-test-script-state']}); else setTimeout(watch, 300); })();
       // v5.52 (Besitzer): Forex & News — so viele Schlagzeilen, wie ganz in das Kästchen passen; Rest-Platz verteilt
       function fitNews(){
-        D.querySelectorAll('.st-key-fx_news_list, .st-key-mk_news_list').forEach(fitList);
+        D.querySelectorAll('.st-key-fx_news_list, .st-key-mk_news_list, .st-key-sb_more_list').forEach(fitList);
       }
       function fitList(L){
         var rows = Array.prototype.slice.call(L.querySelectorAll('a.nw'));
@@ -13828,6 +13829,14 @@ def _sb_wl(t):
         ss["_sb_msg"] = f"{t} added to the watchlist"
 
 
+def _sb_si_slim(si):
+    """v5.70: nur das Nötige aus get_short_interest (letzte Meldungen, Aktienzahl) — keine Kursreihen im Cache."""
+    si = si or {}
+    if si.get("src") != "real" or not si.get("rows"):
+        return {}
+    return {"rows": list(si["rows"])[-2:], "float": si.get("float"), "so": si.get("so"), "via": si.get("via") or ""}
+
+
 @st.cache_data(ttl=1800, show_spinner=False)
 def sb_bundle(sym, token, peer_ovr=(), vt=""):
     """v5.67: alles für den Stock Brief — nutzt das Valuation-Paket (gleicher Cache) und ergänzt TTM-Quartale,
@@ -13843,6 +13852,7 @@ def sb_bundle(sym, token, peer_ovr=(), vt=""):
     peers = list(b.get("peers") or [])
     jobs = {"rb": lambda: md.get_revenue_breakdown(sym), "ei": lambda: md.get_earnings_info(sym),
             "ins": lambda: md.get_insiders(sym), "sp": lambda: md.get_share_profile(sym),
+            "si": lambda: md.get_short_interest(sym),          # v5.70: FINRA zuerst, Yahoo als Rückfall
             "sq": lambda: md.get_sec_quarterly(sym), "yq": lambda: md.get_yf_quarterly_fin(sym)}
     for p in peers:
         jobs["px_" + p] = (lambda p_=p: md.get_history(p_))
@@ -13909,7 +13919,8 @@ def sb_bundle(sym, token, peer_ovr=(), vt=""):
         if (f or t0) else {"traits": [], "added": None, "left_out": ""}
     return {"sym": sym, "d": d, "t0": t0, "qn": len(qs), "tech": tech, "grades": grades, "fair": fair, "val": val,
             "traits": traits, "rb": res.get("rb") or {}, "ei": res.get("ei") or {}, "ins": res.get("ins") or {},
-            "sp": res.get("sp") or {}, "pays_div": pays_div, "is_fin": is_fin, "peers": peers, "pv": pv,
+            "sp": res.get("sp") or {}, "si": _sb_si_slim(res.get("si")), "pays_div": pays_div, "is_fin": is_fin,
+            "peers": peers, "pv": pv,
             "own": own, "cls": b.get("cls") or {}, "an": an, "has_f": bool(f), "years": (f or {}).get("years") or []}
 
 
@@ -14078,6 +14089,58 @@ def _sb_first_sentence(txt, n=200):
     return out if len(out) <= n else out[:n].rsplit(" ", 1)[0] + "…"
 
 
+def _sb_short(s, n=150):
+    """Satz kürzen: an der letzten Komma-/Semikolon-Grenze vor n, sonst am Wortende."""
+    s = re.sub(r"\s+", " ", str(s or "")).strip().rstrip(".")
+    if len(s) <= n:
+        return s
+    cut = max(s.rfind(", ", 0, n), s.rfind("; ", 0, n))
+    out = (s[:cut] if cut > n * 0.55 else s[:n].rsplit(" ", 1)[0]).rstrip(",; ")
+    # v5.70: nie auf einem Füllwort enden („… compute and…“)
+    out = re.sub(r"(\s+(and|or|the|of|for|with|to|in|a|an|its|their|as|by|on|&))+$", "", out, flags=re.I)
+    return out.rstrip(",; ") + "…"
+
+
+_SB_DO = re.compile(r"\b(offers?|provides?|sells?|designs?|develops?|manufactures?|makes|operates?|produces?|serves?|"
+                    r"markets?|distributes?|engages?|focus(es)?|delivers?|includes?|comprises?)\b", re.I)
+_SB_SKIP = re.compile(r"\b(was (founded|incorporated|formerly)|is headquartered|headquartered in|formerly known|"
+                      r"changed its name|founded in|incorporated in)\b", re.I)
+
+
+def _sb_business_points(d, seg_):
+    """v5.70 (Besitzer): BUSINESS mit 3–4 konkreten Punkten — was die Firma ist, ihre größten Segmente (SEC, mit
+    Umsatzanteil) und die Tätigkeits-Sätze der Firmenbeschreibung. Nur Quelltext, nichts erfunden."""
+    summ = str(d.get("summary_en") or "").strip()
+    sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+(?=[A-Z])", summ) if len(x.strip()) > 25]
+    pts = []
+    if sents:
+        s0 = sents[0]
+        cut = [m.start() for m in re.finditer(r"\s(in the United States|in the U\.S\.|in North America|internationally|"
+                                               r"worldwide|globally|in [A-Z][a-z]+, [A-Z])", s0) if m.start() > 40]
+        pts.append(_sb_short(s0[:cut[0]] if cut else s0, 115))
+    for x in sents[1:]:                         # Tätigkeits-Sätze: „The X segment offers Y“ → „X: Y“
+        if len(pts) >= 4:
+            break
+        if not _SB_DO.search(x) or _SB_SKIP.search(x):
+            continue
+        m = re.match(r"(?:The\s+)?(.{3,40}?)\s+segment\s+(?:includes|offers|provides|comprises|consists of|sells|"
+                     r"engages in|designs|develops|manufactures)\s+(?:its\s+|the\s+)?(.+)", x, re.I)
+        sx = _sb_short(f"{m.group(1)}: {m.group(2)}" if m else x, 105)
+        if sx and all(sx[:40] != p[:40] for p in pts):
+            pts.append(sx)
+    for x in (seg_ or {}).get("rows", [])[:3]:  # zu wenig Text → größte Segmente (SEC) mit Umsatzanteil
+        if len(pts) >= 4:
+            break
+        if en._ok(x.get("share")):
+            pts.append(f'{x["label"]} — {x["share"]:.0f}% of sales')
+    if len(pts) < 3:
+        extra = [" · ".join(v for v in [d.get("sector"), d.get("industry")] if v)]
+        if en._ok(d.get("employees")) and d.get("country"):
+            extra.append(f'{int(d["employees"]):,} employees, based in {d["country"]}')
+        pts += [x for x in extra if x][:3 - len(pts)]
+    return pts[:4]
+
+
 def _sb_segments(rb):
     """Segmente aus der SEC-Gliederung: Produkte, sonst Geschäftsbereiche, sonst Regionen."""
     rev = (rb or {}).get("rev") or {}
@@ -14098,12 +14161,7 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
     seg_, rev = _sb_segments(sb.get("rb"))
     # --- In 30 Sekunden
     rows = []
-    biz = _sb_first_sentence(d.get("summary_en"), 210)
-    if seg_ and seg_["rows"] and en._ok(seg_["rows"][0].get("share")):
-        top = seg_["rows"][0]
-        biz = (biz + " " if biz else "") + f'{top["label"]} brings in {top["share"]:.0f}% of sales.'
-    if not biz:
-        biz = " · ".join(x for x in [d.get("sector"), d.get("industry")] if x)
+    biz = _sb_business_points(d, seg_)          # v5.70: 3–4 konkrete Punkte statt eines Satzes
     if biz:
         rows.append(("brief", "#C4B5FD", "rgba(167,139,250,.16)", "Business", biz))
     nums = []
@@ -14131,9 +14189,13 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
         if gx.get("src") == "real" and gx.get("bull") is not None:
             nt += f' X is {gx["bull"]:.0f}% bullish.'
         rows.append(("chat", WARN, WARN_BG, "News & X", nt))
+    def _tx(tx, c_):
+        if isinstance(tx, list):           # v5.70: Liste (Business) als Punkte
+            return '<ul class="sb-ul">' + "".join(f'<li style="--dc:{c_}">{esc(x)}</li>' for x in tx) + '</ul>'
+        return f'<div class="sb-txt">{esc(tx)}</div>'
     c1 = _sb_title("spark", "#8FB0FF", ACC_BG, f"{nm} in 30 seconds") + "".join(
         f'<div class="sb-row" style="margin-bottom:12px"><div class="sb-ic" style="background:{bg}">{_sbi(ic, c_)}</div>'
-        f'<div style="min-width:0"><div class="sb-eyb" style="color:{c_}">{esc(lab)}</div><div class="sb-txt">{esc(tx)}</div>'
+        f'<div style="min-width:0;flex:1"><div class="sb-eyb" style="color:{c_}">{esc(lab)}</div>{_tx(tx, c_)}'
         f'</div></div>' for ic, c_, bg, lab, tx in rows)
     # --- Faktor-Noten
     gr = sb.get("grades")
@@ -14156,8 +14218,9 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
         for r_ in gr["rows"]:
             if not any(r_["grades"]):
                 continue
-            why = (f'<div class="sb-k" style="font-weight:400;margin-top:2px">{esc(", ".join(r_["why"][:3]))}</div>'
-                   if lvl == "Detailed" and r_["why"] else "")
+            # v5.70: Simple zeigt den wichtigsten Grund (füllt die Karte sinnvoll), Detailed bis zu drei
+            why = (f'<div class="sb-k" style="font-weight:400;margin-top:2px">'
+                   f'{esc(", ".join(r_["why"][:3 if lvl == "Detailed" else 1]))}</div>' if r_["why"] else "")
             body += (f'<tr><th scope="row" style="font-weight:600;color:#8FB0FF">{esc(r_["name"])}{why}</th>'
                      + "".join(f'<td style="text-align:center">{_sb_g(g_, i == 0)}</td>'
                                for i, g_ in enumerate(r_["grades"])) + '</tr>')
@@ -14168,7 +14231,7 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
               f'<table class="sb-t"><thead><tr><th scope="col" style="width:40%">Factor</th><th scope="col" '
               f'style="width:20%;text-align:center">Now</th><th scope="col" style="width:20%;text-align:center">3M ago</th>'
               f'<th scope="col" style="width:20%;text-align:center">6M ago</th></tr></thead><tbody>{body}</tbody></table>'
-              f'<div class="sb-k" style="margin-top:8px;line-height:1.4">Past columns use the same rules with the prices and '
+              f'<div class="sb-k sb-foot" style="line-height:1.4">Past columns use the same rules with the prices and '
               f'reported numbers of that time. Revisions = analysts changing their earnings estimates.</div>')
     # --- Bull / Bear
     bull, bear = en.brief_bull_bear(traits, tech, gr, (news or {}).get("label"), sb.get("ins"))
@@ -14192,13 +14255,13 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                '<div class="sb-eyb" style="color:#FDA4AF">Bear case</div>'
                + "".join(f'<div class="sb-txt">• {esc(x)}</div>' for x in bear[:3]) + '</div>')
     if watch:
-        c3 += ('<div class="sb-bb" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
+        c3 += ('<div class="sb-bb sb-foot" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
                '<div class="sb-eyb" style="color:#F5B544;margin-bottom:6px">What to watch</div><div style="display:flex;'
                'flex-wrap:wrap;gap:6px">' + "".join(f'<span class="sb-pill sb-pill-o">{esc(x)}</span>' for x in watch)
                + '</div></div>')
     cards = [x for x in (c1 if rows else "", c2, c3 if (bull or bear or watch) else "") if x]
     if cards:
-        H('<div class="sb-g3">' + "".join(_sb_card(x) for x in cards) + '</div>')
+        H(f'<div class="sb-g3{" sb-ov" if len(cards) == 3 else ""}">' + "".join(_sb_card(x) for x in cards) + '</div>')
     # --- Was die Firma verkauft
     if seg_:
         segs = seg_["rows"][:6]
@@ -14242,18 +14305,55 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                    + f'</div><div class="sb-txt" style="color:#C4CAD4">{esc(str(d["summary_en"])[:1400])}</div>',
                    'style="margin-bottom:16px"'))
     # --- Termine & Risiken
+    # v5.70 (Besitzer): die Kacheln stehen bei JEDER Aktie — echte Werte zuerst, dann belegte Rückfälle
     tiles = []
+    try:
+        info = md.info_shared(sym) or {}
+    except Exception:
+        info = {}
+    today = pd.Timestamp.now(tz=md.TZ).tz_localize(None).normalize()
     if ei.get("date") is not None and ei.get("days") is not None and ei["days"] >= 0:
         im = md.implied_move(sym, str(pd.Timestamp(ei["date"]).date())) if ei["days"] <= 45 else None
         when_ = {"bmo": " · before the open", "amc": " · after the close"}.get(ei.get("when"), "")
+        ed_ = pd.Timestamp(ei["date"])
+        yr_ = f"{ed_.year} · " if ed_.year != today.year else ""   # v5.70: Jahr unten, Datum passt in eine Zeile
         if im:
-            sub = f'Options imply a <b class="mono" style="color:#ECEEF1">±{im["pct"]:.1f}%</b> move'
+            sub = f'{yr_}Options imply a <b class="mono" style="color:#ECEEF1">±{im["pct"]:.1f}%</b> move'
         else:
-            sub = f'in {ei["days"]} days{when_}'
+            sub = f'{yr_}in {ei["days"]} days{when_}'
         tiles.append(("cal", "#8FB0FF", ACC_BG, "Next earnings" + ("" if ei.get("confirmed") else " (expected)"),
-                      f'{pd.Timestamp(ei["date"]):%b %d, %Y}', sub))
+                      f'{ed_:%b %d}', sub))
+    else:
+        nd_, how_ = None, ""
+        for k_ in ("earningsTimestampStart", "earningsTimestamp", "earningsTimestampEnd"):
+            try:
+                v_ = pd.Timestamp(int(info.get(k_)), unit="s").normalize()
+            except (TypeError, ValueError):
+                continue
+            if v_ >= today:
+                nd_, how_ = v_, "date from Yahoo"
+                break
+        ls_ = (sb.get("ei") or {}).get("last") or {}
+        if nd_ is None and (ls_.get("date") or ls_.get("period_end")):
+            base_ = pd.Timestamp(ls_.get("date") or ls_.get("period_end"))
+            if not ls_.get("date"):
+                base_ = base_ + pd.Timedelta(days=30)           # Quartalsende → Bericht ~1 Monat später
+            nd_ = base_
+            while nd_ < today:
+                nd_ = nd_ + pd.Timedelta(days=91)
+            how_ = f"estimated · last report {base_:%b %d} + one quarter"
+        if nd_ is not None:
+            yr_ = f"{nd_.year} · " if nd_.year != today.year else ""
+            tiles.append(("cal", "#8FB0FF", ACC_BG, "Next earnings (expected)", f'~{nd_:%b %d}',
+                          f'{yr_}in {(nd_ - today).days} days · {how_}'))
+        else:
+            tiles.append(("cal", "#8FB0FF", ACC_BG, "Next earnings", "Not announced",
+                          "No date published yet — companies report 3–6 weeks after quarter end"))
     an = sb.get("an") or {}
-    if en._ok(an.get("target_mean")) and int(an.get("n") or 0) >= 2:
+    if not (en._ok(an.get("target_mean")) and int(an.get("n") or 0) >= 1):
+        tiles.append(("target", "#C4B5FD", "rgba(167,139,250,.16)", "Analyst targets", "No coverage",
+                      "No published price targets for this stock"))
+    if en._ok(an.get("target_mean")) and int(an.get("n") or 0) >= 1:
         lo_, hi_ = an.get("target_low"), an.get("target_high")
         bar_ = ""
         if en._ok(lo_) and en._ok(hi_) and hi_ > lo_:
@@ -14263,30 +14363,67 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                     f'background:#C4B5FD"></i></div><div class="mono sb-rng-l"><span>{tr(lo_, 0)}</span>'
                     f'<span>{tr(hi_, 0)}</span></div>')
         up_ = (an["target_mean"] / d["last"] - 1) * 100
-        tiles.append(("target", "#C4B5FD", "rgba(167,139,250,.16)", f'Analyst targets · {int(an["n"])} analysts',
+        n_an = int(an["n"])
+        tiles.append(("target", "#C4B5FD", "rgba(167,139,250,.16)",
+                      f'Analyst targets · {n_an} analyst{"s" if n_an != 1 else ""}',
                       f'{tr(an["target_mean"], 2 if an["target_mean"] < 1000 else 0)} avg',
                       f'<span style="color:{col(up_)}">{pct(up_, 1)}</span> vs today' + bar_))
     ins = sb.get("ins") or {}
-    if ins.get("src") == "real" and en._ok(ins.get("net")):
-        nb = ins["net"] > 0
-        tiles.append(("user", "#F5B544", WARN_BG, "Insiders · 6 months", "Net buyers" if nb else "Net sellers",
-                      f'{int(ins.get("buys") or 0)} buys · {int(ins.get("sells") or 0)} sells (Form 4)'))
-    sp = sb.get("sp") or {}
-    snap = (sp.get("snap") or [])
-    if snap:
-        sh_ = snap[-1].get("shares")
+    held_ = (f' · insiders own {ins["held_pct"]:.1f}%' if en._ok(ins.get("held_pct")) and ins["held_pct"] >= 0.05
+             else (" · insiders own <0.1%" if en._ok(ins.get("held_pct")) else ""))
+    if ins.get("src") == "real" and (en._ok(ins.get("net")) or ins.get("buys") is not None):
+        b_, s_ = int(ins.get("buys") or 0), int(ins.get("sells") or 0)
+        net_ = ins.get("net") if en._ok(ins.get("net")) else 0.0
+        lab_ = ("No trades" if b_ == 0 and s_ == 0 else "Net buyers" if net_ > 0
+                else "Net sellers" if net_ < 0 else "Balanced")
+        tiles.append(("user", "#F5B544", WARN_BG, "Insiders · 6 months", lab_,
+                      f'{b_} buys · {s_} sells (Form 4){held_}'))
+    elif en._ok(ins.get("held_pct")):
+        tiles.append(("user", "#F5B544", WARN_BG, "Insiders · ownership",
+                      f'{ins["held_pct"]:.1f}% owned' if ins["held_pct"] >= 0.05 else "<0.1% owned",
+                      "Share of all stock held by officers and directors"))
+    else:
+        tiles.append(("user", "#F5B544", WARN_BG, "Insiders · 6 months", "Not reported",
+                      "No Form 4 summary from Yahoo for this listing right now"))
+    # Short interest: FINRA (zweimal im Monat) → Yahoo-Schnappschuss → Yahoo-Quote
+    si_, sp = sb.get("si") or {}, sb.get("sp") or {}
+    st_ = None
+    if si_.get("rows"):
+        r_ = si_["rows"][-1]
+        fl = si_.get("float") or si_.get("so") or sp.get("float") or sp.get("so")
+        if en._ok(r_.get("shares")) and en._ok(fl) and fl > 0:
+            st_ = (r_["shares"] / fl * 100, r_.get("dtc"), r_.get("date"), si_.get("via") or "FINRA")
+    if st_ is None and sp.get("snap"):
+        r_ = sp["snap"][-1]
         fl = sp.get("float") or sp.get("so")
-        if en._ok(sh_) and en._ok(fl) and fl > 0:
-            dtc = snap[-1].get("dtc")
-            tiles.append(("down", "#67E8F9", "rgba(34,211,238,.13)", "Short interest", f'{sh_ / fl * 100:.1f}% of float',
-                          (f'{dtc:.1f} days to cover · ' if en._ok(dtc) else "")
-                          + f'as of {esc(snap[-1].get("date") or "")}'))
+        if en._ok(r_.get("shares")) and en._ok(fl) and fl > 0:
+            st_ = (r_["shares"] / fl * 100, r_.get("dtc"), r_.get("date"), "Yahoo")
+    if st_ is None and en._ok(md._num(info.get("shortPercentOfFloat"))):
+        dsi = ""
+        try:
+            dsi = pd.Timestamp(int(info.get("dateShortInterest")), unit="s").strftime("%Y-%m-%d")
+        except (TypeError, ValueError):
+            pass
+        st_ = (md._num(info["shortPercentOfFloat"]) * 100, md._num(info.get("shortRatio")), dsi, "Yahoo")
+    if st_ is not None:
+        pf, dtc, dt_, via_ = st_
+        tiles.append(("down", "#67E8F9", "rgba(34,211,238,.13)", "Short interest", f'{pf:.1f}% of float',
+                      (f'{dtc:.1f} days to cover · ' if en._ok(dtc) else "")
+                      + (f'as of {esc(str(dt_)[:10])} · ' if dt_ else "") + esc(via_)))
+    else:
+        tiles.append(("down", "#67E8F9", "rgba(34,211,238,.13)", "Short interest", "Not reported",
+                      "FINRA and Yahoo have no short figure for this listing"))
     if tiles:
         H(f'<div class="sb-g4" style="--k:{len(tiles)}">' + "".join(_sb_card(
             f'<div class="sb-row"><div class="sb-ic" style="background:{bg}">{_sbi(ic, c_)}</div><div style="min-width:0;'
-            f'flex:1"><div class="sb-k">{esc(k_)}</div><div class="mono" style="font-size:19px;font-weight:700;margin:2px 0;'
-            f'color:{"#FDBA74" if v_ == "Net sellers" else "#ECEEF1"}">{esc(v_)}</div><div style="font-size:13px;'
+            f'flex:1"><div class="sb-k">{esc(k_)}</div><div class="{"sb-none" if v_ in _SB_NONE else "mono"}" '
+            f'style="font-size:19px;font-weight:700;margin:2px 0;'
+            f'color:{"#FDBA74" if v_ == "Net sellers" else "#8D96A5" if v_ in _SB_NONE else "#ECEEF1"}">{esc(v_)}</div>'
+            f'<div style="font-size:13px;'
             f'color:#A3ABB8">{s_}</div></div></div>') for ic, c_, bg, k_, v_, s_ in tiles) + '</div>')
+
+
+_SB_NONE = ("Not reported", "No coverage", "Not announced")
 
 
 def rb_cur(sb):
@@ -14619,15 +14756,35 @@ def _sb_tech(sym, d, sb, lvl):
               f'&amp; momentum</span><span class="sb-k">Daily candles · last {250 if lvl == "Detailed" else 130} sessions · '
               f'zones from swing highs / lows weighted by touches, volume and recency</span></div>')
             plot(_sb_chart(px, tech, lvl), key="sb_chart")
-            pat, dv = tech.get("pattern"), tech.get("div")
-            if pat or dv:
-                bits = []
+            # v5.70 (Besitzer): alle erkannten Muster genau, mit den Werten, aus denen sie folgen
+            pats = tech.get("patterns") or []
+            if not pats:
+                pat, dv = tech.get("pattern"), tech.get("div")
                 if pat:
-                    bits.append(f'{pat["name"].lower()} ({pat["note"]})')
+                    pats.append({"name": pat["name"], "kind": pat["kind"], "detail": pat["note"], "ago": None})
                 if dv:
-                    bits.append(dv["name"].lower() + " on the RSI")
-                H(f'<div class="sb-alert">{_sbi("alert", WARN, 20)}<div class="sb-txt"><b style="color:{WARN}">'
-                  f'Pattern spotted:</b> {esc("; ".join(bits))}.</div></div>')
+                    pats.append({"name": dv["name"] + " (RSI)", "kind": dv["side"], "detail": "", "ago": None})
+            if pats:
+                kc = {"bull": ("#34D399", "Bullish"), "bear": ("#F87171", "Bearish"), "neutral": (WARN, "Neutral")}
+                nb = sum(1 for p_ in pats if p_["kind"] == "bull")
+                nr = sum(1 for p_ in pats if p_["kind"] == "bear")
+                lean = ("mostly bullish" if nb > nr else "mostly bearish" if nr > nb else "mixed") if len(pats) > 1 else ""
+                body_ = "".join(
+                    f'<div class="sb-pt"><span class="sb-pd" style="background:{kc.get(p_["kind"], kc["neutral"])[0]}"></span>'
+                    f'<div style="min-width:0"><b style="color:#ECEEF1">{esc(p_["name"])}</b> '
+                    f'<span class="sb-pill sb-pill-s" style="background:{kc.get(p_["kind"], kc["neutral"])[0]}1F;'
+                    f'color:{kc.get(p_["kind"], kc["neutral"])[0]}">{kc.get(p_["kind"], kc["neutral"])[1]}</span>'
+                    + (f'<span class="sb-k"> · {"today" if p_["ago"] == 0 else str(p_["ago"]) + " sessions ago"}</span>'
+                       if p_.get("ago") is not None else "")
+                    + (f'<div class="sb-k" style="font-size:12.5px;line-height:1.45;margin-top:2px;color:#A3ABB8">'
+                       f'{esc(p_["detail"])}</div>' if p_.get("detail") else "") + '</div></div>'
+                    for p_ in pats)
+                H(f'<div class="sb-alert" style="align-items:flex-start;flex-direction:column;gap:8px">'
+                  f'<div style="display:flex;align-items:center;gap:10px">{_sbi("alert", WARN, 20)}<b style="color:{WARN}">'
+                  f'Pattern{"s" if len(pats) > 1 else ""} spotted · {len(pats)}</b>'
+                  + (f'<span class="sb-k">{nb} bullish · {nr} bearish — {lean}</span>' if lean else "")
+                  + f'</div>{body_}<div class="sb-k" style="font-size:11.5px">Last 60 sessions of daily candles · rules '
+                    f'on swing points; targets = pattern height from the neckline · not a forecast</div></div>')
     with c2:
         rows = ""
         for lv in tech["levels"]:
@@ -14864,6 +15021,78 @@ def _sb_news(sym, nm, d, sb, lvl, mp):
     with c2:
         with st.container(key="sb_xcard"):
             _sb_xcard(sym, nm, soc, lvl)
+        # v5.70 (Besitzer): freien Platz unter X mit weiteren Meldungen / Beiträgen füllen — die Liste ist so hoch wie
+        # der Rest der linken Spalte; fitNews() (_NAV_JS) zeigt nur ganze Zeilen und verteilt den Rest-Platz
+        ids = {id(x) for x in shown}
+        more = []
+        for it in sorted(items, key=lambda x: -x.get("ts", 0)):
+            if id(it) in ids or not it.get("title"):
+                continue
+            more.append({"title": it["title"], "link": it.get("url"), "source": it.get("source"), "_k": "Headlines",
+                         "_t": _sb_ts(it.get("ts")), "when": _sb_ago(it.get("ts")), "sentiment": _sb_sent(it.get("sent"))})
+        try:                                     # Analysten-Einstufungen der letzten 90 Tage (Yahoo)
+            for ch_ in (md.get_analyst_detail(sym).get("changes") or [])[:8]:
+                dt_ = pd.Timestamp(ch_.get("date"))
+                if (pd.Timestamp.now() - dt_).days > 90 or not ch_.get("firm"):
+                    continue
+                act_ = str(ch_.get("action") or "").lower()
+                verb = {"up": "upgrades to", "down": "downgrades to", "main": "keeps", "init": "starts at",
+                        "reit": "reiterates"}.get(act_, act_)
+                tgt = (f' · target {ch_["pt_prev"]:,.0f} → {ch_["pt"]:,.0f}'
+                       if en._ok(ch_.get("pt")) and en._ok(ch_.get("pt_prev")) and ch_["pt_prev"] > 0
+                       else (f' · target {ch_["pt"]:,.0f}' if en._ok(ch_.get("pt")) else ""))
+                more.append({"title": f'{ch_["firm"]} {verb} {ch_.get("to") or ""}{tgt}'.replace("  ", " "),
+                             "link": f"https://finance.yahoo.com/quote/{sym}/analysis/", "source": "Analyst rating",
+                             "when": f"{dt_:%b %d}", "_k": "Rating changes", "_t": _sb_ts(dt_.timestamp()),
+                             "sentiment": {"up": "Bullish", "down": "Bearish"}.get(act_, "")})
+        except Exception:
+            pass
+        x_shown = 0 if md.grok_x(sym, nm, start=False).get("src") == "real" else (5 if lvl == "Detailed" else 3)
+        for p_ in (soc.get("top") or [])[x_shown:x_shown + 10]:
+            if p_.get("title"):
+                more.append({"title": str(p_["title"])[:180], "link": p_.get("url"), "source": p_.get("src"),
+                             "_k": "Posts", "_t": _sb_ts(p_.get("ts")),
+                             "when": _sb_ago(p_.get("ts")), "sentiment": _sb_sent(p_.get("sent"))})
+        if more:
+            kinds = " · ".join(k_ for k_ in ("Headlines", "Rating changes", "Posts") if any(x["_k"] == k_ for x in more))
+            more.sort(key=lambda x: -x["_t"])    # alles zusammen: neueste zuerst
+            with st.container(key="sb_more"):
+                H(f'<div class="sb-row" style="align-items:baseline;margin-bottom:4px"><span class="sb-h" style="flex:1">'
+                  f'More from the feed</span><span class="sb-k">{esc(kinds)} · newest first</span></div>')
+                with st.container(key="sb_more_list"):
+                    H(news_rows(more[:24], left=lambda it, sc: f'<span class="sb-mdot" style="background:{sc}"></span>'))
+
+
+def _sb_ago(ts):
+    """Unix-Zeit → „3h ago“ / „Dec 18“ (leer ohne Zeit)."""
+    try:
+        t_ = float(ts)
+    except (TypeError, ValueError):
+        return ""
+    s_ = time.time() - t_
+    if s_ < 0:
+        return ""
+    if s_ < 3600:
+        return f"{max(1, int(s_ // 60))}m ago"
+    if s_ < 86400:
+        return f"{int(s_ // 3600)}h ago"
+    return pd.Timestamp(t_, unit="s", tz="UTC").tz_convert(md.TZ).strftime("%b %d")
+
+
+def _sb_ts(ts):
+    """Unix-Zeit als Zahl zum Sortieren (0 ohne Zeit)."""
+    try:
+        return float(ts or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _sb_sent(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return ""
+    return "Bullish" if v > 0 else "Bearish" if v < 0 else ""
 
 
 def _sb_xcard(sym, nm, soc, lvl):
@@ -15065,15 +15294,29 @@ _SB_CSS = """<style>
    ordnen gleich an (3 + 3); schmaler als die Mindestbreite → weniger Spalten */
 .sb-g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,248px),calc((100% - 32px) / 3)),1fr));gap:16px;
   margin-bottom:16px}
-.sb-g4{display:grid;--k:4;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,200px),
+.sb-g4{display:grid;--k:4;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,168px),
   calc((100% - (var(--k) - 1) * 16px) / var(--k))),1fr));gap:16px;margin-bottom:16px}
-.sb-g5{display:grid;--k:5;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,150px),
+.sb-g5{display:grid;--k:5;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,128px),
   calc((100% - (var(--k) - 1) * 12px) / var(--k))),1fr));gap:12px;margin-top:14px}
+/* v5.70: Overview — auf breiten Bildschirmen etwas mehr Breite für die „30 Sekunden“-Karte (Business-Punkte);
+   iPad / Laptop behalten drei gleiche Spalten, sonst wird die Factor-Grades-Tabelle zu schmal */
+@media (min-width:1500px){.sb-g3.sb-ov{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)}}
+.sb-none{font-family:inherit;font-size:17px!important;letter-spacing:0}
 .sb-split{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch;margin-bottom:16px}
 .sb-h{font-size:16px;font-weight:700;color:#ECEEF1;line-height:1.3}
 .sb-k{font-size:12px;color:#8D96A5}
 .sb-eyb{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .sb-txt{font-size:14px;line-height:1.45;color:#D7DBE2}
+/* v5.70: Business als Punkte; Karten einer Reihe gleich hoch, Fußzeilen / „What to watch“ unten bündig */
+.sb-ul{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.sb-ul li{position:relative;padding-left:14px;font-size:13.5px;line-height:1.42;color:#D7DBE2}
+.sb-ul li::before{content:"";position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;
+  background:var(--dc,#C4B5FD);opacity:.85}
+.sb-g3>.sb-card{display:flex;flex-direction:column}
+.sb-foot{margin-top:auto!important;padding-top:10px}
+.sb-pt{display:flex;gap:10px;align-items:flex-start;width:100%;padding-top:8px;border-top:1px solid rgba(245,181,68,.16)}
+.sb-pd{width:9px;height:9px;border-radius:50%;flex:none;margin-top:6px}
+.sb-bb.sb-foot{margin-bottom:0}
 .sb-row{display:flex;gap:12px;align-items:flex-start}
 .sb-ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none}
 .sb-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;
@@ -15150,14 +15393,35 @@ a.sb-nt:hover{color:#9DB8FF!important}
 @media (prefers-reduced-motion: reduce){.sb-skel i{animation:none}}
 .st-key-sb_chartcard,.st-key-sb_newscard,.st-key-sb_xcard{background:#111317;border:1px solid #22262D;border-radius:18px;
   padding:16px 18px;box-sizing:border-box}
-.st-key-sb_wl button{min-height:44px;width:44px}
+/* v5.70 (Besitzer): Watchlist-Stern genau mittig — nur das Symbol, Knopf 44 × 44, mittig in seiner Spalte */
+.st-key-sb_wl{display:flex!important;align-items:center;justify-content:center}
+.st-key-sb_wl .stButton,.st-key-sb_wl [data-testid="stButton"]{width:44px!important;flex:none}
+.st-key-sb_wl button{width:44px!important;min-width:44px!important;height:44px;min-height:44px!important;padding:0!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;gap:0!important}
+.st-key-sb_wl button>*{margin:0!important;gap:0!important;justify-content:center!important}
+.st-key-sb_wl button [data-testid="stMarkdownContainer"]{display:none!important}
+.st-key-sb_wl button [data-testid="stIconMaterial"]{margin:0!important;font-size:20px;line-height:1}
+/* v5.70: News & X — rechte Spalte so hoch wie die linke, „More from the feed“ füllt den Rest */
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_more)>[data-testid="stColumn"]{display:flex;flex-direction:column}
+[data-testid="stHorizontalBlock"]:has(.st-key-sb_more)>[data-testid="stColumn"]>div{flex:1 1 auto;display:flex;
+  flex-direction:column}
+.st-key-sb_more{flex:1 1 0;min-height:230px;contain:size;display:flex;flex-direction:column;background:#111317;
+  border:1px solid #22262D;border-radius:18px;padding:14px 16px 6px;box-sizing:border-box;gap:4px}
+.st-key-sb_more>[data-testid="stLayoutWrapper"]{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+.st-key-sb_more_list{flex:1 1 0;min-height:0;overflow:hidden}
+.st-key-sb_more_list [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
+.st-key-sb_more .nw{padding:9px 2px;gap:10px}
+.st-key-sb_more .nw b{font-size:13px;font-weight:600}
+.st-key-sb_more .nwm>span:first-child{display:none}
+.sb-mdot{width:8px;height:8px;border-radius:50%;flex:none;margin-top:6px}
 .st-key-sb_ai button{min-height:44px;border-radius:12px;font-weight:700}
 @media (max-width:760px){.sb-name{font-size:32px}.sb-price{font-size:32px}.sb-hero{padding:18px}}
 @media (max-width:1100px){
 [data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard),[data-testid="stHorizontalBlock"]:has(.st-key-sb_newscard){flex-wrap:wrap}
 [data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard)>[data-testid="stColumn"],
 [data-testid="stHorizontalBlock"]:has(.st-key-sb_newscard)>[data-testid="stColumn"]{flex:1 1 100%!important;width:100%!important;
-  min-width:100%!important}}
+  min-width:100%!important}
+.st-key-sb_more{min-height:440px}}
 </style>"""
 
 
