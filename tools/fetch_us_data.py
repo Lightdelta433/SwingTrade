@@ -65,7 +65,16 @@ TIC_START = 2014
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
       "Safari/537.36")
 BLOCKED = {"csv": False, "txt": False}
+FAILS = {"csv": 0, "txt": 0}
 PATH_USED = {}
+T_OUT = 20      # Sekunden je Anfrage — FRED lässt gesperrte Anfragen teils hängen statt sie abzuweisen
+
+
+def _fail(path, e):
+    """403/429 sperrt den Pfad sofort, zwei Fehler hintereinander (Zeitüberschreitung u. a.) ebenfalls."""
+    FAILS[path] += 1
+    if _is403(e) or FAILS[path] >= 2:
+        BLOCKED[path] = True
 
 
 def _get(url, timeout=60, accept="text/csv"):
@@ -78,7 +87,7 @@ def _get(url, timeout=60, accept="text/csv"):
 
 def fetch(ids):
     q = "id={}&cosd={}".format(",".join(ids), ",".join([START] * len(ids)))
-    return _get(FRED + "?" + q)
+    return _get(FRED + "?" + q, timeout=T_OUT)
 
 
 def fetch_api(k):
@@ -92,7 +101,7 @@ def fetch_api(k):
 def fetch_txt(k):
     """Älterer Textpfad fred.stlouisfed.org/data/<ID>.txt (Tabelle „DATE VALUE“)."""
     out = []
-    for line in _get(FRED_TXT.format(k=k), timeout=40, accept="text/plain").splitlines():
+    for line in _get(FRED_TXT.format(k=k), timeout=T_OUT, accept="text/plain").splitlines():
         m = re.match(r"^(\d{4}-\d{2}-\d{2})\s+(-?[\d.]+)\s*$", line.strip())
         if m:
             out.append([m.group(1), round(float(m.group(2)), 4)])
@@ -146,10 +155,10 @@ def fetch_group(ids, err):
                 break
             except Exception as e:
                 err.append(f"csv group: {e}")
-                if _is403(e):
-                    BLOCKED["csv"] = True
+                _fail("csv", e)
+                if BLOCKED["csv"]:
                     break
-                time.sleep(4 * (attempt + 1))
+                time.sleep(3)
     for k in [k for k in ids if not data[k]]:
         for path, fn in (("csv", lambda k_: parse(fetch([k_]), [k_])[k_]), ("txt", fetch_txt)):
             if BLOCKED[path]:
@@ -158,11 +167,11 @@ def fetch_group(ids, err):
                 rows = fn(k)
                 if rows:
                     data[k], PATH_USED[k] = rows, path
+                    FAILS[path] = 0
                     break
             except Exception as e:
                 err.append(f"{k} ({path}): {e}")
-                if _is403(e):
-                    BLOCKED[path] = True
+                _fail(path, e)
             time.sleep(0.6)
     return data
 
