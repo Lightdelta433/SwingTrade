@@ -1,4 +1,31 @@
-# Pulse — Market Dashboard (Streamlit) · v5.71 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.72 · Backtest Lab v1.8
+
+## Neu in v5.72 (Deutsch) — Chart wie TradingView, Key stats, Ausblick, schneller
+
+**Dateien:** `app.py`, `engine.py`, `mock_data.py`, `chart.py`, `econ.py`, `pulse_chart/index.html`, `pulse_fx.js`,
+`tools/fetch_us_data.py`, `.github/workflows/econ-data.yml`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`,
+`README_1.md`.
+
+- **Volumen- / RSI-Bereich:** Griff zwischen Chart und Indikatoren ziehen = größer / kleiner; Doppeltipp auf den Griff
+  oder in den Indikator-Bereich = ausblenden; Tipp auf „▴ Volume · RSI“ = wieder einblenden (im Browser gespeichert).
+- **Doppelklick / Doppeltipp zoomt nicht mehr:** auf den Kerzen öffnet sich „Candles“ — Körper, Rahmen, Docht je
+  bullisch / bärisch, „nach dem Vortagesschluss färben“; Farbpalette (Grautöne, Regenbogen, Abstufungen), Deckkraft,
+  eigene Farben über „+“ (Farbspektrum + Farbcode, gespeichert). Vorschau sofort, OK speichert im Profil (alle Geräte),
+  Abbrechen stellt zurück. Auch über das Kerzentyp-Menü → „Candle colours…“.
+- **Vollbild bleibt:** „Fullscreen“ legt den Chart über die ganze Seite (kein Browser-Vollbild mehr, das iPadOS beim
+  Herunterwischen beendet); die Seite darunter scrollt nicht, Doppeltipp schließt nichts — nur „Exit fullscreen“.
+- **Notizen im Chart:** neues Werkzeug „T“ links — Text, Note, Price Note, Callout; Text-Eingabe im Fenster, Doppeltipp
+  zum Bearbeiten; Kästen weichen einander aus.
+- **Forex & News:** Abstand unter „Data sources — Live data“ etwas kleiner (16 → 9 px), sonst nichts geändert.
+- **FRED-Mirror:** FRED sperrt seit 19.12. GitHubs Server (403 / Zeitüberschreitung). Die Action versucht jetzt die
+  offizielle FRED-API (kostenloser Schlüssel als GitHub-Secret `FRED_API_KEY`), andere Pfade, bricht schnell ab und
+  veröffentlicht bei Fehlern die alten Werte samt Grund — die App zeigt den echten Grund statt „Action failing?“.
+- **Key stats:** fehlende Werte aus weiteren echten Quellen (Bewertung mit SEC-Rückfall, Analysten, Dividenden-
+  Historie, Beta aus Tagesrenditen = „calc.“); Kacheln statt Liste, 52-Wochen-Spanne als farbiger Balken mit Markierung.
+- **Stock Brief:** „Bull vs bear“ mit „🔥 In focus“ (prägnante aktuelle Signale), „What to watch“ direkt darunter und
+  abgegrenztem Block „Outlook by horizon“ (kurz / mittel / lang, nur was die Daten zeigen).
+- **Schneller:** Community-Quellen gleichzeitig statt nacheinander, Nachrichten und Community parallel und schon beim
+  Vorladen; doppelte Abfragen werden zusammengelegt. Firmenwechsel im Suchfeld mit ruhigem Lade-Übergang.
 
 ## Neu in v5.71 (Deutsch) — prägnante Muster, sauberer Chart, nur Unternehmens-News
 

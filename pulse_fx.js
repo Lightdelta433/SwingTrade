@@ -7,7 +7,7 @@
  * Kindknoten einfügen oder entfernen); alles, was versteckt wird, kommt spätestens über den CSS-Rückfall zurück.
  */
 (function () {
-  var VER = "5.68";
+  var VER = "5.72";
   var W = window, D = document;
   if (W.__pulseFx && W.__pulseFx.v === VER) return;
   if (W.__pulseFx && W.__pulseFx.stop) { try { W.__pulseFx.stop(); } catch (e) {} }
@@ -204,7 +204,7 @@
     try {
       var q = new URLSearchParams(W.location.search);
       var sec = q.get("sec") || "Markets", sym = q.get("sym") || "";
-      return sec + (sym && /Valuation|Markets|Short/.test(sec) ? " · " + sym : "");
+      return sec + (sym && /Valuation|Markets|Short|Stock/.test(sec) ? " · " + sym : "");   // v5.72: auch Stock Brief
     } catch (e) { return ""; }
   }
   function calmStart() {

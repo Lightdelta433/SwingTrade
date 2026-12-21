@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.71"
+DATA_VERSION = "5.72"
 
 try:
     import yfinance as yf
@@ -131,6 +131,37 @@ def _pmap(fn, items, workers=4):
         return []
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as ex:
         return list(ex.map(fn, items))
+
+
+_SF = globals().get("_SF") or {"lk": __import__("threading").Lock(), "ev": {}}
+
+
+def _safe_call(f):
+    try:
+        return f()
+    except Exception:
+        return None
+
+
+def _sflight(key, fn, cached):
+    """v5.72: „single flight“ für Caches ohne _ttl_cache (Stimmung, Nachrichten): läuft dieselbe Abfrage schon (z. B.
+    Vorladen + Seite), wartet der Zweite (max. 40 s) und nimmt deren Ergebnis aus dem Cache (cached() → Wert | None)."""
+    import threading as _thr
+    with _SF["lk"]:
+        ev = _SF["ev"].get(key)
+        own = ev is None
+        if own:
+            ev = _SF["ev"][key] = _thr.Event()
+    if not own:
+        ev.wait(40)
+        v = cached()
+        return v if v is not None else fn()
+    try:
+        return fn()
+    finally:
+        with _SF["lk"]:
+            _SF["ev"].pop(key, None)
+        ev.set()
 
 
 def _num(v):
@@ -5668,13 +5699,16 @@ def _social_sentiment(t):
     sayıları — X'in kendi API'si kapalıyken ikinci yol). Erişilemeyen kaynak bırakılmaz, artan aralıklarla
     yeniden denenir ve kalan kaynaklarla devam edilir."""
     name = company_name(t)
-    red, red_err = _reddit_posts(t, name)
-    stw, stw_err, watchers = _stocktwits(t)
-    xp, x_err = _x_posts(t)
+    # v5.72: die Quellen gleichzeitig abfragen (vorher nacheinander — eine langsame Quelle hielt alles auf)
+    jobs = [lambda: _reddit_posts(t, name), lambda: _stocktwits(t), lambda: _x_posts(t), lambda: _finnhub_social(t),
+            get_reddit_trending]
+    res = _pmap(lambda f: _safe_call(f), jobs, workers=5)
+    (red, red_err), (stw, stw_err, watchers), (xp, x_err), (fh, fh_err) = (
+        res[0] or (None, "no answer"), res[1] or (None, "no answer", None), res[2] or (None, "no answer"),
+        res[3] or (None, "no answer"))
+    tr_ = res[4] or {}
     # v4.2: X API kapalı / kısıtlıysa X gönderileri web araması ile süzülür
     xw, xw_err = _x_web(t, name) if xp is None else (None, "")
-    fh, fh_err = _finnhub_social(t)
-    tr_ = get_reddit_trending()
     ape = (tr_.get("map") or {}).get(t)
     now = time.time()
     src = {}
@@ -5771,6 +5805,15 @@ def get_sentiment(t):
     hit = _SENT.get(t)
     if hit is not None and now - hit[0] < hit[1]:
         return hit[2]
+
+    def cached():
+        h = _SENT.get(t)
+        return h[2] if h is not None and time.time() - h[0] < h[1] else None
+    return _sflight(("sent", t), lambda: _sentiment_fetch(t), cached)
+
+
+def _sentiment_fetch(t):
+    now = time.time()
     try:
         val = _social_sentiment(t)
     except Exception:
@@ -6268,6 +6311,15 @@ def get_news_pulse(t):
     hit = _NEWSP.get(t)
     if hit is not None and now - hit[0] < hit[1]:
         return hit[2]
+
+    def cached():
+        h = _NEWSP.get(t)
+        return h[2] if h is not None and time.time() - h[0] < h[1] else None
+    return _sflight(("news", t), lambda: _news_pulse_fetch(t), cached)
+
+
+def _news_pulse_fetch(t):
+    now = time.time()
     try:
         val = _news_pulse(t)
     except Exception:
@@ -6377,8 +6429,7 @@ def overall_sentiment(soc, nw):
 def get_market_pulse(t):
     """Short Term ve izleyici için tek giriş noktası: topluluk + haber + genel skor + hype."""
     t = str(t or "").upper()
-    soc = get_sentiment(t)
-    nw = get_news_pulse(t)
+    soc, nw = _pmap(lambda f: f(t), [get_sentiment, get_news_pulse], workers=2)     # v5.72: gleichzeitig
     ov = overall_sentiment(soc, nw)
     hy = hype_index(soc, nw, t)
     now = time.time()
@@ -7096,7 +7147,7 @@ def _pf_jobs(t, peers=None, brief=False):
             lambda: get_earnings_info(t), lambda: get_analyst_detail(t), lambda: get_quarterly(t)]
     if brief:
         jobs += [lambda: get_share_profile(t), lambda: get_insiders(t), lambda: get_short_interest(t),
-                 lambda: company_news_more(t)]
+                 lambda: company_news_more(t), lambda: get_news_pulse(t), lambda: get_sentiment(t)]
     return jobs
 
 
