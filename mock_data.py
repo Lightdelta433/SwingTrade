@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.66"
+DATA_VERSION = "5.67"
 
 try:
     import yfinance as yf
@@ -2969,7 +2969,7 @@ def get_analyst(t):
     nan = float("nan")
     out = {"growth_next_y": nan, "growth_0y": nan, "growth_1y": nan, "growth_5y": nan,
            "eps_next_y": nan, "eps_last_fy": nan, "fy0": None, "fy0_left": 0.5, "fy0_end": None, "fy": [],
-           "rev_fy": [], "rev_growth_0y": nan, "revisions": {},
+           "rev_fy": [], "rev_growth_0y": nan, "revisions": {}, "trend": {}, "updown": {},
            "fwd_eps": nan, "trailing_eps": nan,
            "target_mean": nan, "target_high": nan, "target_low": nan,
            "n": 0, "src": "none"}
@@ -3046,6 +3046,21 @@ def get_analyst(t):
                     cur_, old_ = _num(et.loc[idx, "current"]), _num(et.loc[idx].get("90daysAgo"))
                     if cur_ is not None and old_ and old_ > 0:
                         out["revisions"][idx] = (cur_ / old_ - 1) * 100
+                    # v5.67: Stock Brief — Revisions-Note (Stand jetzt / vor 7 / 30 / 60 / 90 Tagen)
+                    row_ = et.loc[idx]
+                    out["trend"][idx] = {"cur": cur_, "7": _num(row_.get("7daysAgo")), "30": _num(row_.get("30daysAgo")),
+                                         "60": _num(row_.get("60daysAgo")), "90": old_}
+    except Exception:
+        pass
+    try:                                    # v5.67: Anzahl der Schätzungen nach oben / unten (30 Tage)
+        er = getattr(tk, "eps_revisions", None)
+        if er is not None and hasattr(er, "empty") and not er.empty:
+            cols = {str(c).lower(): c for c in er.columns}
+            cu, cd = cols.get("uplast30days"), cols.get("downlast30days")
+            for idx in ("0y", "+1y"):
+                if idx in er.index and (cu or cd):
+                    out["updown"][idx] = {"up30": int(_num(er.loc[idx, cu]) or 0) if cu else 0,
+                                          "down30": int(_num(er.loc[idx, cd]) or 0) if cd else 0}
     except Exception:
         pass
     try:
@@ -6727,3 +6742,213 @@ def get_vix():
     empty = pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
     return {"daily": daily, "intra": intra if intra.attrs.get("src") == "real" else empty,
             "hour": hour if hour.attrs.get("src") == "real" else empty, "src": "real"}
+
+
+# ======================================================================
+# v5.67 — Stock Brief: Insider (Form 4 über Yahoo), von Optionen eingepreiste Bewegung, X über Grok (xAI)
+# ======================================================================
+# Nie erfunden: ohne Antwort der Quelle bleibt der Wert leer und die Karte wird ausgeblendet.
+@_ttl_cache(21600, fail_ttl=900)
+def get_insiders(t):
+    """Insider-Käufe / -Verkäufe der letzten 6 Monate (Yahoo, aus den Form-4-Meldungen).
+    Döner: {src, buys, sells, buy_sh, sell_sh, net, net_pct, period}."""
+    out = {"src": "none"}
+    if not _HAS_YF or not t or any(c in t for c in "=^") or t.endswith("-USD"):
+        return out
+    try:
+        ip = yf.Ticker(t).insider_purchases
+        if ip is None or getattr(ip, "empty", True):
+            return out
+        c0 = ip.columns[0]
+        rows = {str(r[c0]).strip().lower(): r for _, r in ip.iterrows()}
+
+        def g(name, col="Shares"):
+            r = rows.get(name.lower())
+            return _num(r.get(col)) if r is not None else None
+        out.update({"buys": g("Purchases", "Trans"), "sells": g("Sales", "Trans"), "buy_sh": g("Purchases"),
+                    "sell_sh": g("Sales"), "net": g("Net Shares Purchased (Sold)"), "period": "6 months"})
+        pc = g("% Net Shares Purchased (Sold)")
+        out["net_pct"] = float(pc) * 100 if pc is not None and abs(pc) < 1 else pc
+        if any(out.get(k) is not None for k in ("buys", "sells", "net")):
+            out["src"] = "real"
+    except Exception:
+        pass
+    return out
+
+
+@_ttl_cache(3600, fail_ttl=900)
+def implied_move(t, after=None):
+    """Von Optionen eingepreiste Bewegung bis zum ersten Verfall ab `after` (z. B. Bilanztag): ATM-Straddle ÷ Kurs.
+    Döner: {pct, exp, strike} | None."""
+    if not _HAS_YF or not t or any(c in t for c in "=^"):
+        return None
+    try:
+        tk = yf.Ticker(t)
+        exps = list(tk.options or [])
+        a = pd.Timestamp(after).normalize() if after else pd.Timestamp.now().normalize()
+        exp = next((e for e in exps if pd.Timestamp(e) >= a), None)
+        if exp is None or (pd.Timestamp(exp) - a).days > 45:
+            return None
+        ch = tk.option_chain(exp)
+        price = _fi_get(tk.fast_info, "last_price")
+        if not price:
+            return None
+        ks = sorted(set(ch.calls["strike"]).intersection(set(ch.puts["strike"])), key=lambda k: abs(k - price))
+        if not ks:
+            return None
+        k = ks[0]
+
+        def mid(df_):
+            r = df_[df_["strike"] == k].iloc[0]
+            b, a_ = _num(r.get("bid")) or 0.0, _num(r.get("ask")) or 0.0
+            return (b + a_) / 2 if b > 0 and a_ > 0 else (_num(r.get("lastPrice")) or 0.0)
+        st_ = mid(ch.calls) + mid(ch.puts)
+        if st_ <= 0:
+            return None
+        return {"pct": st_ / float(price) * 100, "exp": str(exp), "strike": float(k)}
+    except Exception:
+        return None
+
+
+def xai_key():
+    return os.environ.get("XAI_API_KEY") or os.environ.get("GROK_API_KEY") or ""
+
+
+# Grok liest X: xAI Responses API + serverseitiges Werkzeug x_search (Stichwort- / semantische Suche, Threads).
+# Kosten pro Abruf: gelesene Beiträge (≈ 5 $ je 1000) + Tokens → 3 h Cache je Symbol, höchstens XAI_DAILY_MAX
+# Abrufe pro Tag (Standard 40). Läuft im Hintergrund (eine Antwort dauert 10–60 s); die Seite fragt nach.
+XAI_URLS = ("https://api.grok.com/v1/responses", "https://api.x.ai/v1/responses")
+XAI_MODELS = ("grok-4.7", "grok-4.3", "grok-4")
+_GROK = globals().get("_GROK") or {}
+_GROK_RUN = globals().get("_GROK_RUN") or set()
+_XAI_USE = globals().get("_XAI_USE") or {"day": "", "n": 0}
+
+
+def _grok_prompt(t, name):
+    return (f"Search X for posts from the last 48 hours about the stock ${t}" + (f" ({name})" if name else "") + ". "
+            "Read enough posts to judge the mood. Answer ONLY with one JSON object and no other text: "
+            '{"bullish": <percent of posts>, "neutral": <percent>, "bearish": <percent>, '
+            '"posts_read": <number>, "mentions_vs_usual": "<higher|normal|lower than usual, or empty>", '
+            '"themes": [<up to 5 short topics, 1-3 words each>], '
+            '"summary": "<two plain sentences: what people discuss and why>", '
+            '"top": [<up to 4 objects {"handle": "<@name>", "side": "bullish|bearish|neutral", '
+            '"summary": "<one plain sentence>", "url": "<https://x.com/.../status/... link of that post>"}>]} '
+            "Use only posts you actually found. Posts are opinions, not facts — do not add your own view.")
+
+
+def _grok_text(j):
+    txt, urls = j.get("output_text") or "", set(str(u) for u in (j.get("citations") or []) if u)
+    for it in j.get("output") or []:
+        if not isinstance(it, dict) or it.get("type") != "message":
+            continue
+        for c in it.get("content") or []:
+            if isinstance(c, dict) and c.get("type") == "output_text":
+                if not j.get("output_text"):
+                    txt += c.get("text") or ""
+                for a in c.get("annotations") or []:
+                    if isinstance(a, dict) and a.get("url"):
+                        urls.add(str(a["url"]))
+    return txt, urls
+
+
+def _grok_fetch(t, name):
+    import json as _json
+    key = xai_key()
+    now = pd.Timestamp.now(tz="UTC")
+    frm, to = (now - pd.Timedelta(days=2)).strftime("%Y-%m-%d"), (now + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    why = ""
+    for url in XAI_URLS:
+        for model in ([os.environ.get("XAI_MODEL")] if os.environ.get("XAI_MODEL") else []) + list(XAI_MODELS):
+            body = {"model": model, "input": [{"role": "user", "content": _grok_prompt(t, name)}],
+                    "tools": [{"type": "x_search", "from_date": frm, "to_date": to}],
+                    "include": ["no_inline_citations"]}
+            try:
+                r = requests.post(url, json=body, timeout=110,
+                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            except Exception as ex:
+                why = f"Grok not reachable ({type(ex).__name__})"
+                break                                  # nächste Adresse
+            if r.status_code in (400, 404) and "model" in (r.text or "").lower():
+                why = f"model {model} not available"
+                continue                               # nächstes Modell
+            if r.status_code != 200:
+                why = {401: "the xAI key was rejected", 403: "this xAI key has no access to X search",
+                       429: "xAI rate limit or credit limit reached"}.get(r.status_code,
+                                                                          f"xAI answered HTTP {r.status_code}")
+                return {"src": "none", "why": why, "fail": True}
+            j = r.json() or {}
+            txt, urls = _grok_text(j)
+            m = re.search(r"\{.*\}", txt or "", re.S)
+            if not m:
+                return {"src": "none", "why": "Grok gave no readable answer", "fail": True}
+            try:
+                data = _json.loads(m.group(0))
+            except Exception:
+                return {"src": "none", "why": "Grok gave no readable answer", "fail": True}
+            ids = set(re.findall(r"/status/(\d+)", " ".join(urls)))
+            top = []
+            for p_ in data.get("top") or []:
+                if not isinstance(p_, dict):
+                    continue
+                u = str(p_.get("url") or "")
+                sid = re.findall(r"/status/(\d+)", u)
+                # nur Beiträge, deren Link Grok wirklich gelesen hat (in den Quellen der Antwort) — nie erfundene Links
+                if not (u.startswith(("https://x.com/", "https://twitter.com/")) and sid and sid[0] in ids):
+                    continue
+                top.append({"handle": str(p_.get("handle") or "")[:40], "side": str(p_.get("side") or "").lower(),
+                            "summary": str(p_.get("summary") or "")[:240], "url": u})
+            sp = [_num(data.get(k)) or 0.0 for k in ("bullish", "neutral", "bearish")]
+            tot = sum(sp)
+            sp = [x / tot * 100 for x in sp] if tot > 0 else [None, None, None]
+            use = (j.get("usage") or {}).get("server_side_tool_usage_details") or {}
+            return {"src": "real", "sym": t, "bull": sp[0], "neutral": sp[1], "bear": sp[2],
+                    "read": _num(use.get("x_posts_fetched")) or _num(data.get("posts_read")),
+                    "vs_usual": str(data.get("mentions_vs_usual") or "")[:30],
+                    "themes": [str(x)[:28] for x in (data.get("themes") or []) if x][:5],
+                    "summary": str(data.get("summary") or "")[:420], "top": top[:4], "model": model,
+                    "at": time.time()}
+    return {"src": "none", "why": why or "Grok not reachable", "fail": True}
+
+
+def _grok_job(t, name):
+    try:
+        val = _grok_fetch(t, name)
+    except Exception as ex:
+        val = {"src": "none", "why": f"Grok error ({type(ex).__name__})", "fail": True}
+    if val.get("fail"):
+        _gate_fail("xai")
+    else:
+        _gate_ok_reset("xai")
+    _GROK[t] = (time.time(), 10800 if val.get("src") == "real" else 900, val)
+    _GROK_RUN.discard(t)
+
+
+def grok_x(t, name="", start=True):
+    """X-Stimmung zu einer Aktie über Grok. Döner: {"src": "real" | "loading" | "none", …}. Startet den Abruf im
+    Hintergrund (start=True) und gibt sofort zurück; die Seite fragt alle paar Sekunden nach."""
+    t = str(t or "").upper()
+    if not xai_key() or not _HAS_REQ:
+        return {"src": "none", "why": "not connected"}
+    hit = _GROK.get(t)
+    if hit is not None and time.time() - hit[0] < hit[1]:
+        return hit[2]
+    if t in _GROK_RUN:
+        return {"src": "loading"}
+    if not _gate_ok("xai"):
+        return {"src": "none", "why": _gate_msg("xai", "Grok not available")}
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    if _XAI_USE.get("day") != day:
+        _XAI_USE.update(day=day, n=0)
+    try:
+        cap = int(os.environ.get("XAI_DAILY_MAX") or 40)
+    except ValueError:
+        cap = 40
+    if _XAI_USE["n"] >= cap:
+        return {"src": "none", "why": f"today's Grok limit of {cap} lookups is used up"}
+    if not start:
+        return {"src": "none", "why": "not loaded"}
+    import threading as _th
+    _XAI_USE["n"] += 1
+    _GROK_RUN.add(t)
+    _th.Thread(target=_grok_job, args=(t, name), daemon=True).start()
+    return {"src": "loading"}
