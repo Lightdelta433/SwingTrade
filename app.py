@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.71"
+APP_VERSION = "5.72"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -2067,6 +2067,19 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 .ltq-box.up .ltq-txt{font-size:22px;line-height:1.5;overflow-wrap:anywhere}
 .ltq-box.up .ltq-by{font-size:15px}
 .ltq-box.up .ltq-tags span{font-size:12px;padding:4px 11px}
+/* v5.72 — Forex & News: Abstand unter „Data sources — Live data“ maßvoll kürzer (16 → 9 px) */
+.st-key-fx_health{margin-bottom:-.45rem}
+/* v5.72 — Key stats: Kacheln (höchstens 4 Spalten) + farbige 52-Wochen-Spanne */
+.ks-box{display:flex;flex-direction:column;gap:14px}
+.ks-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(max(min(100%,150px),calc((100% - 30px) / 4)),1fr))}
+.ks-t{background:#111317;border:1px solid #22262D;border-radius:12px;padding:10px 12px;min-width:0}
+.ks-k{font-size:11.5px;color:#8D96A5;font-weight:600;letter-spacing:.01em}
+.ks-v{font-size:15px;font-weight:700;color:#ECEEF1;margin-top:3px;overflow-wrap:anywhere}
+.ks-rg{background:#111317;border:1px solid #22262D;border-radius:12px;padding:12px 14px}
+.ks-bar{position:relative;height:9px;border-radius:999px;margin-top:9px;
+  background:linear-gradient(90deg,#F87171 0%,#F5B544 50%,#34D399 100%)}
+.ks-bar i{position:absolute;top:50%;width:15px;height:15px;border-radius:50%;background:#ECEEF1;
+  border:3px solid #0A0B0D;transform:translate(-50%,-50%);box-shadow:0 0 0 1px rgba(236,238,241,.35)}
 /* v5.18 — Forex & News: rechte News-Spalte so hoch wie die linke (Top-Meldungen), die Liste scrollt darin */
 .st-key-fx_news_row [data-testid="stColumn"],
 .st-key-fx_news_row [data-testid="stColumn"] div:has(.st-key-fx_news){display:flex;flex-direction:column;flex:1 1 auto}
@@ -3350,25 +3363,124 @@ def render_chart_panel(sym):
         H(f'<div style="display:flex;flex-wrap:wrap;gap:6px 20px;font-size:12px;margin:2px 0 6px 0">'
           f'{period_stats(df, dec)}'
           f'<span class="muted">{esc(ch.LOOKBACKS[ch.norm_lb(lb)]["name"])} · {candle_label(tf, intr)}</span></div>'
-          f'<div class="muted small">wheel / double-click: zoom in · right-click or ＋− buttons: zoom out · '
+          f'<div class="muted small">wheel: zoom in / out · right-click or ＋− buttons: zoom out · '
           f'drag: pan (also up / down) · ▲ ▼ · ↑ ↓ or Shift + wheel: scroll up / down · trackpad: two fingers · '
-          f'click a drawing: colour · “Fullscreen” · the value legend (OHLC, averages) can be switched on in '
-          f'the indicator menu.</div>')
+          f'double-click the candles: candle colours · drag the grip between chart and Volume / RSI: resize · '
+          f'double-click the grip or the indicator area: hide it (tap ▴ to show it again) · T tool on the left: '
+          f'text and notes · click a drawing: colour · “Fullscreen” stays until you close it with its button · '
+          f'the value legend (OHLC, averages) can be switched on in the indicator menu.</div>')
     fired = ch.check_alerts(ss.alerts.get(sym, []), daily)
     for a in fired:
         st.toast(f"🔔 {sym}: {ch.alert_text(a)} — triggered")
     with st.expander("Key stats"):
-        g = st.columns(4)
-        items = [("Market cap", big(d["market_cap"], cur)), ("P/E", tr(d["pe"])), ("Fwd P/E", tr(d["fwd_pe"])),
-                 ("EPS", tr(d["eps"])), ("Revenue (ttm)", big(d["revenue"], cur)), ("Net income", big(d["net_income"], cur)),
-                 ("52W range", f'{tr(d["low_52w"], dec)} – {tr(d["high_52w"], dec)}'), ("Beta", tr(d["beta"])),
-                 ("Dividends", f'{money(d["dividend"], cur)} ({tr(d["div_yield"])}%)' if d["dividend"] else "—"),
-                 ("Analysts", d["analysts"]), ("Price target", money(d["price_target"], cur)),
-                 ("Next earnings", _next_earn_txt(sym, d))]
-        for i, (k, v) in enumerate(items):
-            with g[i % 4]:
-                H(f'<div class="stat-row"><span class="lbl">{esc(k)}</span><span class="mono">{esc(v)}</span></div>')
+        H(_key_stats_html(sym, d, daily, cur, dec))
     return daily, tf, full
+
+
+def _beta_calc(daily):
+    """Beta aus einem Jahr Tagesrenditen gegen den S&P 500 (SPY) — nur mit echten Kursen."""
+    try:
+        spy = md.get_history("SPY")
+        if (daily.attrs.get("src") == "mock") or (spy.attrs.get("src") == "mock"):
+            return None
+        a = pd.to_numeric(daily["Close"], errors="coerce")
+        b = pd.to_numeric(spy["Close"], errors="coerce")
+        a.index, b.index = pd.DatetimeIndex(a.index).tz_localize(None).normalize(), \
+            pd.DatetimeIndex(b.index).tz_localize(None).normalize()
+        r = pd.concat([a.pct_change(), b.pct_change()], axis=1, join="inner").dropna().tail(252)
+        if len(r) < 120 or r.iloc[:, 1].var() <= 0:
+            return None
+        return float(r.iloc[:, 0].cov(r.iloc[:, 1]) / r.iloc[:, 1].var())
+    except Exception:
+        return None
+
+
+def _key_stats_html(sym, d, daily, cur, dec):
+    """v5.72 (Besitzer): Key stats möglichst vollständig — Yahoo-Detail zuerst, dann Bewertungsdaten (mit SEC-Rückfall),
+    Analystendaten, Dividenden-Historie, Beta aus Tagesrenditen; Werte ohne Quelle werden ausgeblendet (kein „—“).
+    52-Wochen-Spanne als farbiger Balken mit Markierung beim aktuellen Kurs."""
+    ok = en._ok
+    eq = d.get("src") != "mock" and not any(c in sym for c in "=^") and not sym.endswith("-USD")
+    v, an = {}, {}
+    if eq:
+        try:
+            v = md.get_valuation(sym) or {}
+        except Exception:
+            v = {}
+        try:
+            an = md.get_analyst(sym) or {}
+        except Exception:
+            an = {}
+    pick = lambda *xs: next((float(x) for x in xs if ok(x)), None)     # noqa: E731
+    last = d.get("last")
+    mc = pick(d.get("market_cap"), v.get("market_cap"),
+              (last * v["shares"]) if ok(v.get("shares")) and ok(last) else None)
+    eps = pick(d.get("eps"), v.get("eps_ttm"))
+    pe = pick(d.get("pe"), v.get("pe"), (last / eps) if eps and eps > 0 and ok(last) else None)
+    feps = pick(v.get("eps_fwd"), an.get("fwd_eps"))
+    fpe = pick(d.get("fwd_pe"), v.get("fwd_pe"), (last / feps) if feps and feps > 0 and ok(last) else None)
+    rev = pick(d.get("revenue"), v.get("revenue"))
+    ni = pick(d.get("net_income"), v.get("net_income"))
+    beta, beta_calc = pick(d.get("beta")), False
+    if beta is None and eq:
+        beta = _beta_calc(daily)
+        beta_calc = beta is not None
+    pt = pick(d.get("price_target"), an.get("target_mean"))
+    n_an = int(an.get("n") or 0)
+    rec = d.get("analysts") if d.get("analysts") not in (None, "", "—") else ""
+    div, dy = (float(d.get("dividend") or 0), float(d.get("div_yield") or 0))
+    div_txt = ""
+    if eq and div > 0:
+        div_txt = f'{money(div, cur)} · {dy:.2f}%'
+    elif eq:
+        try:
+            ds = md.get_dividends(sym)
+            if ds is not None and len(ds) and ds.attrs.get("src") != "none":
+                idx = pd.DatetimeIndex(ds.index).tz_localize(None)
+                ttm = float(ds[idx >= pd.Timestamp.now() - pd.Timedelta(days=365)].sum())
+                div_txt = (f'{money(ttm, cur)} · {ttm / last * 100:.2f}% (ttm)' if ttm > 0 and ok(last)
+                           else "No dividend (12 months)")
+            elif ds is not None and ds.attrs.get("src") == "real":
+                div_txt = "No dividend"
+        except Exception:
+            div_txt = ""
+    lo, hi = pick(d.get("low_52w")), pick(d.get("high_52w"))
+    try:
+        t52 = daily.tail(252)
+        if (lo is None or hi is None or abs((hi or 0) - (lo or 0)) < 1e-12) and len(t52) > 20:
+            lo, hi = float(t52["Low"].min()), float(t52["High"].max())
+    except Exception:
+        pass
+    ne = _next_earn_txt(sym, d) if eq else "—"
+    tiles = [("Market cap", big(mc, cur) if mc else "", ""), ("P/E", tr(pe) if pe else "", ""),
+             ("Fwd P/E", tr(fpe) if fpe else "", ""), ("EPS (ttm)", tr(eps) if eps is not None else "",
+                                                       UP if eps and eps > 0 else DOWN if eps and eps < 0 else ""),
+             ("Revenue (ttm)", big(rev, cur) if rev else "", ""),
+             ("Net income", big(ni, cur) if ni is not None else "", UP if ni and ni > 0 else DOWN if ni and ni < 0 else ""),
+             ("Beta" + (" · calc." if beta_calc else ""), tr(beta) if beta is not None else "", ""),
+             ("Analysts", " · ".join(x for x in (rec, f"{n_an} analysts" if n_an else "") if x), ""),
+             ("Price target", (money(pt, cur) + (f' · {pct((pt / last - 1) * 100, 1)}' if ok(last) and last else ""))
+              if pt else "", (UP if pt and ok(last) and pt > last else DOWN if pt and ok(last) else "")),
+             ("Dividends", div_txt, UP if div_txt and not div_txt.startswith("No") else ""),
+             ("Next earnings", "" if ne == "—" else ne, "")]
+    cells = ""
+    for k_, v_, c_ in tiles:
+        if not v_:
+            continue
+        sty = ' style="color:%s"' % c_ if c_ else ""
+        cells += f'<div class="ks-t"><div class="ks-k">{esc(k_)}</div><div class="ks-v mono"{sty}>{esc(v_)}</div></div>'
+    rng = ""
+    if lo is not None and hi is not None and hi > lo and ok(last):
+        pos = max(0.0, min(100.0, (last - lo) / (hi - lo) * 100))
+        rng = (f'<div class="ks-rg"><div class="ks-k" style="display:flex;justify-content:space-between">'
+               f'<span>52-week range</span><span>{pos:.0f}% of the range · {pct((last / hi - 1) * 100, 1)} from the high'
+               f'</span></div><div class="ks-bar"><i style="left:{pos:.1f}%"></i></div><div class="ks-k mono" '
+               f'style="display:flex;justify-content:space-between;margin-top:4px"><span style="color:#FCA5A5">'
+               f'{tr(lo, dec)}</span><span style="color:#ECEEF1">{tr(last, dec)}</span><span style="color:#6EE7B7">'
+               f'{tr(hi, dec)}</span></div></div>')
+    if not cells and not rng:
+        return '<div class="muted small">No key figures for this symbol.</div>'
+    return f'<div class="ks-box">{rng}<div class="ks-grid">{cells}</div></div>'
 
 
 _BOLD = re.compile(r"\*\*(.+?)\*\*")
@@ -11795,7 +11907,9 @@ def render_forex():
     now = pd.Timestamp.now(tz=md.TZ)
     H(f'<div class="page-title">Forex &amp; News</div><div class="muted" style="margin-bottom:8px">'
       f'<span class="dot-live"></span>{md.tr_date_label(now)} {now.year} · times in Berlin time</div>')
-    health_panel()
+    # v5.72 (Besitzer): Abstand unter „Data sources — Live data“ maßvoll kürzer (16 → 9 px), sonst nichts geändert
+    with st.container(key="fx_health"):
+        health_panel()
     strip = md.get_macro_strip()
     cs = st.columns(6, gap="small")
     for c_, m in zip(cs, strip):
@@ -11842,8 +11956,8 @@ def render_forex():
                 H(f'<div style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;margin:10px 0 6px 0">'
                   f'{period_stats(d, dec)}'
                   f'<span class="muted">{esc(ch.LOOKBACKS[ch.norm_lb(lb)]["name"])} · {candle_label(tf, intr)}</span>'
-                  f'<span style="flex:1"></span><span class="muted small">double-click: zoom in · '
-                  f'right-click: zoom out · draw with the tools on the left</span></div>'
+                  f'<span style="flex:1"></span><span class="muted small">double-click the candles: colours · '
+                  f'wheel / right-click: zoom · draw and add notes with the tools on the left</span></div>'
                   + (f'<div class="muted small" style="color:{WARN};margin-bottom:6px">{esc(note)}</div>'
                      if note else ""))
                 render_big_chart(meta["symbol"], tf, height=520, tf_key="w_fxtf", lb=lb)
@@ -13210,6 +13324,34 @@ _NAV_JS = """<script>
           if (Date.now() - t0 > 20000) done();
         }, 90);
       }, true);
+      // v5.72 (Besitzer: ruhige Übergänge im Stock Brief) — Firma im Suchfeld wählen (Liste oder Enter) bekommt
+      // denselben ruhigen Übergang wie ein Link: alter Inhalt aus, Mint-Linie, Lade-Schleier; kein Neuladen.
+      function veil(){
+        D.body.classList.add('pnav');
+        var t0 = Date.now();
+        ran = state() === 'running';
+        if (tick) clearInterval(tick);
+        tick = setInterval(function(){
+          var st_ = state();
+          if (st_ === 'running') ran = true;
+          if (ran && st_ === 'notRunning') { done(); return; }
+          if (!ran && Date.now() - t0 > 2500) { done(); return; }
+          if (Date.now() - t0 > 20000) done();
+        }, 90);
+      }
+      function sbOpen(){
+        var i = D.querySelector('.st-key-sb_q input');
+        return !!(i && i.getAttribute('aria-expanded') === 'true');
+      }
+      D.addEventListener('click', function(ev){
+        var o = ev.target && ev.target.closest ? ev.target.closest('[role="option"]') : null;
+        if (o && sbOpen()) setTimeout(veil, 0);
+      }, true);
+      D.addEventListener('keydown', function(ev){
+        if (ev.key !== 'Enter') return;
+        var i = ev.target && ev.target.closest ? ev.target.closest('.st-key-sb_q input') : null;
+        if (i && (i.value || '').trim()) setTimeout(veil, 0);
+      }, true);
       // jeder Laufbeginn wird erfasst, auch ein sehr kurzer zwischen zwei Abfragen
       var ran = false, mo = new MutationObserver(function(rs){
         rs.forEach(function(r){ if (r.oldValue === 'running' || state() === 'running') ran = true; });
@@ -14276,12 +14418,40 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
         c3 += ('<div class="sb-bb" style="--b:rgba(251,113,133,.08);--l:rgba(251,113,133,.28)">'
                '<div class="sb-eyb" style="color:#FDA4AF">Bear case</div>'
                + "".join(f'<div class="sb-txt">• {esc(x)}</div>' for x in bear[:3]) + '</div>')
+    # v5.72 (Besitzer): „Fire“-Reihe mit den prägnantesten aktuellen Signalen, darunter „What to watch“ (nicht mehr
+    # unten angeheftet) und ein abgegrenzter Block „Outlook by horizon“ (kurz / mittel / lang) im freien Platz
+    focus = en.brief_focus(tech, sb.get("ei"), news, sb.get("si"), d.get("last"))
+    if focus:
+        tc = {"bull": "#34D399", "bear": "#F87171"}
+        c3 += ('<div class="sb-bb sb-fire"><div class="sb-eyb" style="color:#FB923C;margin-bottom:6px">🔥 In focus</div>'
+               '<div style="display:flex;flex-wrap:wrap;gap:6px">'
+               + "".join(f'<span class="sb-fchip"><i style="background:{tc.get(t_, "#FB923C")}"></i>{esc(x)}</span>'
+                         for x, t_ in focus) + '</div></div>')
     if watch:
-        c3 += ('<div class="sb-bb sb-foot" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
+        c3 += ('<div class="sb-bb" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
                '<div class="sb-eyb" style="color:#F5B544;margin-bottom:6px">What to watch</div><div style="display:flex;'
                'flex-wrap:wrap;gap:6px">' + "".join(f'<span class="sb-pill sb-pill-o">{esc(x)}</span>' for x in watch)
                + '</div></div>')
-    cards = [x for x in (c1 if rows else "", c2, c3 if (bull or bear or watch) else "") if x]
+    hz = en.brief_horizon(tech, traits, gr, sb.get("an"), sb.get("ei"), sb.get("fair"), d.get("last"))
+    if hz:
+        hc = {"short": "#67E8F9", "mid": "#8FB0FF", "long": "#C4B5FD"}
+        lc = {"positive": ("#34D399", "rgba(52,211,153,.14)", "Leaning positive"),
+              "negative": ("#F87171", "rgba(248,113,113,.14)", "Leaning negative"),
+              "mixed": ("#F5B544", "rgba(245,181,68,.14)", "Mixed")}
+        sp = {"short": "weeks", "mid": "3–12 months", "long": "years"}
+
+        def _cap(x):
+            return x[:1].upper() + x[1:]
+        c3 += ('<div class="sb-hz"><div class="sb-eyb" style="color:#ECEEF1">Outlook by horizon</div>'
+               '<div class="sb-k" style="margin-top:1px">What the data shows today · not a forecast</div>'
+               + "".join(f'<div class="sb-hzc" style="--hc:{hc[h_["key"]]}"><div class="sb-hzh"><b style="color:'
+                         f'{hc[h_["key"]]}">{esc(h_["label"])}</b><span class="sb-k">· {sp[h_["key"]]}</span>'
+                         f'<span class="sb-hzl" style="color:{lc[h_["lean"]][0]}"><i style="background:'
+                         f'{lc[h_["lean"]][0]}"></i>{lc[h_["lean"]][2]}</span></div>'
+                         f'<div class="sb-txt" style="font-size:13px;line-height:1.45;margin-top:2px">'
+                         f'{esc(_cap(" · ".join(h_["points"][:4])))}</div></div>' for h_ in hz)
+               + '</div>')
+    cards = [x for x in (c1 if rows else "", c2, c3 if (bull or bear or watch or focus or hz) else "") if x]
     if cards:
         H(f'<div class="sb-g3{" sb-ov" if len(cards) == 3 else ""}">' + "".join(_sb_card(x) for x in cards) + '</div>')
     # --- Was die Firma verkauft
@@ -15409,6 +15579,18 @@ _SB_CSS = """<style>
 .sb-bar{display:flex;gap:4px}.sb-bar span{flex:1;height:5px;border-radius:3px;background:#22262D}
 .sb-bb{background:var(--b);border:1px solid var(--l);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .sb-bb .sb-txt{margin-top:3px}
+/* v5.72: „🔥 In focus“ (Feuer-Verlauf) und „Outlook by horizon“ (kurz / mittel / lang, klar abgegrenzt) */
+.sb-fire{--b:linear-gradient(135deg,rgba(251,146,60,.12),rgba(239,68,68,.07));--l:rgba(251,146,60,.34);background:var(--b)}
+.sb-fchip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;font-size:12.5px;
+  font-weight:600;color:#FDE7D3;background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.38)}
+.sb-fchip i{width:7px;height:7px;border-radius:50%;flex:none}
+.sb-hz{border-top:1px solid #22262D;margin-top:4px;padding-top:12px}
+.sb-hzc{padding:8px 11px;border-radius:10px;background:#0C0D10;border:1px solid #1C1F25;
+  border-left:3px solid var(--hc);margin-top:8px;min-width:0}
+.sb-hzh{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.sb-hzh b{font-size:13.5px}
+.sb-hzl{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700}
+.sb-hzl i{width:7px;height:7px;border-radius:50%;flex:none}
 .sb-mix{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
 .sb-prod{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;min-width:0}
 .sb-pic{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center}

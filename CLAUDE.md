@@ -429,6 +429,26 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   cashtags) filters every news source except SEC in `_news_scan`, `soc["top"]` (now up to 15) and — for cached data —
   `_sb_news`; `md.company_news_more(t)` (Google News 30 days, 1 h cache, prefetched) fills the feed "More about
   <sym>" (news + rating changes first, posts last).
+- v5.72 (owner — chart like TradingView): `pulse_chart` indicator area: `S.paneUI` {sub, hidden} in localStorage
+  `pulse-panes-v1` (`subH()` used by `layout` / `priceH`; zero-height panes skipped in draw / grid / scales); grip
+  `drawSep` between price and sub panes — drag = resize, double tap = `togglePanes`, tap on "▴ Volume · RSI" = show.
+  Double click / tap never zooms (`onDouble`): price pane → `openCandleDlg` (cfg.candle: body / border / wick, bu bd ru
+  rd wu wd as #RRGGBB or #RRGGBBAA, prev; palette `openPalette` with grey / hue / shade rows, custom colours
+  localStorage `pulse-cust-colors`, HSV spectrum + hex, opacity), sub pane → hide, annotation → edit text, axis → auto
+  scale. `chart.DEFAULT_CFG["candle"]`, `merge_cfg` accepts alpha only there. Fullscreen = in-page (`setPfs`: class
+  `pulse-pfs` on `window.frameElement`, CSS injected into the parent, `html:has(iframe.pulse-pfs)` locks scrolling and
+  releases itself when the iframe goes); closes only via its button (no Esc). Annotation tools (group "notes": text,
+  note, pnote, callout, `ANN`), text via `editAnnText` modal, boxes wrapped (`wrapLines`) and de-overlapped
+  (`placeAnn` → `S.annOff`). `closeModal` runs `S.onModalClose` (cancel). Forex: `.st-key-fx_health` −.45rem.
+  FRED mirror: `tools/fetch_us_data.py` — API with secret `FRED_API_KEY` first, then fredgraph.csv / `data/<ID>.txt`
+  (20 s timeouts, a path is skipped after a 403 or two failures); on failure it republishes the previous file with
+  `last_err` / `last_try` (t unchanged) and the run fails at "Report FRED failure"; `econ.fetch_gh` shows `last_err`.
+  Key stats = `_key_stats_html` (detail → `get_valuation` → `get_analyst` → dividends ttm → `_beta_calc`; empty values
+  hidden; `.ks-box` tiles + `.ks-bar` 52-week range). Stock Brief bull / bear card: `en.brief_focus` ("🔥 In focus",
+  ≤ 4) → What to watch (no longer `sb-foot`) → `en.brief_horizon` block (`.sb-hz`, short / medium / long, lean).
+  Speed: `md._sflight` single flight for `get_sentiment` / `get_news_pulse`, social sources fetched in parallel,
+  `get_market_pulse` runs both in parallel, brief prefetch includes them. `_NAV_JS` veils a company pick in `sb_q`
+  (option click / Enter) like an internal link; `pulse_fx.js` VER 5.72 labels "Loading Stock Brief · SYM".
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.71"
+CHART_VERSION = "5.72"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -103,15 +103,20 @@ DEFAULT_CFG = {
               "c": "#5B8CFF", "cs": "#F5B544"},
     "atr": {"on": False, "n": 14, "c": "#F5B544"},
     "div": {"on": False, "src": "rsi", "left": 5, "right": 5, "hidden": True, "min": 3},
+    # v5.72 (Besitzer): Kerzenfarben (Doppelklick auf die Kerzen) — Körper / Rahmen / Docht je bullisch / bärisch,
+    # Farben als #RRGGBB oder mit Deckkraft #RRGGBBAA; prev = nach dem Vortagesschluss färben
+    "candle": {"on": True, "body": True, "border": True, "wick": True, "prev": False,
+               "bu": "#26A69A", "bd": "#EF5350", "ru": "#26A69A", "rd": "#EF5350", "wu": "#26A69A", "wd": "#EF5350"},
 }
 CONDS = {"cross": "crosses", "above": "rises above", "below": "falls below",
          "cross_up": "crosses above", "cross_dn": "crosses below"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_HEX8 = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
 
-def _color(v, fallback):
+def _color(v, fallback, alpha=False):
     v = str(v or "")
-    return v if _HEX.match(v) else fallback
+    return v if (_HEX8 if alpha else _HEX).match(v) else fallback
 
 
 def merge_cfg(user):
@@ -134,7 +139,7 @@ def merge_cfg(user):
                 except TypeError:
                     v = d["cols"]
             elif isinstance(d[f], str) and d[f].startswith("#"):
-                v = _color(v, d[f])
+                v = _color(v, d[f], alpha=(k == "candle"))
             elif isinstance(d[f], bool):
                 v = bool(v)
             elif isinstance(d[f], (int, float)):
@@ -475,7 +480,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.71"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.72"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():

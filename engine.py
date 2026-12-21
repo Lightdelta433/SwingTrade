@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.71"
+ENGINE_VERSION = "5.72"
 NAN = float("nan")
 
 
@@ -11808,6 +11808,113 @@ def chart_read(df, bench=None):
 
 
 # ---------------------------------------------------------------- Kurzfassung, Bull / Bear
+def brief_focus(tech, ei=None, news=None, si=None, price=None):
+    """v5.72 (Besitzer: „Fire“-Reihe): höchstens vier prägnante, gerade aktuelle Signalpunkte — nur, was die Daten
+    zeigen (frisches Muster, RSI-Extrem, Nähe zum 52-Wochen-Hoch / -Tief, Bericht in Kürze, Volumen- / Nachrichten-
+    schub, hohe Leerverkaufsquote, frischer MACD-Wechsel). [(Text, tone bull|bear|neutral)], wichtigstes zuerst."""
+    out = []
+    nx = (ei or {}).get("next") or {}
+    if nx.get("days") is not None and 0 <= nx["days"] <= 21:
+        out.append(("Earnings " + ("today" if nx["days"] == 0 else "tomorrow" if nx["days"] == 1
+                                   else f"in {nx['days']} days"), "neutral"))
+    if tech:
+        pats = tech.get("patterns") or []
+        if pats:
+            p = pats[0]
+            out.append((f"{p['name']} " + ("today" if p["ago"] == 0 else f"{p['ago']}d ago"), p["kind"]))
+        r = tech.get("rsi")
+        if _ok(r) and r >= 70:
+            out.append((f"RSI {r:.0f} — overbought", "bear"))
+        elif _ok(r) and r <= 30:
+            out.append((f"RSI {r:.0f} — oversold", "bull"))
+        px, hi, lo = tech.get("price"), tech.get("hi52"), tech.get("lo52")
+        if _ok(px) and _ok(hi) and hi > 0 and px >= hi * 0.97:
+            out.append(("New 52-week high" if px >= hi * 0.999 else f"{(1 - px / hi) * 100:.1f}% below the 52-week high",
+                        "bull"))
+        elif _ok(px) and _ok(lo) and lo > 0 and px <= lo * 1.05:
+            out.append((f"{(px / lo - 1) * 100:.1f}% above the 52-week low", "bear"))
+        vr = tech.get("vol_ratio")
+        if _ok(vr) and vr >= 1.8:
+            out.append((f"Volume {vr:.1f}× normal", "neutral"))
+        m = tech.get("macd") or {}
+        if m.get("ago") is not None and m["ago"] <= 2:
+            out.append(("MACD just turned " + ("up" if m.get("dir") == "up" else "down"),
+                        "bull" if m.get("dir") == "up" else "bear"))
+    vel = (news or {}).get("velocity")
+    if _ok(vel) and vel >= 2:
+        out.append((f"News flow {vel:.1f}× the usual pace", "neutral"))
+    try:
+        rows = (si or {}).get("rows") or []
+        fl = float((si or {}).get("float") or 0)
+        if rows and fl > 0:
+            sp = float(rows[-1].get("shares") or 0) / fl * 100
+            if sp >= 10:
+                out.append((f"Short interest {sp:.0f}% of float", "neutral"))
+    except (TypeError, ValueError):
+        pass
+    return out[:4]
+
+
+def brief_horizon(tech, traits, grades=None, an=None, ei=None, fair=None, price=None):
+    """v5.72 (Besitzer: Zukunft / mittelfristig / langfristig): je Zeitraum, was die Daten heute zeigen — kurz (Chart),
+    mittel (Bericht, Analystenziel, Schätzungen, fairer Wert), lang (Burggraben, Wachstum, Marge, Bilanz). Keine
+    Prognose. [{key, label, span, lean, points}] — lean: positive | negative | mixed."""
+    out = []
+
+    def lean(pos, neg):
+        return "positive" if pos > neg else "negative" if neg > pos else "mixed"
+    if tech:
+        tl, mom = tech["trend"]["label"], tech.get("mom") or "Neutral"
+        pts = [f"{tl}, momentum {mom.lower()}"]
+        if tech.get("R"):
+            z = tech["R"][0]
+            pts.append(f"resistance {fmt_num(z['lo'], 2)}–{fmt_num(z['hi'], 2)}")
+        z2 = tech.get("retest") or (tech["S"][0] if tech.get("S") else None)
+        if z2:
+            pts.append(f"support {fmt_num(z2['lo'], 2)}–{fmt_num(z2['hi'], 2)}")
+        pos = (tl == "Uptrend") + (mom in ("Strong", "Recovering"))
+        neg = (tl == "Downtrend") + (mom in ("Weak", "Cooling"))
+        out.append({"key": "short", "label": "Short term", "span": "days to weeks · chart", "lean": lean(pos, neg),
+                    "points": pts})
+    pts, pos, neg = [], 0, 0
+    nx = (ei or {}).get("next") or {}
+    if nx.get("date") is not None and nx.get("days") is not None and 0 <= nx["days"] <= 120:
+        pts.append(f"next report {pd.Timestamp(nx['date']):%b %d}" + ("" if nx.get("confirmed") else " (expected)"))
+    tm = (an or {}).get("target_mean")
+    if _ok(tm) and _ok(price) and price > 0 and int((an or {}).get("n") or 0) >= 1:
+        up = (tm / price - 1) * 100
+        pts.append(f"analyst target {fmt_num(tm, 2)} ({up:+.0f}%)")
+        pos += up >= 10
+        neg += up <= -5
+    for r in (grades or {}).get("rows") or []:
+        g = r["grades"][0]
+        if r.get("key") == "rev" and g:
+            pts.append("estimates " + ("rising" if g[0] in "AB" else "falling" if g[0] in "DF" else "steady"))
+            pos += g[0] in "AB"
+            neg += g[0] in "DF"
+    if fair and _ok(fair.get("fair")) and _ok(price) and price > 0:
+        fu = (fair["fair"] / price - 1) * 100
+        pts.append(f"blended fair value {fmt_num(fair['fair'], 2)} ({fu:+.0f}%)")
+        pos += fu >= 10
+        neg += fu <= -10
+    if pts:
+        out.append({"key": "mid", "label": "Medium term", "span": "3–12 months · reports & estimates",
+                    "lean": lean(pos, neg), "points": pts})
+    pts, pos, neg = [], 0, 0
+    for t in traits or []:
+        if t["key"] in ("moat", "growth", "profit", "balance"):
+            v = t["verdict"]
+            pts.append({"moat": f"{v.lower()} moat" if v != "None visible" else "no visible moat",
+                        "growth": f"{v.lower()} growth", "profit": f"{v.lower()} margins",
+                        "balance": v.lower()}.get(t["key"], v.lower()))
+            pos += t["tone"] == "good"
+            neg += t["tone"] == "warn"
+    if pts:
+        out.append({"key": "long", "label": "Long term", "span": "years · business quality", "lean": lean(pos, neg),
+                    "points": pts})
+    return out
+
+
 def brief_bull_bear(traits, tech, grades=None, news_mood=None, insiders=None):
     """Drei Punkte je Seite aus den Eigenschaften und dem Chart (nur, was die Daten zeigen)."""
     bull, bear = [], []

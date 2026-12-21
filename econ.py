@@ -41,7 +41,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları boş kalır
     mc = None
 
-ECON_VERSION = "5.71"
+ECON_VERSION = "5.72"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
@@ -635,7 +635,13 @@ def fetch_gh():
     if not d:
         _ERR["gh"] = "unexpected answer"
     elif t and time.time() - t > 3 * 86400:
-        _ERR["gh"] = "mirror older than 3 days (GitHub Action failing?)"
+        # v5.72: der Mirror schreibt den Grund mit (z. B. FRED sperrt GitHub mit HTTP 403) — statt einer Vermutung
+        try:
+            why = str((json.loads(txt) or {}).get("last_err") or "").strip()
+        except (ValueError, AttributeError):
+            why = ""
+        age = int((time.time() - t) // 86400)
+        _ERR["gh"] = (f"mirror {age} days old — {why}" if why else "mirror older than 3 days (GitHub Action failing?)")
         return d, False
     return d, all(k in d for k in GH_SER)
 

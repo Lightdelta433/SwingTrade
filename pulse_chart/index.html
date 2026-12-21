@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.71">
+<meta name="pulse-ui" content="5.72">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -129,6 +129,35 @@ input[type=color]{width:34px;height:28px;padding:1px;border-radius:6px;border:1p
  gap:6px;align-items:center;pointer-events:none}
 .tm{background:#15181D;border:1px solid #2A2F37;border-radius:9px;padding:8px 14px;font-size:12.5px;
  box-shadow:0 8px 24px rgba(0,0,0,.5)}
+/* v5.72: Kerzenfarben-Dialog + Farbpalette, Notiz-Eingabe */
+textarea{width:100%;border-radius:8px;border:1px solid #2A2F37;background:#0C0D10;color:#ECEEF1;font:inherit;
+ font-size:13px;line-height:1.45;padding:8px 10px;resize:vertical;outline:none;min-height:84px}
+textarea:focus{border-color:#3C5A95}
+.crow{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid #1A1D23}
+.crow:last-of-type{border-bottom:0}
+.ck{display:flex;align-items:center;gap:9px;font-size:13px;color:#ECEEF1;cursor:pointer;flex:1;min-width:0}
+.ck input{width:18px;height:18px;accent-color:#5B8CFF;margin:0;flex:none}
+.cbx{width:34px;height:30px;border-radius:7px;border:1px solid #2A2F37;cursor:pointer;flex:none;position:relative;
+ background:repeating-conic-gradient(#2A2F37 0 25%,#15181D 0 50%) 0 0/10px 10px}
+.cbx i{position:absolute;inset:3px;border-radius:4px}
+.cbx.on{outline:2px solid #5B8CFF;outline-offset:1px}
+.cpal{min-width:0;width:268px;padding:10px}
+.cpal .pg{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.cpal .pg+.pg{margin-top:6px}
+.cpal .c{width:20px;height:20px;border-radius:4px;border:1px solid rgba(255,255,255,.12);cursor:pointer;padding:0}
+.cpal .c:hover{transform:scale(1.15)}
+.cpal .c.on{outline:2px solid #ECEEF1;outline-offset:1px}
+.cpal .add{width:20px;height:20px;border-radius:4px;border:1px dashed #4A515C;background:transparent;color:#C4CAD4;
+ cursor:pointer;font-size:14px;line-height:1;padding:0}
+.cpal .sep{height:1px;background:#22262D;margin:9px 0}
+.cpal .op{display:flex;align-items:center;gap:8px;margin-top:8px}
+.cpal .op input[type=range]{flex:1;accent-color:#5B8CFF}
+.cpal .op input[type=number]{width:58px}
+.cpal .hsv{display:flex;gap:8px;margin-top:8px}
+.cpal canvas{position:static;width:auto;height:auto;border-radius:6px;cursor:crosshair;touch-action:none;display:block}
+.cpal .hx{display:flex;gap:6px;align-items:center;margin-top:8px}
+.cpal .hx input{flex:1;font-family:ui-monospace,Menlo,monospace}
+.cpal .hx i{width:26px;height:26px;border-radius:6px;border:1px solid #2A2F37;flex:none}
 </style>
 </head>
 <body>
@@ -278,6 +307,16 @@ const S={
   ivList:[["1d","Daily","1D"]], ivName:"Daily",
   ps:68, lane:[], tags:[], patLbl:[], drawn:[], grow:0, args:null, hmin:620
 };
+/* v5.72 (Besitzer): Indikator-Bereich (Volumen, RSI …) — Höhe ziehbar, per Doppeltipp ausblendbar; im Browser
+   gespeichert (kein Python-Aufruf, kein Neuladen). sub = Anteil der Plot-Höhe, null = automatisch. */
+function paneUILoad(){
+  try{ const v=JSON.parse(localStorage.getItem("pulse-panes-v1")||"null");
+    if(v&&typeof v==="object") return {sub:(typeof v.sub==="number"&&v.sub>0.04&&v.sub<0.8)?v.sub:null, hidden:!!v.hidden};
+  }catch(e){}
+  return {sub:null,hidden:false};
+}
+function paneUISave(){ try{ localStorage.setItem("pulse-panes-v1",JSON.stringify(S.paneUI)); }catch(e){} }
+S.paneUI=paneUILoad(); S.annOff={};
 const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
 let W=0,H=0,DPR=1;
 
@@ -434,12 +473,15 @@ function viewportH(){
   if(!h){ try{ h=Math.max(0,((window.screen&&window.screen.availHeight)||0)-170); }catch(e){ h=0; } }
   return h;
 }
-function priceH(h){
-  const plotH=h-TS; let sub=0;
+function subH(plotH){
+  const n=S.panes.length-1;
+  if(n<1||(S.paneUI&&S.paneUI.hidden)) return 0;
+  if(S.paneUI&&S.paneUI.sub!=null) return clamp(S.paneUI.sub*plotH, Math.min(plotH*0.72,34*n), plotH*0.72);
+  let sub=0;
   for(let i=1;i<S.panes.length;i++) sub+=Math.max(MINPANE, plotH*S.panes[i].w*0.42);
-  sub=Math.min(sub, plotH*0.58);
-  return plotH-sub;
+  return Math.min(sub, plotH*0.58);
 }
+function priceH(h){ const plotH=h-TS; return plotH-subH(plotH); }
 function fitHeight(a){
   let h=a.height||620;
   const hmax=a.hmax>0?a.hmax:0;
@@ -452,7 +494,7 @@ function fitHeight(a){
 function refit(){
   if(!S.args) return;
   const h=fitHeight(S.args);
-  if(Math.abs(h-S.height)>8){ S.height=h; if(!S.big&&!fsOn()){ setFrameHeight(h); setTimeout(resize,40); } }
+  if(Math.abs(h-S.height)>8){ S.height=h; if(!S.big&&!fsOn()&&!pfsOn()){ setFrameHeight(h); setTimeout(resize,40); } }
 }
 try{ if(window.parent&&window.parent!==window){
   let tm=null; window.parent.addEventListener("resize",function(){ clearTimeout(tm); tm=setTimeout(refit,250); });
@@ -506,9 +548,7 @@ function CC(k,f,d){ const c=S.cfg[k], v=c&&c[f];
   return (typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v))?v:d; }
 function layout(){
   const plotH=H-TS;
-  let sub=0;
-  for(let i=1;i<S.panes.length;i++) sub+=Math.max(MINPANE, plotH*S.panes[i].w*0.42);
-  sub=Math.min(sub, plotH*0.58);
+  const sub=subH(plotH);
   const subEach = S.panes.length>1 ? sub/(S.panes.length-1) : 0;
   let y=0;
   for(let i=0;i<S.panes.length;i++){
@@ -737,6 +777,7 @@ function draw(){
   drawGrid();
   S.lane=[]; S.patLbl=[]; S.drawn=[];   // v4.2: etiketler önce toplanır, sonra çakışmasız yerleştirilir
   for(const p of S.panes){
+    if(p.h<1) continue;                 // v5.72: ausgeblendeter Indikator-Bereich
     ctx.save(); ctx.beginPath(); ctx.rect(0,p.top,S.plotW,p.h); ctx.clip();
     if(p.id==="price"){ drawZones(p); drawGaps(p); drawOB(p); drawLevels(p); drawPatterns(p,"bg");
       drawPrice(p); drawOverlays(p); drawDivPrice(p);
@@ -755,7 +796,7 @@ function draw(){
   drawDrawings(); drawAlerts();
   drawLane(P0); drawPatLabels(P0);
   ctx.restore();
-  drawScales(); drawTimeAxis(); drawCross();
+  drawScales(); drawTimeAxis(); drawSep(); drawCross();
   updateLegend();
   if(applyFitRight()) requestAnimationFrame(draw);
   else if(S.yBusy) reqDraw();                 // v5.35: Y-Achse gleitet noch → nächstes Bild
@@ -787,6 +828,7 @@ function startInertia(v){             // v = Balken pro Millisekunde
 function drawGrid(){
   ctx.lineWidth=1;
   for(const p of S.panes){
+    if(p.h<1) continue;
     const step=niceStep(p.max-p.min, Math.max(2,Math.floor(p.h/(p.id==="price"?46:26))));
     const start=Math.ceil(p.min/step)*step;
     ctx.strokeStyle=GRID; ctx.beginPath();
@@ -852,6 +894,7 @@ function drawScales(){
   const tags=axisTags();
   ctx.font="11px sans-serif"; ctx.textAlign="left"; ctx.textBaseline="middle";
   for(const p of S.panes){
+    if(p.h<1) continue;
     if(p.id==="rsi"||p.id==="stoch"){   // sabit seviyeler daha okunur
       const c=(p.id==="rsi"?S.cfg.rsi:S.cfg.stoch)||{};
       for(const v of [c.ob||(p.id==="rsi"?70:80),50,c.os||(p.id==="rsi"?30:20)]){
@@ -1126,12 +1169,15 @@ function drawPrice(p){
   }
   let vmax=1;
   if(S.type==="volcandles"){ for(let i=i0;i<=i1;i++){ const b=S.bars[i]; if(b&&b.v>vmax)vmax=b.v; } }
+  const cs=candleStyle(), lw0=Math.max(1,Math.min(1.6,w*0.12));   // v5.72: Körper / Rahmen / Docht je Richtung
   for(let i=i0;i<=i1;i++){
     const b=bars[i]; if(!b)continue;
-    const x=X(i+.5), up=b.c>=b.o, col=up?UP:DOWN;
+    const pb=cs.prev&&i>0?bars[i-1]:null;
+    const x=X(i+.5), up=pb?b.c>=pb.c:b.c>=b.o;
     const yo=Y(p,b.o), yc=Y(p,b.c), yh=Y(p,b.h), yl=Y(p,b.l);
-    ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineWidth=Math.max(1,Math.min(1.6,w*0.12));
+    ctx.lineWidth=lw0;
     if(S.type==="bars"){
+      ctx.strokeStyle=up?cs.bu:cs.bd;
       ctx.beginPath(); ctx.moveTo(Math.round(x)+0.5,yh); ctx.lineTo(Math.round(x)+0.5,yl);
       ctx.moveTo(x-bodyW/2,yo); ctx.lineTo(x,yo); ctx.moveTo(x,yc); ctx.lineTo(x+bodyW/2,yc);
       ctx.stroke(); continue;
@@ -1139,10 +1185,14 @@ function drawPrice(p){
     let bwd=bodyW;
     if(S.type==="volcandles"){ const vb=S.bars[i];
       bwd=Math.max(1,bodyW*(0.22+0.78*Math.sqrt((vb?vb.v:0)/vmax))); }
-    ctx.beginPath(); ctx.moveTo(Math.round(x)+0.5,yh); ctx.lineTo(Math.round(x)+0.5,yl); ctx.stroke();
+    if(cs.wick){ ctx.strokeStyle=up?cs.wu:cs.wd;
+      ctx.beginPath(); ctx.moveTo(Math.round(x)+0.5,yh); ctx.lineTo(Math.round(x)+0.5,yl); ctx.stroke(); }
     const top=Math.min(yo,yc), hgt=Math.max(1,Math.abs(yc-yo));
-    if(S.type==="hollow"&&up){ ctx.lineWidth=1.3; ctx.strokeRect(x-bwd/2+0.5,top+0.5,bwd-1,hgt-1); }
-    else ctx.fillRect(x-bwd/2,top,bwd,hgt);
+    if(S.type==="hollow"&&up){ ctx.lineWidth=1.3; ctx.strokeStyle=cs.border?cs.ru:cs.bu;
+      ctx.strokeRect(x-bwd/2+0.5,top+0.5,bwd-1,hgt-1); continue; }
+    if(cs.body){ ctx.fillStyle=up?cs.bu:cs.bd; ctx.fillRect(x-bwd/2,top,bwd,hgt); }
+    if(cs.border&&bwd>=3){ ctx.lineWidth=1; ctx.strokeStyle=up?cs.ru:cs.rd;
+      ctx.strokeRect(x-bwd/2+0.5,top+0.5,bwd-1,Math.max(1,hgt-1)); }
   }
 }
 function drawVol(p){
@@ -1553,6 +1603,45 @@ function drawAlerts(){
 }
 
 /* ---------------------------------------------------------------- crosshair + legend */
+/* v5.72: Griff zwischen Kurs und Indikator-Bereich (ziehen = Höhe, Doppeltipp = ausblenden) bzw. Knopf zum
+   Wiedereinblenden, wenn der Bereich ausgeblendet ist */
+function sepY(){ const P0=S.panes[0]; return P0.top+P0.h; }
+function subNames(){ return S.panes.slice(1).map(function(p){
+  return {vol:"Volume",rsi:"RSI",stoch:"Stoch",macd:"MACD",wt:"WaveTrend",atr:"ATR"}[p.id]||p.id; }).join(" · "); }
+function drawSep(){
+  S.sepBtn=null;
+  if(S.panes.length<2||!S.bars.length) return;
+  const cx=S.plotW/2;
+  ctx.save(); ctx.lineWidth=1;
+  if(S.paneUI.hidden){
+    const lab="▴  "+subNames();
+    ctx.font="600 11px sans-serif";
+    const w=ctx.measureText(lab).width+22, h=22, y=H-TS-h-8;
+    S.sepBtn={x:cx-w/2,y:y,w:w,h:h};
+    roundRect(cx-w/2,y,w,h,11); ctx.fillStyle="rgba(21,24,29,.94)"; ctx.fill();
+    ctx.strokeStyle=S.sepHot?ACC:"#2F3B52"; ctx.stroke();
+    ctx.fillStyle=S.sepHot?ACC:SOFT; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText(lab,cx,y+h/2+0.5);
+  } else {
+    const y=Math.round(sepY())+0.5, gw=46, gh=12;
+    ctx.strokeStyle=S.sepHot?ACC:"#2A2F37"; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(S.plotW,y); ctx.stroke();
+    S.sepBtn={x:cx-gw/2,y:y-gh/2,w:gw,h:gh};
+    roundRect(cx-gw/2,y-gh/2,gw,gh,6); ctx.fillStyle=S.sepHot?"#1B2130":"#15181D"; ctx.fill();
+    ctx.strokeStyle=S.sepHot?ACC:"#3A404A"; ctx.stroke();
+    ctx.fillStyle=S.sepHot?ACC:MUT;
+    for(let k=-1;k<=1;k++){ ctx.beginPath(); ctx.arc(cx+k*8,y,1.6,0,7); ctx.fill(); }
+  }
+  ctx.restore();
+}
+function onSep(x,y,touch){
+  if(S.panes.length<2||S.paneUI.hidden||x>S.plotW) return false;
+  return Math.abs(y-sepY())<=(touch?13:6);
+}
+function onSepBtn(x,y){ const b=S.sepBtn; return !!b&&x>=b.x-8&&x<=b.x+b.w+8&&y>=b.y-8&&y<=b.y+b.h+8; }
+function togglePanes(){
+  S.paneUI.hidden=!S.paneUI.hidden; S.sepToggleT=Date.now(); S.sepHot=false; paneUISave(); draw();
+  toast(S.paneUI.hidden?"Indicator area hidden — tap ▴ to show it again":"Indicator area shown");
+}
 function drawCross(){
   if(!S.cross) return;
   const x=X(Math.round(S.cross.i)+.5), y=S.cross.y;
@@ -1623,8 +1712,12 @@ const GROUPS=[
  {id:"proj",name:"Measure & Position",head:"PROJECTION",icon:"M4 20V7h6v13M14 20V11h6v9",
   tools:["pricerange","daterange","forecast","long","short"]},
  {id:"brush",name:"Brush",head:"BRUSH",sub:"Geometric shapes",icon:"M4 20c6 2 9-3 9-6 0-2 2-4 4-4 3 0 4 3 2 5",
-  tools:["brush","rect","ellipse","tri","arc","curve"]}
+  tools:["brush","rect","ellipse","tri","arc","curve"]},
+ // v5.72 (Besitzer): Notizen & Anmerkungen im Chart
+ {id:"notes",name:"Text & Notes",head:"ANNOTATION",icon:"M5 6V4h14v2M12 4v16M9 20h6",
+  tools:["text","note","pnote","callout"]}
 ];
+const ANN={text:1,note:1,pnote:1,callout:1};
 const TOOLS={
  trend:{n:2,name:"Trend Line"}, info:{n:2,name:"Info Line"}, extended:{n:2,name:"Extended Line"},
  ray:{n:2,name:"Trend Ray"}, angle:{n:2,name:"Trend Angle"}, hline:{n:1,name:"Horizontal Line"},
@@ -1637,7 +1730,8 @@ const TOOLS={
  pricerange:{n:2,name:"Price Range"}, daterange:{n:2,name:"Date Range"},
  forecast:{n:3,name:"Forecast"}, long:{n:3,name:"Long Position"}, short:{n:3,name:"Short Position"},
  brush:{n:-1,name:"Brush (freehand)"}, rect:{n:2,name:"Rectangle"}, ellipse:{n:2,name:"Ellipse"},
- tri:{n:3,name:"Triangle"}, arc:{n:3,name:"Arc"}, curve:{n:3,name:"Curve"}
+ tri:{n:3,name:"Triangle"}, arc:{n:3,name:"Arc"}, curve:{n:3,name:"Curve"},
+ text:{n:1,name:"Text"}, note:{n:1,name:"Note"}, pnote:{n:1,name:"Price Note"}, callout:{n:2,name:"Callout"}
 };
 const FIBL=[0,0.236,0.382,0.5,0.618,0.786,1,1.618];
 const DEFSTYLE={c:"#5B8CFF",w:1.6,dash:0};
@@ -1861,7 +1955,74 @@ function geom(d){
   else if(t==="brush"){
     g.polys.push({pts:q.map(function(p){return [p.x,p.y];}),color:c,w:w});
   }
+  else if(ANN[t]){ annGeom(d,q,g,c); }
   return g;
+}
+/* v5.72 (Besitzer): Notizen & Anmerkungen. Text-Kästen werden umbrochen (max. 6 Zeilen) und — damit sich nichts
+   überlagert — in drawDrawings untereinander verschoben (S.annOff je Zeichnung, gleich für Zeichnen und Antippen). */
+const ANN_FONT="600 12.5px sans-serif", ANN_LH=17;
+function wrapLines(s,maxW){
+  ctx.save(); ctx.font=ANN_FONT;
+  const out=[];
+  String(s||"").split(/\n/).forEach(function(par){
+    let line="";
+    par.split(/\s+/).forEach(function(wd){
+      if(!wd) return;
+      const t2=line?line+" "+wd:wd;
+      if(ctx.measureText(t2).width>maxW&&line){ out.push(line); line=wd; } else line=t2;
+    });
+    out.push(line);
+  });
+  const lines=out.slice(0,6);
+  let mw=0; lines.forEach(function(l){ mw=Math.max(mw,ctx.measureText(l).width); });
+  ctx.restore();
+  return {lines:lines.length?lines:[""], w:mw};
+}
+function annBox(d,q){
+  const A=q[0], B=q[1]||null, t=d.type, pad=8;
+  const head=t==="pnote"?fmtP(d.pts[0].p):"";
+  const wr=wrapLines(d.text||(S.pend===d?"…":""), t==="text"?260:210);
+  const lines=head?[head].concat(wr.lines):wr.lines;
+  let tw=wr.w; if(head){ ctx.save(); ctx.font=ANN_FONT; tw=Math.max(tw,ctx.measureText(head).width); ctx.restore(); }
+  const w=Math.ceil(tw)+pad*2, h=lines.length*ANN_LH+pad*1.2;
+  let x, y;
+  if(t==="text"){ x=A.x-pad; y=A.y-h/2; }
+  else if(t==="note"){ x=A.x+12; y=A.y-h-12; }
+  else if(t==="pnote"){ x=A.x+14; y=A.y-h/2; }
+  else { x=(B||A).x; y=(B||A).y-h/2; }
+  y+=(S.annOff[d.id]||0);
+  return {x:x,y:y,w:w,h:h,lines:lines,head:!!head};
+}
+function annGeom(d,q,g,c){
+  const A=q[0], b=annBox(d,q), t=d.type;
+  if(t==="note"){ g.ells.push({cx:A.x,cy:A.y,rx:6,ry:6,color:c,w:2,fill:hexa(c.slice(0,7),.35)});
+    g.lines.push({a:{x:A.x+4,y:A.y-4},b:{x:b.x,y:b.y+b.h},color:hexa(c.slice(0,7),.7),w:1}); }
+  if(t==="pnote"){ g.ells.push({cx:A.x,cy:A.y,rx:4,ry:4,color:c,w:2,fill:c});
+    g.lines.push({a:{x:A.x,y:A.y},b:{x:b.x,y:A.y},color:c,w:1.2,dash:[3,3]}); }
+  if(t==="callout"&&q[1]){ const B=q[1], tx=clamp(A.x,b.x,b.x+b.w), ty=clamp(A.y,b.y,b.y+b.h);
+    g.lines.push({a:{x:A.x,y:A.y},b:{x:tx,y:ty},color:c,w:1.4}); g.dots.push({x:A.x,y:A.y,color:c}); }
+  const plain=t==="text";
+  g.rects.push({x:b.x,y:b.y,w:b.w,h:b.h,fill:plain?"rgba(10,11,13,.5)":"rgba(17,19,23,.95)",
+                color:plain?null:hexa(c.slice(0,7),.9),lw:1.2});
+  b.lines.forEach(function(l,k){
+    g.texts.push({x:b.x+8,y:b.y+b.h/2+(k-(b.lines.length-1)/2)*ANN_LH,s:l,
+                  color:(b.head&&k===0)?c:(plain?c:TXT),font:ANN_FONT});
+  });
+}
+/* Kästen nacheinander platzieren: überlappt einer einen schon gesetzten, rutscht er darunter */
+function placeAnn(){
+  const placed=[]; S.annOff={};
+  for(const d of S.draws){
+    if(!ANN[d.type]||!d.pts||!d.pts.length) continue;
+    const q=scrPts(d);
+    let b=annBox(d,q), off=0;
+    for(let k=0;k<10;k++){
+      const hit=placed.filter(function(o){ return b.x<o.x+o.w+4&&b.x+b.w+4>o.x&&b.y<o.y+o.h+4&&b.y+b.h+4>o.y; })[0];
+      if(!hit) break;
+      off+=hit.y+hit.h+6-b.y; S.annOff[d.id]=off; b=annBox(d,q);
+    }
+    placed.push(b);
+  }
 }
 function FIBC(L){ return L===0?"#9AA4B2":L===1?"#9AA4B2":L===0.618?"#F5B544":L===0.5?"#26A69A":
   L===0.382?"#5B8CFF":L===1.618?"#EF5350":"#C4B5FD"; }
@@ -1878,6 +2039,7 @@ function circum(a,b,c){
   return {x:ux,y:uy,r:Math.hypot(a.x-ux,a.y-uy)};
 }
 function drawDrawings(){
+  placeAnn();
   const all=S.draws.slice();
   if(S.pend&&S.pend.pts.length) all.push(S.pend);
   for(const d of all){
@@ -1916,7 +2078,7 @@ function drawDrawings(){
       ctx.setLineDash([]);
     }
     for(const tx of g.texts){
-      ctx.font=(tx.size||11)+"px sans-serif"; ctx.textAlign=tx.align||"left"; ctx.textBaseline="middle";
+      ctx.font=tx.font||((tx.size||11)+"px sans-serif"); ctx.textAlign=tx.align||"left"; ctx.textBaseline="middle";
       if(tx.bg){
         const m=ctx.measureText(tx.s).width, pad=4;
         let x=tx.x-(tx.align==="center"?m/2:tx.align==="right"?m:0);
@@ -2006,6 +2168,12 @@ wrap.addEventListener("pointerdown",function(e){
   }
   if(pointers.size>2){ panStart=null; return; }
   if(p.x>S.plotW){ panStart={scale:true,y:p.y,min:S.panes[0].min,max:S.panes[0].max}; return; }
+  // v5.72: Indikator-Bereich — Knopf (ausgeblendet) antippen = einblenden; Griff ziehen = Höhe ändern
+  if(S.panes.length>1&&!S.tool){
+    if(S.paneUI.hidden&&onSepBtn(p.x,p.y)){ togglePanes(); return; }
+    if(!S.paneUI.hidden&&onSep(p.x,p.y,e.pointerType!=="mouse")){
+      S.drag={kind:"sep",y:p.y,sub:(H-TS)-sepY(),moved:false}; S.sepHot=true; reqDraw(); return; }
+  }
   // çizim modundaysa nokta ekle
   // v5.71: Auf Touch setzt nur ein kurzer Tipp einen Punkt (endPointer); Wischen verschiebt das Chart wie sonst.
   // Vorher wurde bei aktivem Werkzeug aus jedem Wischen ungewollt eine gespeicherte Linie (blaue Trendlinie, iPad).
@@ -2046,6 +2214,16 @@ wrap.addEventListener("pointermove",function(e){
     const half=(panStart.max-panStart.min)/2*f;
     S.yAuto=false; S.yMan={min:mid-half,max:mid+half};
     reqDraw(); return;
+  }
+  if(S.drag&&S.drag.kind==="sep"){
+    const plotH=H-TS, n=S.panes.length-1;
+    if(Math.abs(p.y-S.drag.y)>3) S.drag.moved=true;
+    if(S.drag.moved){ S.paneUI.sub=clamp(S.drag.sub-(p.y-S.drag.y), Math.min(plotH*0.72,34*n), plotH*0.72)/plotH; reqDraw(); }
+    return;
+  }
+  if(!S.drag&&!panStart&&e.pointerType==="mouse"&&!S.tool){      // Mauszeiger über dem Griff
+    const hot=onSep(p.x,p.y,false)||(S.paneUI.hidden&&onSepBtn(p.x,p.y));
+    if(hot!==!!S.sepHot){ S.sepHot=hot; cv.style.cursor=hot?(S.paneUI.hidden?"pointer":"row-resize"):"crosshair"; }
   }
   if(S.drag){
     moved=true;
@@ -2109,6 +2287,13 @@ function endPointer(e){
     return;
   }
   if(pointers.size<2) pinch=null;
+  if(S.drag&&S.drag.kind==="sep"){     // v5.72: Griff — gezogen = speichern, Doppeltipp = ausblenden
+    const mv=S.drag.moved, now=Date.now(); S.drag=null; S.sepHot=false;
+    if(mv) paneUISave();
+    else if(now-(S.sepTapT||0)<420){ S.sepTapT=0; togglePanes(); }
+    else S.sepTapT=now;
+    panStart=null; reqDraw(); return;
+  }
   if(S.drag){ S.drag=null; pushDraws(); }
   if(S.brushing){ S.brushing=false; commitPending(true); }
   // v5.35: Schwung — nur nach einem echten horizontalen Verschieben, wenn der Finger zuletzt noch in Bewegung war
@@ -2150,12 +2335,24 @@ wrap.addEventListener("wheel",function(e){
 },{passive:false});
 wrap.addEventListener("dblclick",function(e){
   if(Date.now()-(S.tapZoomT||0)<700) return;   // v5.35: Doppeltipp per Touch schon behandelt (sonst doppelter Zoom)
+  if(Date.now()-(S.sepToggleT||0)<700) return; // v5.72: Doppelklick auf den Griff schon behandelt
   const p=pos(e);
-  if(p.x>S.plotW){ S.yAuto=true; S.yMan=null; draw(); return; }
   if(S.pend&&TOOLS[S.pend.type].n===-1){ commitPending(true); return; }
-  // Shift / Alt ile çift tık: aynı noktadan uzaklaştır
-  zoomAt(p.x, (e.shiftKey||e.altKey) ? 1.9 : 0.5);
+  onDouble(p.x,p.y);
 });
+/* v5.72 (Besitzer): Doppelklick / Doppeltipp zoomt nicht mehr (das Springen störte, gerade im großen Chart).
+   Kurs-Bereich → Kerzenfarben, Indikator-Bereich → ausblenden, Anmerkung → Text bearbeiten, Preisachse → Auto-Skala. */
+function onDouble(x,y){
+  if(S.tool||Date.now()-(S.sepToggleT||0)<700) return;   // Griff gerade umgeschaltet → kein zweites Ereignis
+  if(x>S.plotW){ S.yAuto=true; S.yMan=null; draw(); return; }
+  if(onSep(x,y,true)||onSepBtn(x,y)) return;
+  const d=hitDraw(x,y);
+  if(d&&ANN[d.type]){ editAnnText(d,false); return; }
+  if(d) return;
+  const pn=paneAt(y);
+  if(pn&&pn.id!=="price"){ togglePanes(); return; }
+  openCandleDlg();
+}
 // sağ tık: o noktadan uzaklaştır (tarayıcı menüsü açılmaz)
 wrap.addEventListener("contextmenu",function(e){
   e.preventDefault();
@@ -2183,7 +2380,7 @@ wrap.addEventListener("touchend",function(e){
   if(moved||now-tapT0>280){ lastTap=0; return; }
   if(S.tool||now-(S.drawTapT||0)<450){ lastTap=0; return; }   // v5.71: Zeichen-Tipps zoomen nicht
   if(lastTap&&now-lastTap<320&&Math.hypot(x-tapX,y-tapY)<32){
-    lastTap=0; S.tapZoomT=now; if(x<=S.plotW) zoomAt(x,0.55); return;
+    lastTap=0; S.tapZoomT=now; onDouble(x,y); return;
   }
   lastTap=now; tapX=x; tapY=y;
 },{passive:true});
@@ -2237,8 +2434,34 @@ function commitPending(force){
   pushUndo();
   const d=S.pend; S.pend=null; S.pendFixed=0;
   S.draws.push(d); S.sel=d.id; S.tool=null; S.brushing=false;
-  hideHint(); renderTools(); draw(); pushDraws();
+  hideHint(); renderTools(); draw();
+  if(ANN[d.type]){ editAnnText(d,true); return; }     // v5.72: erst den Text, dann speichern
+  pushDraws();
   showStyleBar(d);   // renk/kalınlık hemen seçilebilsin
+}
+function editAnnText(d,isNew){
+  hidePop();
+  openModal('<div class="mh"><b>'+esc(TOOLS[d.type].name)+'</b><span class="muted">'+
+    (d.type==="pnote"?"at "+esc(fmtP(d.pts[0].p)):"on the chart")+'</span><button class="x">✕</button></div>'+
+    '<div class="mb"><textarea id="annT" maxlength="500" placeholder="Write your note…"></textarea>'+
+    '<div class="muted">Up to 6 lines are shown. Double-tap the note later to edit it.</div></div>'+
+    '<div class="mf">'+(isNew?'':'<button class="btn dgr" id="annDel">Delete</button><span style="flex:1"></span>')+
+    '<button class="btn" id="annC">Cancel</button><button class="btn pri" id="annOk">Save</button></div>');
+  const ta=document.getElementById("annT"); ta.value=d.text||"";
+  setTimeout(function(){ try{ ta.focus(); }catch(e){} },80);
+  S.onModalClose=function(){
+    if(isNew){ S.draws=S.draws.filter(function(x){return x.id!==d.id;}); if(S.undo.length) S.undo.pop(); S.sel=null; draw(); }
+  };
+  document.getElementById("annC").onclick=closeModal;
+  document.getElementById("annOk").onclick=function(){
+    const v=ta.value.replace(/\s+$/,"").slice(0,500);
+    if(!v.trim()){ closeModal(); return; }
+    if(!isNew) pushUndo();
+    d.text=v; S.onModalClose=null; closeModal(); S.sel=d.id; draw(); pushDraws();
+  };
+  const del=document.getElementById("annDel");
+  if(del) del.onclick=function(){ pushUndo(); S.draws=S.draws.filter(function(x){return x.id!==d.id;});
+    S.sel=null; S.onModalClose=null; closeModal(); draw(); pushDraws(); };
 }
 
 /* ==================================================================================
@@ -2286,6 +2509,7 @@ function openToolMenu(g,anchor){
 }
 function showPop(p,anchor,side){
   markPop();
+  p.classList.toggle("cpal",!!p._cpal); p.style.zIndex=p._cpal?"75":""; p._cpal=false;   // v5.72: Farbpalette
   p.classList.remove("style");
   p.classList.add("show");
   const r=anchor.getBoundingClientRect();
@@ -2356,6 +2580,9 @@ document.getElementById("btnType").onclick=function(e){
     it.onclick=function(){ S.type=k; hidePop(); syncTop(); draw(); send("type",{type:k}); };
     p.appendChild(it);
   });
+  p.appendChild(el("div","div"));
+  const cc=el("div","it"); cc.innerHTML='<span class="ic">🎨</span>Candle colours…';
+  cc.onclick=function(){ hidePop(); openCandleDlg(); }; p.appendChild(cc);
   showPop(p,this,"down"); e.stopPropagation();
 };
 document.getElementById("btnUndo").onclick=undo;
@@ -2369,12 +2596,41 @@ document.getElementById("btnBig").onclick=function(){
 };
 /* tam ekran: önce tarayıcının tam ekran API'si, izin yoksa paneli ekran boyuna büyüt */
 function fsOn(){ return !!(document.fullscreenElement||document.webkitFullscreenElement); }
+/* v5.72 (Besitzer): Vollbild bleibt, bis man es über den Knopf schließt. Der Chart-Rahmen wird per CSS über die
+   ganze Seite gelegt (kein Browser-Vollbild — iPadOS beendet das beim Herunterwischen). Die Seite darunter scrollt
+   nicht; Doppeltipp zoomt nicht mehr. Wird der Rahmen entfernt, gibt :has() das Scrollen automatisch wieder frei. */
+function frameEl(){ try{ return window.frameElement||null; }catch(e){ return null; } }
+function pfsOn(){ const fe=frameEl(); return !!(fe&&fe.classList.contains("pulse-pfs")); }
+function setPfs(on){
+  const fe=frameEl(); if(!fe) return false;
+  try{
+    const doc=fe.ownerDocument;
+    if(!doc.getElementById("pulse-pfs-css")){
+      const st=doc.createElement("style"); st.id="pulse-pfs-css";
+      st.textContent="iframe.pulse-pfs{position:fixed!important;left:0!important;top:0!important;width:100vw!important;"+
+        "height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;"+
+        "border:0!important;z-index:2147483000!important;background:#0A0B0D!important;opacity:1!important}"+
+        "html:has(iframe.pulse-pfs),body:has(iframe.pulse-pfs){overflow:hidden!important;overscroll-behavior:none!important}";
+      (doc.head||doc.documentElement).appendChild(st);
+    }
+    fe.classList.toggle("pulse-pfs",!!on);
+  }catch(e){ return false; }
+  syncFull(); setTimeout(resize,40); setTimeout(resize,260);
+  return true;
+}
+function syncFull(){
+  const on=fsOn()||pfsOn();
+  document.getElementById("fullLbl").textContent=on?"Exit fullscreen":"Fullscreen";
+  document.getElementById("btnFull").classList.toggle("on",on);
+}
 function toggleFull(){
   const el0=document.documentElement;
+  if(pfsOn()){ setPfs(false); return; }
   if(fsOn()){
     (document.exitFullscreen||document.webkitExitFullscreen||function(){}).call(document);
     return;
   }
+  if(setPfs(true)) return;
   const req=el0.requestFullscreen||el0.webkitRequestFullscreen;
   if(req){
     try{
@@ -2391,8 +2647,7 @@ function fullFallback(){
 }
 document.getElementById("btnFull").onclick=toggleFull;
 document.addEventListener("fullscreenchange",function(){
-  document.getElementById("fullLbl").textContent=fsOn()?"Exit":"Fullscreen";
-  document.getElementById("btnFull").classList.toggle("on",fsOn());
+  syncFull();
   if(fsOn()) setFrameHeight(Math.max(S.height,window.innerHeight));
   else setFrameHeight(S.big?bigH():S.height);
   setTimeout(resize,80);
@@ -2415,6 +2670,7 @@ function openModal(html){
 function closeModal(){
   document.getElementById("modal").classList.remove("show");
   document.getElementById("mask").classList.remove("show");
+  if(S.onModalClose){ const f=S.onModalClose; S.onModalClose=null; try{ f(); }catch(e){} }   // v5.72: Abbrechen
 }
 document.getElementById("mask").onclick=closeModal;
 
@@ -2601,6 +2857,177 @@ document.getElementById("btnInd").onclick=function(){
     toast("Updating indicators…");
   };
 };
+/* --------- v5.72 (Besitzer): Kerzenfarben — Doppelklick auf die Kerzen oder Typ-Menü → „Candle colours…“ ---------
+   Körper / Rahmen / Docht je bullisch / bärisch, Palette (Grau, Regenbogen, Abstufungen), eigene Farben (+, Spektrum,
+   Farbcode), Deckkraft. Vorschau sofort; OK speichert in cfg.candle (Profil), Abbrechen stellt den alten Stand her. */
+const CDEF={body:true,border:true,wick:true,prev:false,bu:"#26A69A",bd:"#EF5350",ru:"#26A69A",rd:"#EF5350",
+  wu:"#26A69A",wd:"#EF5350"};
+const HEX8=/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+function candleStyle(src){
+  const c=src||(S.cfg&&S.cfg.candle)||{}, o={};
+  Object.keys(CDEF).forEach(function(k){ const v=c[k];
+    o[k]=typeof CDEF[k]==="boolean"?(v==null?CDEF[k]:!!v):((typeof v==="string"&&HEX8.test(v))?v:CDEF[k]); });
+  return o;
+}
+const PAL_G=["#FFFFFF","#D1D4DC","#B2B5BE","#9598A1","#787B86","#5D606B","#434651","#2A2E39","#131722","#000000"];
+const PAL_H=["#F23645","#FF9800","#FFEB3B","#4CAF50","#089981","#00BCD4","#2962FF","#673AB7","#9C27B0","#E91E63"];
+function hx2(n){ return Math.round(clamp(n,0,255)).toString(16).padStart(2,"0").toUpperCase(); }
+function hexMix(a,b,t){
+  const pa=parseInt(a.slice(1,7),16), pb=parseInt(b.slice(1,7),16);
+  return "#"+[16,8,0].map(function(sh){ const x=(pa>>sh)&255, y=(pb>>sh)&255; return hx2(x+(y-x)*t); }).join("");
+}
+function palRows(){
+  return [PAL_G,PAL_H].concat([[.82,"#FFFFFF"],[.64,"#FFFFFF"],[.42,"#FFFFFF"],[.22,"#FFFFFF"],[.28,"#000000"],
+    [.52,"#000000"]].map(function(r){ return PAL_H.map(function(h){ return hexMix(h,r[1],r[0]); }); }));
+}
+function custCols(){
+  try{ const v=JSON.parse(localStorage.getItem("pulse-cust-colors")||"[]");
+    return Array.isArray(v)?v.filter(function(x){return /^#[0-9A-Fa-f]{6}$/.test(x);}).slice(0,9):[]; }catch(e){ return []; }
+}
+function addCust(h){
+  try{ const l=[h].concat(custCols().filter(function(x){return x.toUpperCase()!==h.toUpperCase();})).slice(0,9);
+    localStorage.setItem("pulse-cust-colors",JSON.stringify(l)); }catch(e){}
+}
+function alphaOf(c){ return c&&c.length===9?Math.round(parseInt(c.slice(7,9),16)/2.55):100; }
+function withAlpha(h6,a){ a=clamp(Math.round(a),0,100); return a>=100?h6.toUpperCase():h6.toUpperCase()+hx2(a*2.55); }
+function hsv2hex(h,s,v){
+  const f=function(n){ const k=(n+h/60)%6; return v-v*s*Math.max(0,Math.min(k,4-k,1)); };
+  return "#"+[f(5),f(3),f(1)].map(function(x){ return hx2(x*255); }).join("");
+}
+function hex2hsv(hx){
+  const n=parseInt(hx.slice(1,7),16), r=(n>>16&255)/255, g=(n>>8&255)/255, b=(n&255)/255;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; let h=0;
+  if(d){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0) h+=360; }
+  return {h:h,s:mx?d/mx:0,v:mx};
+}
+function openCandleDlg(){
+  hidePop();
+  const orig=JSON.parse(JSON.stringify((S.cfg&&S.cfg.candle)||{}));
+  const w=candleStyle();
+  const parts=[["body","Body","bu","bd"],["border","Border","ru","rd"],["wick","Wick","wu","wd"]];
+  let h='<div class="mh"><b>Candles</b><span class="muted">colours for all charts</span><button class="x">✕</button></div>'+
+    '<div class="mb"><label class="ck" style="flex:none"><input type="checkbox" id="cPrev">Colour bars by the previous close'+
+    '</label><div>';
+  parts.forEach(function(pt){
+    h+='<div class="crow"><label class="ck"><input type="checkbox" data-part="'+pt[0]+'">'+pt[1]+'</label>'+
+       '<span class="muted">Bullish</span><span class="cbx" data-k="'+pt[2]+'"><i></i></span>'+
+       '<span class="muted">Bearish</span><span class="cbx" data-k="'+pt[3]+'"><i></i></span></div>';
+  });
+  h+='</div><div class="muted">Tap a colour: palette, opacity and your own colours (+). '+
+     (S.type==="line"||S.type==="area"?"Switch to a candle or bar chart to see them. ":"")+
+     'Double-click the candles to open this again.</div></div>'+
+     '<div class="mf"><button class="btn" id="cReset">Default</button><span style="flex:1"></span>'+
+     '<button class="btn" id="cCancel">Cancel</button><button class="btn pri" id="cOk">OK</button></div>';
+  openModal(h);
+  const m=document.getElementById("modal");
+  const preview=function(){ S.cfg=Object.assign({},S.cfg,{candle:Object.assign({on:true},w)}); draw(); };
+  const paint=function(){
+    m.querySelectorAll(".cbx").forEach(function(b){ b.querySelector("i").style.background=w[b.getAttribute("data-k")]; });
+    m.querySelectorAll("input[data-part]").forEach(function(c){ c.checked=!!w[c.getAttribute("data-part")]; });
+    document.getElementById("cPrev").checked=!!w.prev;
+  };
+  paint();
+  m.querySelectorAll("input[data-part]").forEach(function(c){
+    c.onchange=function(){ w[c.getAttribute("data-part")]=c.checked; preview(); }; });
+  document.getElementById("cPrev").onchange=function(){ w.prev=this.checked; preview(); };
+  m.querySelectorAll(".cbx").forEach(function(b){
+    b.onclick=function(e){
+      e.stopPropagation();
+      m.querySelectorAll(".cbx").forEach(function(x){ x.classList.toggle("on",x===b); });
+      const k=b.getAttribute("data-k");
+      openPalette(b,w[k],function(col){ w[k]=col; paint(); preview(); });
+    };
+  });
+  S.onModalClose=function(){
+    hidePop(); const c2=Object.assign({},S.cfg);
+    if(Object.keys(orig).length) c2.candle=orig; else delete c2.candle;
+    S.cfg=c2; draw();
+  };
+  document.getElementById("cCancel").onclick=closeModal;
+  document.getElementById("cReset").onclick=function(){ Object.assign(w,CDEF); paint(); preview(); };
+  document.getElementById("cOk").onclick=function(){
+    S.onModalClose=null; hidePop(); closeModal();
+    S.cfg=Object.assign({},S.cfg,{candle:Object.assign({on:true},w)}); draw();
+    send("cfg",{cfg:S.cfg}); toast("Candle colours saved");
+  };
+}
+function openPalette(anchor,cur,onPick){
+  const p=document.getElementById("pop"); p.innerHTML="";
+  let h6=String(cur||"#26A69A").slice(0,7).toUpperCase(), al=alphaOf(cur), hsv=hex2hsv(h6);
+  const hsvBox=el("div"); hsvBox.style.display="none";
+  const mark=function(){
+    p.querySelectorAll(".c").forEach(function(b){ b.classList.toggle("on",b.dataset.c===h6); });
+    const hx=hsvBox.querySelector("input"); if(hx&&document.activeElement!==hx) hx.value=h6;
+    const sw=hsvBox.querySelector(".hx i"); if(sw) sw.style.background=withAlpha(h6,al);
+  };
+  const emit=function(){ onPick(withAlpha(h6,al)); mark(); };
+  const sw=function(c){
+    const b=el("button","c"); b.dataset.c=c.toUpperCase(); b.style.background=c; b.title=c;
+    b.onclick=function(e){ e.stopPropagation(); h6=c.toUpperCase(); hsv=hex2hsv(h6); emit(); drawHsv(); };
+    return b;
+  };
+  palRows().forEach(function(row,ri){
+    const g=el("div","pg"); row.forEach(function(c){ g.appendChild(sw(c)); }); p.appendChild(g);
+    if(ri===1) p.appendChild(el("div","sep"));
+  });
+  p.appendChild(el("div","sep"));
+  const cg=el("div","pg"); custCols().forEach(function(c){ cg.appendChild(sw(c)); });
+  const add=el("button","add","+"); add.title="Your own colour (spectrum or colour code)";
+  add.onclick=function(e){ e.stopPropagation(); hsvBox.style.display=hsvBox.style.display==="none"?"block":"none"; drawHsv();
+    const pr=p.getBoundingClientRect();     // größer geworden → im Rahmen halten
+    if(pr.bottom>window.innerHeight-6) p.style.top=Math.max(6,window.innerHeight-pr.height-6)+"px"; };
+  cg.appendChild(add); p.appendChild(cg);
+  hsvBox.innerHTML='<div class="hsv"><canvas width="214" height="130"></canvas><canvas width="18" height="130"></canvas></div>'+
+    '<div class="hx"><i></i><input type="text" maxlength="7" spellcheck="false" autocapitalize="characters">'+
+    '<button class="btn" style="height:30px;padding:0 12px">Add</button></div>';
+  p.appendChild(hsvBox);
+  const op=el("div","op");
+  op.innerHTML='<span class="muted">Opacity</span><input type="range" min="0" max="100" step="1"><input type="number" '+
+    'min="0" max="100" step="1"><span class="muted">%</span>';
+  p.appendChild(op);
+  const rg=op.querySelector("input[type=range]"), nb=op.querySelector("input[type=number]");
+  rg.value=al; nb.value=al;
+  rg.oninput=function(){ al=+rg.value; nb.value=al; emit(); };
+  nb.onchange=function(){ al=clamp(+nb.value||0,0,100); rg.value=al; nb.value=al; emit(); };
+  const cvs=hsvBox.querySelectorAll("canvas"), sv=cvs[0], hu=cvs[1];
+  function drawHsv(){
+    if(hsvBox.style.display==="none") return;
+    let c2=sv.getContext("2d"); const W2=sv.width, H2=sv.height;
+    c2.fillStyle=hsv2hex(hsv.h,1,1); c2.fillRect(0,0,W2,H2);
+    let g=c2.createLinearGradient(0,0,W2,0); g.addColorStop(0,"#fff"); g.addColorStop(1,"rgba(255,255,255,0)");
+    c2.fillStyle=g; c2.fillRect(0,0,W2,H2);
+    g=c2.createLinearGradient(0,0,0,H2); g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(1,"#000");
+    c2.fillStyle=g; c2.fillRect(0,0,W2,H2);
+    c2.beginPath(); c2.arc(hsv.s*W2,(1-hsv.v)*H2,6,0,7); c2.lineWidth=2; c2.strokeStyle="#fff"; c2.stroke();
+    c2=hu.getContext("2d");
+    g=c2.createLinearGradient(0,0,0,hu.height);
+    [0,60,120,180,240,300,360].forEach(function(d){ g.addColorStop(d/360,hsv2hex(d%360,1,1)); });
+    c2.fillStyle=g; c2.fillRect(0,0,hu.width,hu.height);
+    c2.fillStyle="#fff"; c2.fillRect(0,hsv.h/360*hu.height-2,hu.width,4);
+  }
+  const dragOn=function(cvEl,fn){
+    cvEl.addEventListener("pointerdown",function(e){
+      e.stopPropagation(); try{ cvEl.setPointerCapture(e.pointerId); }catch(er){}
+      fn(e);
+      const mv=function(ev){ fn(ev); };
+      const up=function(){ cvEl.removeEventListener("pointermove",mv); cvEl.removeEventListener("pointerup",up); };
+      cvEl.addEventListener("pointermove",mv); cvEl.addEventListener("pointerup",up);
+    });
+  };
+  dragOn(sv,function(e){ const r=sv.getBoundingClientRect();
+    hsv.s=clamp((e.clientX-r.left)/r.width,0,1); hsv.v=1-clamp((e.clientY-r.top)/r.height,0,1);
+    h6=hsv2hex(hsv.h,hsv.s,hsv.v); drawHsv(); emit(); });
+  dragOn(hu,function(e){ const r=hu.getBoundingClientRect();
+    hsv.h=clamp((e.clientY-r.top)/r.height,0,0.9999)*360; h6=hsv2hex(hsv.h,hsv.s,hsv.v); drawHsv(); emit(); });
+  const hxIn=hsvBox.querySelector("input");
+  hxIn.oninput=function(){ const v=hxIn.value.trim().replace(/^#?/,"#").toUpperCase();
+    if(/^#[0-9A-F]{6}$/.test(v)){ h6=v; hsv=hex2hsv(h6); drawHsv(); emit(); } };
+  hsvBox.querySelector("button").onclick=function(e){ e.stopPropagation(); addCust(h6);
+    openPalette(anchor,withAlpha(h6,al),onPick); };
+  mark();
+  const ar=anchor.getBoundingClientRect();
+  p._cpal=true; showPop(p,anchor,ar.right+290<window.innerWidth?"right":"down");   // rechts daneben, wenn Platz ist
+}
 /* --------- alarm diyaloğu --------- */
 document.getElementById("btnAlert").onclick=function(){
   const last=S.bars.length?S.bars[S.bars.length-1].c:0;
@@ -2655,6 +3082,8 @@ const PALETTE=["#5B8CFF","#22D3EE","#26A69A","#9CCC65","#F5B544","#FF9800",
 function showStyleBar(d){
   const p=document.getElementById("pop"); p.innerHTML=""; p.classList.add("style");
   p.appendChild(el("div","h",TOOLS[d.type]?TOOLS[d.type].name:"Drawing"));
+  if(ANN[d.type]){ const ed=el("div","it"); ed.innerHTML='<span class="ic">✎</span>Edit text';
+    ed.onclick=function(){ hidePop(); editAnnText(d,false); }; p.appendChild(ed); }
   const cur=d.style.c||DEFSTYLE.c;
   const grid=el("div","swgrid");
   PALETTE.forEach(function(col){
