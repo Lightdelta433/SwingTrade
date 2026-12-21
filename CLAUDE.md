@@ -396,6 +396,25 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   thread for the whole app, 2 workers, each stock at most every 25 min, max 6, no indices / FX / crypto; triggered after
   Valuation (watchlist), Stock Brief (recent + watchlist) and Markets (ACTIVE + 4 watchlist). State `_PF_BG` via
   `globals().get`.
+- v5.70 (owner — Stock Brief): the bottom tiles (Next earnings, Analyst targets, Insiders · 6 months, Short interest)
+  render for EVERY stock — real value first, then labelled fallbacks (earnings: `ei` date → Yahoo info
+  `earningsTimestamp*` → last report + 91 days marked "~" / "estimated"; insiders: Form 4 summary →
+  `insider_transactions` of 183 days (`via="transactions"`, `n_tx`) → `held_pct` only (`src="held"`); short:
+  `sb_bundle["si"]` (`md.get_short_interest`, `_sb_si_slim`) → Yahoo snapshot → info `shortPercentOfFloat`), else
+  "Not reported" / "No coverage" / "Not announced" (`_SB_NONE`, muted `.sb-none`). Dates as "Feb 18", year in the sub
+  line. `md.info_shared(t)` (15 min, single-flight) / `_info_of(t)` is the one Yahoo `info` call for detail, analyst,
+  valuation, share profile and analyst detail; first job in `_pf_jobs` (brief also prefetches short interest).
+  Business = `_sb_business_points` (3–4 `<ul class="sb-ul">` items: first summary sentence without geography, activity
+  sentences "X segment offers Y" → "X: Y", then SEC segments with share, then sector / employees); `_sb_short` never
+  ends on a filler word. Overview cards are flex columns, footers `.sb-foot` (margin-top auto); ≥ 1500 px the first
+  card gets 1.2fr (`.sb-g3.sb-ov`). Factor grades show 1 reason in Simple, 3 in Detailed. engine: `chart_patterns`
+  double top / bottom and (inverse) H&S carry `i0`, `neck`, `lv`, `broken`, `target`; `_brief_patterns` (≤ 8, last 60
+  bars: chart patterns conf ≥ .55, RSI / MACD divergences regular + hidden, candles ≤ 3 days, golden / death cross ≤ 30,
+  breakout / breakdown + retest ≤ 40) → `chart_read()["patterns"]`, rendered as "Patterns spotted · N" (`.sb-pt`).
+  News & X: container `sb_more` (list `sb_more_list`, in `fitNews()`) under the X card — remaining headlines, analyst
+  rating changes ≤ 90 days, extra posts, sorted by `_t`; CSS stretches the right column to the left one
+  (`stLayoutWrapper` inside `sb_more` must flex too), ≤ 1100 px min-height 440. `[data-testid="stMarkdownContainer"]
+  a.nw` has no underline. Watchlist star: `.st-key-sb_wl` flex-centred, 44 × 44 button.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

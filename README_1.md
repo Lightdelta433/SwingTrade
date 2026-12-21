@@ -1,4 +1,28 @@
-# Pulse — Market Dashboard (Streamlit) · v5.69 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.70 · Backtest Lab v1.8
+
+## Neu in v5.70 (Deutsch) — Stock Brief: volle Kacheln, Business-Punkte, Feed, Muster
+
+**Dateien:** `app.py`, `engine.py`, `mock_data.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- **Untere Kacheln bei jeder Aktie:** Next earnings, Analyst targets, Insiders · 6 months und Short interest stehen
+  immer da. Fehlt der echte Wert, greift ein belegter Rückfall: Termin aus Yahoo, sonst geschätzt (letzter Bericht +
+  ein Quartal, mit „~“ und „estimated“ markiert); Insider aus Form-4-Summe, sonst aus den Einzel-Transaktionen der
+  letzten 6 Monate, sonst nur der Insider-Anteil; Short Interest aus FINRA, sonst Yahoo. Gibt es gar nichts, steht
+  klar „Not reported“ / „No coverage“ / „Not announced“ mit Grund — nie erfundene Zahlen. Datum in einer Zeile, das
+  Jahr steht darunter.
+- **„In 30 seconds“ → Business:** 3–4 konkrete Punkte (was die Firma ist, ihre Bereiche aus der Beschreibung, sonst
+  die größten SEC-Segmente mit Umsatzanteil, sonst Sektor / Mitarbeiter). Die drei Overview-Karten sind gleich hoch,
+  Fußzeilen („What to watch“, Hinweis der Factor Grades) sitzen unten; Factor Grades zeigen auch in Simple den
+  wichtigsten Grund je Faktor.
+- **News & X:** Unter „What X is saying“ füllt „More from the feed“ die rechte Spalte bis zur Höhe der linken —
+  weitere Schlagzeilen, Analysten-Einstufungen der letzten 90 Tage (Firma, Rating, Kursziel alt → neu) und weitere
+  Beiträge, alles nach Zeit sortiert. Es werden nur ganze Zeilen gezeigt, der Rest-Platz wird verteilt.
+- **Watchlist-Stern** sitzt exakt mittig im 44 × 44-Knopf.
+- **Technicals → „Patterns spotted · N“:** alle erkannten Muster der letzten 60 Sitzungen statt nur eines — Chart-
+  Muster (mit Kursen, Daten, Nackenlinie gebrochen / nicht gebrochen, Kursziel = Musterhöhe), RSI- / MACD-
+  Divergenzen (regulär und versteckt, mit Werten), Kerzenmuster, Golden / Death Cross, Ausbruch / Einbruch mit Retest.
+  Jede Zeile: bullish / bearish, „vor N Sitzungen“, Details; oben die Bilanz bullish : bearish.
 
 ## Neu in v5.69 (Deutsch) — gleiche Anordnung auf Laptop und iPad, schnelleres Laden
 

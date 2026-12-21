@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.69"
+DATA_VERSION = "5.70"
 
 try:
     import yfinance as yf
@@ -1306,7 +1306,7 @@ def _real_detail(t):
     tk = yf.Ticker(t)
     fi = tk.fast_info
     try:
-        info = tk.get_info() or {}
+        info = _info_of(t)              # v5.70: gemeinsamer info-Cache
     except Exception:
         info = {}
     # v5.0: ana fiyat her zaman NORMAL seans fiyatı / kapanışıdır; yüzde aynı çiftten hesaplanır.
@@ -3001,7 +3001,7 @@ def get_analyst(t):
         return out
     tk = yf.Ticker(t)
     try:
-        info = tk.get_info() or {}
+        info = _info_of(t)              # v5.70: gemeinsamer info-Cache
     except Exception:
         info = {}
     for k, keys in (("target_mean", ("targetMeanPrice",)), ("target_high", ("targetHighPrice",)),
@@ -3467,6 +3467,20 @@ def _info_safe(t, tries=2):
     return {}
 
 
+@_ttl_cache(900, fail_ttl=30)
+def info_shared(t):
+    """v5.70: Yahoo-„info“ einmal je Aktie und 15 min für alle Nutzer (Firma, Analysten, Peers, Aktienprofil) — vorher
+    holte jede Funktion info selbst (bis zu 4 gleiche Anfragen je Aktie, Yahoo drosselt dann mit 429)."""
+    info = _info_safe(t)
+    return info if info else {"src": "none"}
+
+
+def _info_of(t):
+    """Kopie von info_shared ohne Leer-Markierung (Aufrufer dürfen die Kopie verändern)."""
+    i = info_shared(t)
+    return {} if i.get("src") == "none" and len(i) == 1 else dict(i)
+
+
 def _px_for(t):
     """Yedek hesaplar için gerçek son fiyat — get_valuations'taki tüm semboller tek toplu indirmeyle."""
     with _PX_BATCH["lock"]:
@@ -3639,7 +3653,7 @@ def get_valuation(t):
            "ev_sales": nan, "ps": nan, "roe": nan, "pb": nan, "currency": "USD", "price": nan, "shares": nan, "ev": nan, "ebitda": nan,
            "revenue": nan, "net_income": nan, "eps_ttm": nan, "eps_fwd": nan, "calc": [], "est": [],
            "stale": False, "src": "none"}
-    info = _info_safe(t)
+    info = _info_of(t)                  # v5.70: gemeinsamer info-Cache
     if info:
         try:
             _val_from_info(t, info, out)
@@ -4401,7 +4415,7 @@ def get_analyst_detail(t):
         return out
     tk = yf.Ticker(t)
     try:
-        info = tk.info or {}
+        info = _info_of(t)              # v5.70: gemeinsamer info-Cache
         out["rec_mean"] = _num(info.get("recommendationMean"))
         out["rec_key"] = str(info.get("recommendationKey") or "").replace("_", " ").title() or None
         out["n"] = int(_num(info.get("numberOfAnalystOpinions")) or 0)
@@ -6593,7 +6607,7 @@ def get_share_profile(t):
     try:
         tk = yf.Ticker(t)
         try:
-            info = tk.get_info() or {}
+            info = _info_of(t)          # v5.70: gemeinsamer info-Cache
         except Exception:
             info = {}
         try:
@@ -6797,6 +6811,34 @@ def get_insiders(t):
             out["src"] = "real"
     except Exception:
         pass
+    if out["src"] != "real":                      # v5.70: Rückfall — einzelne Form-4-Transaktionen (6 Monate)
+        try:
+            tx = yf.Ticker(t).insider_transactions
+            if tx is not None and not getattr(tx, "empty", True):
+                dc = next((c for c in tx.columns if "date" in str(c).lower()), None)
+                tc = next((c for c in tx.columns if str(c).lower() in ("text", "transaction")), None)
+                sc = next((c for c in tx.columns if str(c).lower() == "shares"), None)
+                if dc is not None and tc is not None:
+                    d0 = pd.Timestamp.now() - pd.Timedelta(days=183)
+                    tx = tx[pd.to_datetime(tx[dc], errors="coerce") >= d0]
+                    txt = tx[tc].astype(str).str.lower()
+                    sh = (pd.to_numeric(tx[sc], errors="coerce").fillna(0) if sc is not None
+                          else pd.Series(0.0, index=tx.index))
+                    buy, sell = txt.str.contains("purchase|buy"), txt.str.contains("sale|sold|sell")
+                    out.update({"buys": float(buy.sum()), "sells": float(sell.sum()), "buy_sh": float(sh[buy].sum()),
+                                "sell_sh": float(sh[sell].sum()), "net": float(sh[buy].sum() - sh[sell].sum()),
+                                "period": "6 months", "via": "transactions", "n_tx": int(len(tx))})
+                    out["src"] = "real"
+        except Exception:
+            pass
+    try:                                          # v5.70: Anteil der Insider an allen Aktien (Yahoo)
+        hp = _num(_info_of(t).get("heldPercentInsiders"))
+        if hp is not None and 0 <= hp <= 1:
+            out["held_pct"] = hp * 100
+            if out["src"] != "real":
+                out["src"] = "held"
+    except Exception:
+        pass
     return out
 
 
@@ -6997,13 +7039,13 @@ def _pf_jobs(t, peers=None, brief=False):
         if brief:
             for p in pp:
                 get_history(p)
-    jobs = [lambda: get_company_detail(t), lambda: get_statements(t), lambda: get_history(t), lambda: get_history("SPY"),
-            lambda: get_analyst(t), _vals, lambda: get_sec_quarterly(t), lambda: get_latest_basis(t),
+    jobs = [lambda: info_shared(t), lambda: get_company_detail(t), lambda: get_statements(t), lambda: get_history(t),
+            lambda: get_history("SPY"), lambda: get_analyst(t), _vals, lambda: get_sec_quarterly(t), lambda: get_latest_basis(t),
             lambda: get_yf_quarterly_fin(t), lambda: get_history_max(t), lambda: get_dividends(t),
             lambda: get_risk_free(), lambda: get_history("^TNX"), lambda: get_revenue_breakdown(t),
             lambda: get_earnings_info(t), lambda: get_analyst_detail(t), lambda: get_quarterly(t)]
     if brief:
-        jobs += [lambda: get_share_profile(t), lambda: get_insiders(t)]
+        jobs += [lambda: get_share_profile(t), lambda: get_insiders(t), lambda: get_short_interest(t)]
     return jobs
 
 
