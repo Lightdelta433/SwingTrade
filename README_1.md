@@ -1,4 +1,32 @@
-# Pulse — Market Dashboard (Streamlit) · v5.66 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.67 · Backtest Lab v1.8
+
+## Neu in v5.67 (Deutsch) — neue Seite „Stock Brief“ (Aktie suchen)
+
+**Dateien:** `app.py`, `engine.py`, `mock_data.py`, übrige Module nur Versionsnummer, `pulse_chart/index.html` (Meta),
+`CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- **Neuer Menüpunkt „Stock Brief“** (Main Menu, direkt nach Markets): Aktie per Name oder Ticker suchen → eine Seite
+  fasst sie zusammen. Umschalter **Simple / Detailed**: Simple zeigt die Kurzfassung und die wichtigsten Zahlen,
+  Detailed zusätzlich Gründe der Noten, mehr Kennzahlen (P/E, ROE, PEG), Firmenbeschreibung, 250 statt 130 Kerzen,
+  Berührungen je Zone, ATR / Volumen, bis zu 16 Nachrichten und mehr X-Beiträge.
+- **Kopfkarte:** Logo, Name in Markenfarbe, Branche, Eigenschafts-Pillen (z. B. Wide moat, High growth), Kurs mit
+  60-Tage-Linie, Börsenwert, Fwd P/E, Gesamtnote, 52-Wochen-Spanne; Buttons „Ask Pulse AI“, Watchlist, Valuation, Chart.
+- **Overview:** „in 30 Sekunden“ (Geschäft, Zahlen, Chart, News), **Factor Grades** A+ … F für Valuation, Growth,
+  Profitability, Momentum, Revisions — jetzt, vor 3 und vor 6 Monaten, gegen die Peers; Bull vs Bear und „What to
+  watch“; was die Firma verkauft (SEC-Segmente als bunte Kacheln mit Symbol, Anteil, Wachstum); Bilanztermin mit
+  erwarteter Bewegung aus Optionen, Analystenziele, Insider (Form 4), Short Interest.
+- **Fundamentals:** 6 Eigenschaften — Moat, Wachstum, Profitabilität, Bilanz (bei Banken bankgerecht), Bewertung und
+  der größte Hebel der Firma (Dividende nur ab 1,5 % Rendite, sonst Verwässerung, Zyklik, Rückkäufe, Volatilität oder
+  Cash-Umwandlung); was weggelassen wurde, steht dabei. Vergleichstabelle mit den Peers, Vor- und Nachteile.
+- **Technicals:** Kerzen mit Widerstand, Unterstützung und **Retest-Zonen** (alter Widerstand jetzt Unterstützung),
+  SMA 50 / 200, darunter **RSI** (mit Divergenz) und **MACD**; Tabelle der Level, Momentum-Tacho, relative Stärke zum
+  S&P 500, Trend-Checkliste und eine vereinfachte Prüfung nach den Regeln 2026/27. Beschriftungen überlappen nicht.
+- **News & X:** die Woche in 3 Zeilen (Pulse AI, sonst neueste Schlagzeile je Thema), News-Stimmung, Kurs mit
+  nummerierten Nachrichten-Punkten, Nachrichten-Karten mit Stimmung und Wirkung. **X:** mit eigenem xAI-Schlüssel
+  liest Grok (`x_search`) die Beiträge der letzten 48 h — Stimmung, Themen, meistgeteilte Beiträge (nur Links, die in
+  Groks Quellen stehen). Secrets: `XAI_API_KEY` (optional `XAI_MODEL`, `XAI_DAILY_MAX`, Standard 40 Abrufe pro Tag),
+  3 h Cache je Aktie; Kosten etwa 5 $ je 1000 gelesene Beiträge plus Tokens. Ohne Schlüssel: Reddit / StockTwits / X-Zahlen.
+- Nur echte Daten: was fehlt, wird ausgeblendet; ohne Live-Daten kein Brief.
 
 ## Neu in v5.66 (Deutsch) — ohne Cycle Position, Dividenden-Karte nur bei echter Dividende, keine Überlappungen
 

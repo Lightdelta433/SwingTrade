@@ -358,6 +358,25 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   headroom, `cliponaxis=False`, `uniformtext` hide; a horizontal legend above the plot moves below it, + 34 px bottom
   margin; annotations get a background box). `peer_scatter` places ticker labels with `_label_slots` (first free slot
   of 8 around each circle, estimated in pixels). Value Path legend at y −0.17.
+- Stock Brief (v5.67, owner — "Search a stock"): section `"Stock Brief"` (Main Menu after Markets, `render_brief`),
+  search `st.selectbox` key `sb_q` (`_sb_pick` → query params `sym` / `sec`), `seg` `sb_lvl` Simple / Detailed and
+  `sb_tab` Overview · Fundamentals · Technicals · News & X. Data `sb_bundle(sym, token, peer_ovr, vt)` (30 min, reuses
+  `value_bundle`, `_fair_parts` and fetches segments / earnings / insiders / short / SEC + Yahoo quarters / peer prices
+  via `md._pmap`); mock company data → no brief. engine: `factor_grades` (Valuation / Growth / Profitability /
+  Momentum / Revisions, A+ … F via `GRADE_CUTS`, now / 3M / 6M — past columns recomputed with old prices and quarters,
+  Revisions now only), `brief_traits` (always moat, growth, profitability, balance sheet (bank-style for `_is_fin`),
+  valuation; 6th slot = first of dividend (yield ≥ 1.5 %), dilution, cyclicality, buybacks, volatility (beta ≥ 1.6),
+  cash conversion; `added` / `left_out` shown), `chart_read` (zones from `ranked_sr_zones`, retest zones `_flip_zones`
+  held / pending, RSI / MACD, momentum label, levels, checks, simplified 2026/27 setup check), `brief_bull_bear`.
+  `render_value_model` is split into `_fair_parts` + `_value_model_tail`. Chart zone labels take the first free slot
+  (above / below the zone, left then right) and never cover another label or zone. md: `get_insiders` (6 h),
+  `implied_move` (ATM straddle ≤ 45 days, 1 h), `get_analyst` adds `trend` / `updown`, `grok_x(t, name, start)` =
+  xAI Responses API with `x_search` in a background thread (`_GROK` / `_GROK_RUN` / `_XAI_USE` via `globals().get`),
+  secrets `XAI_API_KEY` (or `GROK_API_KEY`), `XAI_MODEL`, `XAI_DAILY_MAX` (default 40 calls / day), 3 h cache (15 min
+  after a failure), posts kept only when their status id is in the response citations; the page polls with
+  `_sb_grok_poll` (fragment, 4 s). Without a key the X card shows Reddit / StockTwits / X counts from
+  `get_market_pulse`. News summary `_sb_news_lines` asks Pulse AI as user "stock-brief" (not the users' daily limit),
+  else newest headline per topic. Narrow screens (≤ 1100 px): chart / news columns stack (CSS `:has(.st-key-sb_…)`).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

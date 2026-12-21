@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.66"
+ENGINE_VERSION = "5.67"
 NAN = float("nan")
 
 
@@ -10880,3 +10880,831 @@ def bt26_apply(r, df=None, df15=None, reg=None, sess=None, R=None, strat="ai"):
     r["score"] = round(min(100.0, max(0.0, float(r.get("score") or 0.0) + (adj if full else 0.0))), 1)
     r["bt"] = {"vk": vk, "verdict": verdict, "rows": rows, "size": size, "flags": sorted(flags)}
     return r
+
+
+# ======================================================================
+# v5.67 — Stock Brief: Faktor-Noten, sechs Eigenschaften, technisches Bild mit Zonen / Retest
+# ======================================================================
+# Besitzer: „Search a stock“-Seite. Noten jetzt / vor 3 / vor 6 Monaten; die relevanten Eigenschaften zuerst, kurze
+# Sätze. Alles aus echten Daten; was fehlt, bleibt leer — nie erfundene Werte.
+GRADE_CUTS = [(90, "A+"), (82, "A"), (75, "A-"), (68, "B+"), (61, "B"), (54, "B-"), (47, "C+"), (40, "C"),
+              (33, "C-"), (26, "D+"), (19, "D"), (12, "D-")]
+_G_GROWTH = [(-30, 0), (-10, 15), (0, 33), (6, 47), (12, 60), (20, 72), (30, 84), (50, 95), (80, 100)]
+_G_NETM = [(-30, 0), (-10, 14), (0, 32), (5, 46), (10, 58), (15, 68), (22, 80), (30, 90), (40, 100)]
+_G_GROSSM = [(5, 10), (20, 35), (35, 52), (50, 68), (65, 84), (80, 100)]
+_G_ROE = [(-20, 0), (0, 28), (8, 48), (15, 64), (22, 78), (35, 92), (50, 100)]
+VAL_KEYS = (("fwd_pe", "Fwd P/E", 1.2), ("pe", "P/E", 0.8), ("ps", "P/S", 0.7), ("ev_ebitda", "EV/EBITDA", 0.8),
+            ("peg", "PEG", 0.6))
+VAL_REF = {"fwd_pe": 21.0, "pe": 24.0, "ps": 3.0, "ev_ebitda": 15.0, "peg": 1.6}     # breiter Markt (grob)
+
+
+def grade_letter(score):
+    """0–100 → A+ … F (None ohne Wert)."""
+    if score is None or not _ok(score):
+        return None
+    for cut, g in GRADE_CUTS:
+        if score >= cut:
+            return g
+    return "F"
+
+
+def _num_ok(x):
+    return x is not None and _ok(x)
+
+
+def _interp(x, pts):
+    if not _num_ok(x):
+        return NAN
+    x = float(x)
+    if x <= pts[0][0]:
+        return float(pts[0][1])
+    for (a, ya), (b, yb) in zip(pts, pts[1:]):
+        if x <= b:
+            return float(ya + (yb - ya) * (x - a) / (b - a)) if b != a else float(yb)
+    return float(pts[-1][1])
+
+
+def _clip(x, lo=0.0, hi=100.0):
+    return float(max(lo, min(hi, x)))
+
+
+def _wmean(parts):
+    ok = [(float(s), float(w)) for s, w in parts if _num_ok(s) and w > 0]
+    if not ok:
+        return NAN
+    return sum(s * w for s, w in ok) / sum(w for _, w in ok)
+
+
+def _pchg(a, b):
+    return (a / b - 1) * 100 if (_num_ok(a) and _num_ok(b) and b > 0) else NAN
+
+
+def _nz(xs):
+    return [float(x) for x in (xs or []) if _num_ok(x)]
+
+
+def brief_quarters(fq):
+    """fiscal_quarters → nur gemeldete Quartale, chronologisch, ohne Doppelte."""
+    rows = []
+    for fy in sorted(fq or {}):
+        for q in (fq[fy].get("quarters") or []):
+            if q.get("src") == "reported" and q.get("end") is not None:
+                rows.append(q)
+    rows.sort(key=lambda q: q["end"])
+    out = []
+    for q in rows:
+        if out and abs((q["end"] - out[-1]["end"]).days) < 25:
+            out[-1] = q
+        else:
+            out.append(q)
+    return out
+
+
+def ttm_at(qs, back=0):
+    """TTM-Kennzahlen `back` Quartale vor dem letzten gemeldeten (+ Vorjahres-TTM). None bei < 4 Quartalen."""
+    n = len(qs or []) - int(back)
+    if n < 4:
+        return None
+    win = qs[n - 4:n]
+    if (win[-1]["end"] - win[0]["end"]).days > 330:
+        return None
+    prev = qs[n - 8:n - 4] if n >= 8 else None
+    if prev and ((win[0]["end"] - prev[-1]["end"]).days > 130 or (prev[-1]["end"] - prev[0]["end"]).days > 330):
+        prev = None
+
+    def s(rows, k):
+        if not rows:
+            return NAN
+        v = [r.get(k) for r in rows]
+        return float(sum(v)) if all(_num_ok(x) for x in v) else NAN
+    out = {"end": win[-1]["end"]}
+    for k in ("revenue", "gross", "op_income", "net_income", "eps", "ocf", "fcf"):
+        out[k] = s(win, k)
+        out[k + "_p"] = s(prev, k)
+    eq = win[-1].get("equity")
+    out["equity"] = float(eq) if _num_ok(eq) else NAN
+    nd = win[-1].get("net_debt")
+    out["net_debt"] = float(nd) if _num_ok(nd) else NAN
+    rv = out["revenue"]
+    for k, m in (("gross", "gross_m"), ("op_income", "op_m"), ("net_income", "net_m"), ("fcf", "fcf_m")):
+        out[m] = out[k] / rv * 100 if (_num_ok(out[k]) and _num_ok(rv) and rv > 0) else NAN
+    out["rev_g"] = _pchg(out["revenue"], out["revenue_p"])
+    out["eps_g"] = _pchg(out["eps"], out["eps_p"])
+    if not _ok(out["eps_g"]):
+        out["eps_g"] = _pchg(out["net_income"], out["net_income_p"])
+    out["fcf_g"] = _pchg(out["fcf"], out["fcf_p"])
+    out["roe"] = (out["net_income"] / out["equity"] * 100
+                  if (_num_ok(out["net_income"]) and _num_ok(out["equity"]) and out["equity"] > 0) else NAN)
+    return out
+
+
+def _naive(s):
+    s = s.copy()
+    try:
+        s.index = pd.DatetimeIndex(s.index).tz_localize(None)
+    except (TypeError, AttributeError):
+        pass
+    return s
+
+
+def momentum_score(c, bc=None, back=0):
+    """Momentum am Tag `back` Handelstage zurück: Rendite 1 / 3 / 6 Monate und 12 Monate ohne den letzten Monat über
+    dem Vergleichsindex, dazu Lage zu SMA 50 / 200. → (0–100, Gründe)."""
+    i = len(c) - 1 - int(back)
+    if i < 130:
+        return NAN, []
+
+    def ret(s, j, k, skip=0):
+        if s is None or j - k < 0 or j - skip < 0:
+            return NAN
+        a, b = float(s.iloc[j - k]), float(s.iloc[j - skip])
+        return (b / a - 1) * 100 if (a == a and b == b and a > 0) else NAN
+    parts, why = [], []
+    for k, w, lab, skip in ((21, 0.15, "1M", 0), (63, 0.3, "3M", 0), (126, 0.3, "6M", 0), (252, 0.25, "12M", 21)):
+        r_ = ret(c, i, k, skip)
+        if not _ok(r_):
+            continue
+        b_ = ret(bc, i, k, skip) if bc is not None else NAN
+        parts.append((r_ - (b_ if _ok(b_) else 0.0), w))
+        if lab in ("3M", "6M"):
+            why.append(f"{lab} {r_:+.0f}%" + (f" (S&P 500 {b_:+.0f}%)" if _ok(b_) else ""))
+    ex = _wmean(parts)
+    if not _ok(ex):
+        return NAN, why
+    px_ = float(c.iloc[i])
+    s50 = float(c.iloc[max(0, i - 49):i + 1].mean())
+    s200 = float(c.iloc[i - 199:i + 1].mean()) if i >= 199 else NAN
+    adj = (4 if px_ > s50 else -4)
+    if _ok(s200):
+        adj += (7 if px_ > s200 else -7) + (4 if s50 > s200 else -4)
+        why.append("above the 200-day average" if px_ > s200 else "below the 200-day average")
+    return _clip(50 + ex * 1.0 + adj), why
+
+
+def valuation_score(own, peers, scale_own=1.0, scale_peers=None, pe_hist=None, at=None):
+    """Multiples gegen den Peer-Median (ohne Peers: grobe Marktwerte) + Lage des eigenen KGV in seiner 5-Jahres-Spanne.
+    Frühere Tage: Multiples × (Kurs damals ÷ Kurs heute), Fundamentaldaten konstant angenommen; das KGV kommt
+    direkt aus der Serie Kurs ÷ TTM-EPS. Höher = günstiger. → (0–100, Gründe)."""
+    parts, why = [], []
+    for k, lab, w in VAL_KEYS:
+        c = (own or {}).get(k)
+        if not _num_ok(c) or c <= 0 or c > 2000:
+            continue
+        c = float(c) * float(scale_own)
+        ps_ = []
+        for p, v in (peers or {}).items():
+            x = (v or {}).get(k)
+            if _num_ok(x) and 0 < x < 2000:
+                ps_.append(float(x) * float((scale_peers or {}).get(p, 1.0)))
+        ref = float(np.median(ps_)) if len(ps_) >= 2 else VAL_REF[k]
+        parts.append((_clip(50 - 55 * np.log2(c / ref)), w))
+        why.append(f"{lab} {c:.1f}× vs {'peers' if len(ps_) >= 2 else 'market'} {ref:.1f}×")
+    if pe_hist is not None:
+        try:
+            h = pe_hist[pe_hist.index <= at] if at is not None else pe_hist
+            h = h[h > 0].tail(1260)
+            if len(h) >= 120:
+                cur = float(h.iloc[-1])
+                pctl = float((h < cur).mean() * 100)
+                parts.append((_clip(100 - pctl), 1.4))
+                why.append(f"P/E at the {pctl:.0f}th percentile of its 5-year range")
+        except Exception:
+            pass
+    return _wmean(parts), why
+
+
+def growth_score(t, peer_rev_g=None):
+    if not t:
+        return NAN, []
+    parts, why = [], []
+    if _ok(t["rev_g"]):
+        parts.append((_interp(t["rev_g"], _G_GROWTH), 1.0))
+        why.append(f"revenue {t['rev_g']:+.0f}% (12 months)")
+    if _ok(t["eps_g"]):
+        parts.append((_interp(t["eps_g"], _G_GROWTH), 0.7))
+        why.append(f"earnings {t['eps_g']:+.0f}%")
+    if _ok(t.get("fcf_g", NAN)) and _num_ok(t.get("fcf")) and t["fcf"] > 0:
+        parts.append((_interp(t["fcf_g"], _G_GROWTH), 0.3))
+    if _num_ok(peer_rev_g) and _ok(t["rev_g"]):
+        parts.append((_clip(50 + (t["rev_g"] - peer_rev_g) * 1.2), 0.6))
+        why.append(f"peers {peer_rev_g:+.0f}%")
+    return _wmean(parts), why
+
+
+def profit_score(t, peer_net_m=None):
+    if not t:
+        return NAN, []
+    parts, why = [], []
+    if _ok(t["gross_m"]):
+        parts.append((_interp(t["gross_m"], _G_GROSSM), 0.7))
+        why.append(f"gross margin {t['gross_m']:.0f}%")
+    if _ok(t["net_m"]):
+        parts.append((_interp(t["net_m"], _G_NETM), 1.0))
+        why.append(f"net margin {t['net_m']:.0f}%")
+    if _ok(t["fcf_m"]):
+        parts.append((_interp(t["fcf_m"], _G_NETM), 0.8))
+        why.append(f"FCF margin {t['fcf_m']:.0f}%")
+    if _ok(t["roe"]):
+        parts.append((_interp(t["roe"], _G_ROE), 0.7))
+    if _num_ok(peer_net_m) and _ok(t["net_m"]):
+        parts.append((_clip(50 + (t["net_m"] - peer_net_m) * 2.0), 0.5))
+    return _wmean(parts), why
+
+
+def revisions_score(an):
+    """Analysten-Schätzungsänderungen (EPS laufendes / nächstes Geschäftsjahr: 30 und 90 Tage, Anzahl hoch / runter)."""
+    an = an or {}
+    tr_, ud = an.get("trend") or {}, an.get("updown") or {}
+    c30, c90, why = [], [], []
+    for k in ("0y", "+1y"):
+        t = tr_.get(k) or {}
+        cur = t.get("cur")
+        for key, lst in (("30", c30), ("90", c90)):
+            old = t.get(key)
+            if _num_ok(cur) and _num_ok(old) and abs(old) > 1e-9:
+                lst.append((cur - old) / abs(old) * 100)
+    parts = []
+    if c90:
+        m90 = float(np.mean(c90))
+        parts.append((_clip(50 + m90 * 3.5), 1.0))
+        why.append(f"EPS estimates {m90:+.1f}% in 90 days")
+    elif _num_ok((an.get("revisions") or {}).get("0y")):
+        m90 = float(an["revisions"]["0y"])
+        parts.append((_clip(50 + m90 * 3.5), 1.0))
+        why.append(f"EPS estimates {m90:+.1f}% in 90 days")
+    if c30:
+        parts.append((_clip(50 + float(np.mean(c30)) * 6), 0.7))
+    up = sum(int((ud.get(k) or {}).get("up30") or 0) for k in ("0y", "+1y"))
+    dn = sum(int((ud.get(k) or {}).get("down30") or 0) for k in ("0y", "+1y"))
+    if up + dn >= 2:
+        parts.append((_clip(50 + (up - dn) / (up + dn) * 40), 0.8))
+        why.append(f"{up} up / {dn} down revisions in 30 days")
+    return _wmean(parts), why
+
+
+def factor_grades(px, bench, qs, own_vals, peer_vals, an, pe_hist=None, peer_px=None):
+    """v5.67: Faktor-Noten Valuation · Growth · Profitability · Momentum · Revisions, jeweils jetzt, vor 3 und vor 6
+    Monaten — gleiche Regeln mit den Kursen bzw. den gemeldeten Quartalen von damals. Revisions nur jetzt (frühere
+    Schätzungsstände liegen nicht vor). Noten relativ zu den Peers, wo es Peers gibt."""
+    if px is None or len(px) < 60:
+        return None
+    c = _naive(px["Close"].astype(float))
+    bc = None
+    if bench is not None and len(bench):
+        bc = _naive(bench["Close"].astype(float)).reindex(c.index, method="ffill")
+    pv = [v for v in (peer_vals or {}).values() if v]
+    peer_g = float(np.median(_nz(v.get("rev_growth") for v in pv))) if len(_nz(v.get("rev_growth") for v in pv)) >= 2 \
+        else None
+    peer_nm = float(np.median(_nz(v.get("net_margin") for v in pv))) if len(_nz(v.get("net_margin") for v in pv)) >= 2 \
+        else None
+    pph = {p: _naive(s["Close"].astype(float)) for p, s in (peer_px or {}).items() if s is not None and len(s) > 60}
+    vals_ = []
+    for back in (0, 63, 126):
+        if len(c) <= back + 1:
+            vals_.append((NAN, []))
+            continue
+        i = len(c) - 1 - back
+        at = c.index[i]
+        sc_p = {}
+        for p, s in pph.items():
+            try:
+                old = s[s.index <= at]
+                if len(old) and float(s.iloc[-1]) > 0:
+                    sc_p[p] = float(old.iloc[-1]) / float(s.iloc[-1])
+            except Exception:
+                pass
+        vals_.append(valuation_score(own_vals, peer_vals, float(c.iloc[i]) / float(c.iloc[-1]), sc_p, pe_hist, at))
+    rows = [("val", "Valuation", vals_),
+            ("growth", "Growth", [growth_score(ttm_at(qs, k), peer_g) for k in (0, 1, 2)]),
+            ("profit", "Profitability", [profit_score(ttm_at(qs, k), peer_nm) for k in (0, 1, 2)]),
+            ("mom", "Momentum", [momentum_score(c, bc, b) for b in (0, 63, 126)]),
+            ("rev", "Revisions", [revisions_score(an), (NAN, []), (NAN, [])])]
+    out = []
+    for key, name, res in rows:
+        sc = [r[0] for r in res]
+        out.append({"key": key, "name": name, "scores": [round(x, 1) if _ok(x) else None for x in sc],
+                    "grades": [grade_letter(x) for x in sc], "why": res[0][1]})
+    now = [r["scores"][0] for r in out if r["scores"][0] is not None]
+    ov = float(np.mean(now)) if len(now) >= 3 else None
+    return {"rows": out, "overall": ov, "overall_grade": grade_letter(ov), "n_peers": len(pv)}
+
+
+# ---------------------------------------------------------------- Eigenschaften (Traits)
+def _tone_of(score):
+    return "good" if score >= 4 else "warn" if score <= 2 else "neutral"
+
+
+def brief_traits(f, r, t, d, an, own_vals, peer_vals, cls=None, cyc=None, pays_div=False, is_fin=False, val=None):
+    """Sechs Eigenschaften: immer Moat, Growth, Profitability, Balance sheet, Valuation; der sechste Platz geht an den
+    größten Hebel dieser Firma (Dividende nur bei echter Rendite ≥ 1,5 %, sonst Verwässerung, Zyklik, Rückkäufe,
+    Schwankung, Cash-Qualität). → {"traits", "added", "left_out"}"""
+    f, r, d, an = f or {}, r or {}, d or {}, an or {}
+    t = t or {}
+    val = val or {}
+    pv = [v for v in (peer_vals or {}).values() if v]
+    out = []
+
+    def tr(key, name, verdict, strength, text, metrics, more=None, icon=None):
+        strength = int(max(0, min(5, round(strength))))
+        out.append({"key": key, "name": name, "verdict": verdict, "strength": strength,
+                    "tone": _tone_of(strength), "text": text, "metrics": [m for m in metrics if m and m[1]],
+                    "more": [m for m in (more or []) if m and m[1]], "icon": icon or key})
+
+    def pc(x, dec=0, sign=False):
+        if not _num_ok(x):
+            return ""
+        return (f"{x:+.{dec}f}%" if sign else f"{x:.{dec}f}%")
+
+    def money(x):
+        if not _num_ok(x):
+            return ""
+        a, sg_ = abs(x), ("−" if x < 0 else "")
+        for div, s in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
+            if a >= div:
+                v = a / div
+                return f"{sg_}${v:.1f}{s}" if v < 100 else f"{sg_}${v:.0f}{s}"
+        return f"{sg_}${a:,.0f}"
+    # --- Moat (aus den Zahlen: Marge, Kapitalrendite, Stabilität, Beständigkeit)
+    gm = _nz(f.get("gross_m"))
+    if _ok(t.get("gross_m", NAN)):
+        gm = gm + [t["gross_m"]]
+    roic = _nz(roic_series(f)) if f.get("op_income") else []
+    roe = _nz(f.get("roe"))
+    nm = _nz(f.get("net_m"))
+    rv = _nz(f.get("revenue"))
+    pts, facts = 0, []
+    gm_avg = float(np.mean(gm)) if gm else NAN
+    if _ok(gm_avg):
+        pts += 2 if gm_avg >= 60 else 1 if gm_avg >= 40 else 0
+        facts.append(("Gross margin avg", pc(gm_avg)))
+    ret_avg, ret_lab = (float(np.mean(roic)), "Return on capital avg") if roic else \
+        ((float(np.mean(roe)), "Return on equity avg") if roe else (NAN, ""))
+    if _ok(ret_avg):
+        hi_, mid_ = (20, 12) if ret_lab.startswith("Return on capital") else (25, 15)
+        pts += 2 if ret_avg >= hi_ else 1 if ret_avg >= mid_ else 0
+        facts.append((ret_lab, pc(ret_avg)))
+    if len(nm) >= 3 and float(np.std(nm)) <= 6 and float(np.mean(nm)) >= 10:
+        pts += 1
+    if len(rv) >= 3 and sum(1 for a, b in zip(rv, rv[1:]) if b > a) >= len(rv) - 2:
+        pts += 1
+    if facts:
+        if pts >= 5:
+            v_, s_, tx = "Wide", 5, ("High, steady margins and returns on capital for years — a sign of pricing power "
+                                    "that rivals find hard to copy.")
+        elif pts >= 3:
+            v_, s_, tx = "Narrow", 3, ("Some edge shows in the numbers, but margins or returns on capital are not "
+                                      "consistently high.")
+        else:
+            v_, s_, tx = "None visible", 1, ("The numbers show no lasting edge yet — margins or returns on capital "
+                                            "are low or unsteady.")
+        tr("moat", "Moat", v_, s_, tx, facts[:2],
+           [("Judged from", f"{len(f.get('years') or []) or len(roe)} years of margins and returns")])
+    # --- Growth
+    rg = t.get("rev_g", NAN)
+    if not _num_ok(rg):
+        ry = r.get("rev_yoy")
+        rg = ry[-1] if isinstance(ry, list) and ry else NAN
+    eg = t.get("eps_g", NAN)
+    fy_ = an.get("rev_fy") or []
+    g_next = fy_[1].get("growth") if len(fy_) >= 2 else (fy_[0].get("growth") if fy_ else None)
+    if not _num_ok(g_next):
+        e_ = an.get("fy") or []
+        g_next = e_[1].get("growth") if len(e_) >= 2 else None
+    cg = r.get("rev_cagr", NAN)
+    if _num_ok(rg) or _num_ok(cg):
+        base = rg if _num_ok(rg) else cg
+        v_ = "High" if base >= 20 else "Solid" if base >= 8 else "Slow" if base >= 0 else "Shrinking"
+        s_ = 5 if base >= 20 else 4 if base >= 8 else 2 if base >= 0 else 1
+        tx = (f"Sales {'grew' if base >= 0 else 'fell'} {abs(base):.0f}% over the last 12 months"
+              if _num_ok(rg) else f"Sales {'grew' if base >= 0 else 'fell'} {abs(base):.0f}% a year on average")
+        if _num_ok(g_next):
+            tx += f"; analysts expect {g_next:+.0f}% next year."
+        else:
+            tx += "."
+        tr("growth", "Growth", v_, s_, tx,
+           [("Sales 12M", pc(rg, 0, True)), ("3y CAGR", pc(cg, 0, True)), ("Next yr est.", pc(g_next, 0, True))],
+           [("Earnings 12M", pc(eg, 0, True))])
+    # --- Profitability
+    nmv = t.get("net_m") if _ok(t.get("net_m", NAN)) else (nm[-1] if nm else NAN)
+    fcfm = t.get("fcf_m") if _ok(t.get("fcf_m", NAN)) else (_nz(f.get("fcf_m")) or [NAN])[-1]
+    gmv = t.get("gross_m") if _ok(t.get("gross_m", NAN)) else (gm[-1] if gm else NAN)
+    if _num_ok(nmv):
+        v_ = ("Very high" if nmv >= 25 else "High" if nmv >= 15 else "Average" if nmv >= 5 else "Thin" if nmv >= 0
+              else "Loss-making")
+        s_ = 5 if nmv >= 25 else 4 if nmv >= 15 else 3 if nmv >= 5 else 2 if nmv >= 0 else 1
+        if nmv >= 0:
+            share = ("More than half" if nmv >= 50 else f"About {nmv:.0f}¢")
+            tx = f"{share} of every sales dollar ends up as profit"
+        else:
+            tx = f"The company loses about {abs(nmv):.0f}¢ on every sales dollar"
+        ni_, fcf_ = t.get("net_income", NAN), t.get("fcf", NAN)
+        if _num_ok(ni_) and _num_ok(fcf_) and ni_ > 0:
+            q = fcf_ / ni_
+            tx += "; free cash flow follows earnings." if q >= 0.8 else "; free cash flow lags earnings." \
+                if q >= 0 else "; free cash flow is negative."
+        else:
+            tx += "."
+        tr("profit", "Profitability", v_, s_, tx, [("Net margin", pc(nmv)), ("FCF margin", pc(fcfm))],
+           [("Gross margin", pc(gmv)), ("Return on equity", pc(t.get("roe") if _ok(t.get("roe", NAN)) else
+                                                             r.get("roe")))])
+    # --- Balance sheet
+    if is_fin:
+        pb_ = (own_vals or {}).get("pb")
+        tr("balance", "Balance sheet", "Bank-style", 3,
+           "For banks and insurers debt is part of the business — Pulse looks at return on equity and price to book "
+           "instead of debt ratios.", [("Return on equity", pc(r.get("roe"))),
+                                       ("Price / book", f"{pb_:.1f}×" if _num_ok(pb_) else "")])
+    else:
+        nd = (f.get("net_debt") or [NAN])[-1] if f.get("net_debt") else NAN
+        if not _num_ok(nd) and _num_ok(t.get("net_debt")):
+            nd = t["net_debt"]
+        nde = r.get("net_debt_ebitda", NAN)
+        de = r.get("debt_equity", NAN)
+        bb = r.get("buyback", NAN)
+        if _num_ok(nd):
+            if nd < 0:
+                v_, s_ = "Net cash", 5
+                tx = "More cash than debt — interest costs barely matter."
+            elif _num_ok(nde) and nde < 1.5:
+                v_, s_, tx = "Low debt", 4, "Debt is small next to yearly operating profit."
+            elif _num_ok(nde) and nde < 3:
+                v_, s_, tx = "Moderate debt", 3, "Debt is manageable but worth watching if profits fall."
+            else:
+                v_, s_ = "High debt", 1
+                tx = ("Debt is high next to operating profit — a risk if earnings drop or rates stay high."
+                      if _num_ok(nde) and nde > 0 else "Debt with little or no operating profit to carry it.")
+            if _num_ok(bb) and abs(bb) > 0:
+                tx = tx[:-1] + f"; {money(abs(bb))} of buybacks last year."
+            tr("balance", "Balance sheet", v_, s_, tx,
+               [("Net cash" if nd < 0 else "Net debt", money(abs(nd))),
+                ("Net debt / EBITDA", f"{nde:.1f}×" if _num_ok(nde) and nd > 0 else ""),
+                ("Debt / equity", f"{de:.2f}" if _num_ok(de) else "")],
+               [("Interest cover", f"{r.get('interest_cover'):.0f}×" if _num_ok(r.get("interest_cover")) else ""),
+                ("Current ratio", f"{r.get('current_ratio'):.1f}" if _num_ok(r.get("current_ratio")) else "")])
+    # --- Valuation
+    fair, price = val.get("fair"), val.get("price")
+    fpe = (own_vals or {}).get("fwd_pe")
+    p_fpe = _nz(v.get("fwd_pe") for v in pv if _num_ok(v.get("fwd_pe")) and v.get("fwd_pe") > 0)
+    m_fpe = float(np.median(p_fpe)) if len(p_fpe) >= 2 else None
+    if _num_ok(fair) and _num_ok(price) and fair > 0:
+        up = (price / fair - 1) * 100
+        v_ = ("Below fair" if up <= -15 else "Near fair" if up <= 15 else "Above fair" if up <= 50 else "Far above fair")
+        s_ = 5 if up <= -25 else 4 if up <= -10 else 3 if up <= 15 else 2 if up <= 50 else 1
+        tx = (f"Priced {abs(up):.0f}% {'above' if up > 0 else 'below'} Pulse's blended fair value"
+              if abs(up) >= 3 else "Priced right at Pulse's blended fair value")
+        pp = val.get("pe_pctl")
+        if _num_ok(pp):
+            tx += (", but cheaper than usual for its own history." if (up > 15 and pp < 40) else
+                   ", and expensive for its own history." if pp > 70 else ".")
+        else:
+            tx += "."
+        tr("valuation", "Valuation", v_, s_, tx,
+           [("Fair value", f"{fair:,.2f}"), ("Price vs fair", pc(up, 0, True)),
+            ("Fwd P/E", (f"{fpe:.1f}×" + (f" vs peers {m_fpe:.1f}×" if m_fpe else "")) if _num_ok(fpe) and fpe > 0 else "")],
+           [("P/E history", f"{pp:.0f}th percentile (5 years)" if _num_ok(pp) else "")])
+    elif _num_ok(val.get("score")):
+        sc = val["score"]
+        v_ = "Cheap vs peers" if sc >= 62 else "In line" if sc >= 42 else "Rich"
+        tr("valuation", "Valuation", v_, 5 if sc >= 75 else 4 if sc >= 62 else 3 if sc >= 42 else 2 if sc >= 25 else 1,
+           {"Cheap vs peers": "Priced below peers and its own history", "In line": "Priced in line with peers and its "
+            "own history", "Rich": "Priced above peers and its own history"}[v_]
+           + ", judged from its multiples (no blended fair value for this stock).",
+           [("Fwd P/E", (f"{fpe:.1f}×" + (f" vs peers {m_fpe:.1f}×" if m_fpe else "")) if _num_ok(fpe) and fpe > 0 else "")])
+    # --- 6. Platz: größter Hebel dieser Firma
+    dy = d.get("div_yield") or 0.0
+    ni_ = (f.get("net_income") or [NAN])[-1] if f.get("net_income") else NAN
+    dvp = r.get("dividends", NAN)
+    payout = abs(dvp) / ni_ * 100 if (_num_ok(dvp) and _num_ok(ni_) and ni_ > 0) else NAN
+    shy = r.get("share_chg_yrs", NAN)
+    fcf_last = (f.get("fcf") or [NAN])[-1] if f.get("fcf") else NAN
+    mc = d.get("market_cap")
+    bb = r.get("buyback", NAN)
+    bby = abs(bb) / mc * 100 if (_num_ok(bb) and _num_ok(mc) and mc > 0) else NAN
+    beta = d.get("beta") if _num_ok(d.get("beta")) else (cyc or {}).get("beta")
+    left = ""
+    if pays_div and _num_ok(dy) and dy < 1.5:
+        left = f"Dividend — {dy:.2f}% yield, too small to matter"
+    elif not pays_div:
+        left = "Dividend — none paid"
+    sixth = None
+    if pays_div and _num_ok(dy) and dy >= 1.5:
+        safe = _num_ok(payout) and payout <= 75
+        sixth = ("dividend", "Dividend", "Safe" if safe else "Stretched" if _num_ok(payout) else "Paid",
+                 4 if safe else 2 if _num_ok(payout) else 3,
+                 f"Pays {dy:.1f}% a year" + (f", {payout:.0f}% of profit — " + ("room to keep paying." if safe else
+                                                                                   "little room if profits fall.")
+                                              if _num_ok(payout) else "."),
+                 [("Yield", f"{dy:.2f}%"), ("Payout", pc(payout))])
+    elif (_num_ok(shy) and shy >= 3) or (_num_ok(fcf_last) and fcf_last < 0 and _num_ok(shy) and shy > 1):
+        sixth = ("dilution", "Dilution", "High" if _num_ok(shy) and shy >= 6 else "Some", 1 if shy >= 6 else 2,
+                 f"The share count grows about {shy:.0f}% a year — each share owns a smaller slice unless profits "
+                 "grow faster." if _num_ok(shy) else "New shares are issued to fund the business.",
+                 [("Shares / year", pc(shy, 1, True)), ("Free cash flow", money(fcf_last))])
+    elif (cls or {}).get("type") == "cyclical" or (cyc or {}).get("label") in ("Cyclical", "Highly cyclical"):
+        lab = (cyc or {}).get("label") or "Cyclical"
+        sixth = ("cyclical", "Cyclicality", lab, 2 if "Highly" in lab else 3,
+                 "Profits and the share price swing with the economy and prices of what it sells — timing matters.",
+                 [("Beta", f"{beta:.2f}" if _num_ok(beta) else "")])
+    elif _num_ok(bby) and bby >= 1.0:
+        sixth = ("buyback", "Shareholder returns", "Buybacks", 4,
+                 f"Buys back about {bby:.1f}% of its shares a year — every remaining share owns a bigger slice.",
+                 [("Buybacks last year", money(abs(bb))), ("Buyback yield", f"{bby:.1f}%")])
+    elif _num_ok(beta) and beta >= 1.6:
+        sixth = ("volatility", "Volatility", "High", 2,
+                 f"Moves about {beta:.1f}× as much as the market — bigger swings both ways.",
+                 [("Beta", f"{beta:.2f}")])
+    else:
+        ni2, fc2 = t.get("net_income", NAN), t.get("fcf", NAN)
+        if _num_ok(ni2) and _num_ok(fc2) and ni2 > 0:
+            q = fc2 / ni2
+            sixth = ("cash", "Cash conversion", "Strong" if q >= 0.9 else "Fair" if q >= 0.6 else "Weak",
+                     4 if q >= 0.9 else 3 if q >= 0.6 else 2,
+                     f"Turns {q * 100:.0f}% of its profit into free cash.", [("FCF / net income", f"{q * 100:.0f}%")])
+    if sixth:
+        tr(sixth[0], sixth[1], sixth[2], sixth[3], sixth[4], sixth[5])
+    return {"traits": out, "added": sixth[1] if sixth else None, "left_out": left}
+
+
+# ---------------------------------------------------------------- technisches Bild
+def _flip_zones(d, zones, atr_now, look=120, pre=20):
+    """Zonen, die die Rolle gewechselt haben: alter Widerstand nach Ausbruch (oder alte Unterstützung nach Bruch)
+    → Retest-Zone. status: held (Kurs kam zurück und hielt) · pending (noch kein Test)."""
+    C = d["Close"].to_numpy(float)
+    L, Hh = d["Low"].to_numpy(float), d["High"].to_numpy(float)
+    n = len(C)
+    tol = 0.25 * atr_now if _num_ok(atr_now) else 0.0
+    out = []
+    start = max(pre + 1, n - look)
+    for z in zones:
+        lo, hi = float(z["lo"]), float(z["hi"])
+        if C[-1] > hi:                       # Zone liegt unter dem Kurs: alter Widerstand?
+            b = None
+            for i in range(n - 1, start - 1, -1):
+                if C[i] > hi >= C[i - 1] and np.nanmax(C[max(0, i - pre):i]) <= hi * 1.005:
+                    b = i
+                    break
+            if b is None:
+                continue
+            after = list(range(b + 1, n))
+            if any(C[j] < lo - tol for j in after):
+                continue
+            rt = next((j for j in after if L[j] <= hi + tol), None)
+            out.append({"lo": lo, "hi": hi, "dir": "up", "b": int(b), "rt": rt, "pct": z.get("pct", 0),
+                        "status": "held" if rt is not None else "pending"})
+        elif C[-1] < lo:                     # Zone liegt über dem Kurs: alte Unterstützung?
+            b = None
+            for i in range(n - 1, start - 1, -1):
+                if C[i] < lo <= C[i - 1] and np.nanmin(C[max(0, i - pre):i]) >= lo * 0.995:
+                    b = i
+                    break
+            if b is None:
+                continue
+            after = list(range(b + 1, n))
+            if any(C[j] > hi + tol for j in after):
+                continue
+            rt = next((j for j in after if Hh[j] >= lo - tol), None)
+            out.append({"lo": lo, "hi": hi, "dir": "down", "b": int(b), "rt": rt, "pct": z.get("pct", 0),
+                        "status": "held" if rt is not None else "pending"})
+    out.sort(key=lambda x: -x["b"])
+    return out
+
+
+def chart_read(df, bench=None):
+    """v5.67: technisches Bild für den Stock Brief aus Tageskerzen — Trend (SMA 50 / 200, Kreuzungen, höhere Tiefs),
+    Momentum (RSI, MACD, Divergenz), Zonen (Unterstützung / Widerstand / Retest), Muster, Kurzfassung und ein
+    Setup-Check. None bei weniger als 80 Kerzen."""
+    if df is None or len(df) < 80:
+        return None
+    d = df.tail(420).copy()
+    try:
+        d.index = pd.DatetimeIndex(d.index).tz_localize(None)
+    except (TypeError, AttributeError):
+        pass
+    c = d["Close"].astype(float)
+    n = len(c)
+    price = float(c.iloc[-1])
+    s50, s200 = sma(c, 50), sma(c, 200)
+    r_ = rsi(c)
+    ml, sg, hist = macd(c)
+    a_ = atr(d)
+    atr_now = _last(a_)
+    v50, v200 = _last(s50), _last(s200)
+    rsi_now = _last(r_)
+    zones = ranked_sr_zones(d, lookback=300, max_zones=12) or []
+    flips = _flip_zones(d, zones, atr_now)
+    retest = flips[0] if flips else None
+    sup = sorted([z for z in zones if z["hi"] < price], key=lambda z: -z["hi"])
+    res = sorted([z for z in zones if z["lo"] > price], key=lambda z: z["lo"])
+
+    def pick(lst, k=2):
+        strong = [z for z in lst if not z.get("weak")]
+        out_ = (strong or lst)[:k]
+        if len(out_) < k:
+            out_ += [z for z in lst if z not in out_][:k - len(out_)]
+        return out_
+    if retest:
+        sup = [z for z in sup if not (z["lo"] <= retest["hi"] and z["hi"] >= retest["lo"])]
+        res = [z for z in res if not (z["lo"] <= retest["hi"] and z["hi"] >= retest["lo"])]
+    S, R = pick(sup), pick(res)
+    hi52 = float(d["High"].tail(252).max())
+    lo52 = float(d["Low"].tail(252).min())
+    levels = []
+    for i, z in enumerate(R[::-1]):
+        levels.append({"name": f"R{len(R) - i}", "role": "res", "lo": z["lo"], "hi": z["hi"], "touches": z["touches"],
+                       "pct": z["pct"], "dist": (z["lo"] / price - 1) * 100})
+    if hi52 > price * 1.01 and not any(z["lo"] <= hi52 <= z["hi"] * 1.01 for z in R):
+        levels.insert(0, {"name": "52-week high", "role": "res", "lo": hi52, "hi": hi52, "touches": None, "pct": None,
+                          "dist": (hi52 / price - 1) * 100})
+    levels.append({"name": "Price now", "role": "now", "lo": price, "hi": price, "dist": 0.0})
+    mavs = [("SMA 50", v50), ("SMA 200", v200)]
+    if retest:
+        levels.append({"name": "Retest zone", "role": "retest", "lo": retest["lo"], "hi": retest["hi"],
+                       "status": retest["status"], "dist": ((retest["hi"] if retest["dir"] == "up" else retest["lo"])
+                                                            / price - 1) * 100})
+    for i, z in enumerate(S):
+        levels.append({"name": f"S{i + 1}", "role": "sup", "lo": z["lo"], "hi": z["hi"], "touches": z["touches"],
+                       "pct": z["pct"], "dist": (z["hi"] / price - 1) * 100})
+    for nm_, v in mavs:
+        if _ok(v):
+            levels.append({"name": nm_, "role": "ma", "lo": v, "hi": v, "dist": (v / price - 1) * 100})
+    levels.sort(key=lambda x: -x["hi"])
+    # Trend
+    up200, up50 = (_ok(v200) and price > v200), (_ok(v50) and price > v50)
+    cross_ago, golden = None, None
+    if _ok(v50) and _ok(v200):
+        diff = (s50 - s200).dropna()
+        sgn = np.sign(diff.to_numpy())
+        ch = np.where(sgn[1:] != sgn[:-1])[0]
+        golden = bool(sgn[-1] > 0)
+        if len(ch):
+            cross_ago = int(len(sgn) - 1 - (ch[-1] + 1))
+    if up200 and golden:
+        trend = "Uptrend"
+    elif (not up200) and golden is False and _ok(v200):
+        trend = "Downtrend"
+    else:
+        trend = "Sideways"
+    _, plo = pivot_points(d["Low"], 5, 5)
+    hl = [float(d["Low"].iloc[i]) for i in plo[-3:]]
+    higher_lows = len(hl) == 3 and hl[0] < hl[1] < hl[2]
+    lower_highs = False
+    phi, _ = pivot_points(d["High"], 5, 5)
+    hh_ = [float(d["High"].iloc[i]) for i in phi[-3:]]
+    if len(hh_) == 3 and hh_[0] > hh_[1] > hh_[2]:
+        lower_highs = True
+    # MACD
+    mv, sv = float(ml.iloc[-1]), float(sg.iloc[-1])
+    sgn_m = np.sign((ml - sg).dropna().to_numpy())
+    chm = np.where(sgn_m[1:] != sgn_m[:-1])[0]
+    m_ago = int(len(sgn_m) - 1 - (chm[-1] + 1)) if len(chm) else None
+    m_dir = "up" if mv > sv else "down"
+    h_ = hist.dropna()
+    rising = len(h_) >= 3 and float(h_.iloc[-1]) > float(h_.iloc[-2]) > float(h_.iloc[-3])
+    # RSI
+    rmax = float(r_.tail(40).max()) if len(r_.dropna()) else NAN
+    rlab = ("Overbought" if rsi_now >= 70 else "Strong" if rsi_now >= 55 else "Neutral" if rsi_now >= 45
+            else "Weak" if rsi_now > 30 else "Oversold") if _ok(rsi_now) else ""
+    if _ok(rsi_now) and rsi_now >= 55 and mv > sv:
+        mom = "Strong"
+    elif mv < sv and _ok(rsi_now) and rsi_now >= 45 and trend == "Uptrend":
+        mom = "Cooling"
+    elif mv < sv and _ok(rsi_now) and rsi_now < 45:
+        mom = "Weak"
+    elif mv > sv and _ok(rsi_now) and rsi_now < 55:
+        mom = "Recovering"
+    else:
+        mom = "Neutral"
+    # Divergenz, Muster
+    dv = None
+    try:
+        for x in divergences(d, r_, limit=6):
+            if x["i2"] >= n - 30 and x["kind"] in ("reg_bear", "reg_bull"):
+                dv = dict(x, name=DIV_KINDS[x["kind"]][0], side=DIV_KINDS[x["kind"]][1])
+                break
+    except Exception:
+        dv = None
+    pat = None
+    try:
+        ps = [p for p in chart_patterns(d) if p["conf"] >= 0.6 and p["i"] >= len(d) - 40]
+        pat = ps[0] if ps else None
+    except Exception:
+        pat = None
+    # Relative Stärke, Volumen
+    rs = NAN
+    if bench is not None and len(bench) > 70:
+        try:
+            b_ = _naive(bench["Close"].astype(float)).reindex(c.index, method="ffill")
+            rs = (price / float(c.iloc[-64]) - 1) * 100 - (float(b_.iloc[-1]) / float(b_.iloc[-64]) - 1) * 100
+        except Exception:
+            rs = NAN
+    vol = pd.to_numeric(d["Volume"], errors="coerce")
+    vr = float(vol.tail(5).mean() / vol.tail(50).mean()) if float(vol.tail(50).mean() or 0) > 0 else NAN
+    # Kurzfassung (drei bis vier Sätze)
+    lines = []
+    if trend == "Uptrend":
+        lines.append("Uptrend intact: price above the 50- and 200-day averages"
+                     + (f", golden cross {max(1, round(cross_ago / 5))} weeks ago." if cross_ago is not None
+                        and cross_ago <= 130 else "."))
+    elif trend == "Downtrend":
+        lines.append("Downtrend: price below the 200-day average and the 50-day under the 200-day"
+                     + (f" (death cross {max(1, round(cross_ago / 5))} weeks ago)." if cross_ago is not None
+                        and cross_ago <= 130 else "."))
+    else:
+        lines.append("No clear trend: " + ("above" if up200 else "below") + " the 200-day average, "
+                     + ("above" if up50 else "below") + " the 50-day.")
+    if R:
+        z = R[0]
+        lines.append(f"Next resistance {z['lo']:.2f}–{z['hi']:.2f}" + (f" ({z['touches']} touches)" if z.get("touches")
+                                                                         and z["touches"] >= 2 else "") + ".")
+    if retest:
+        lines.append(f"Retest zone {retest['lo']:.2f}–{retest['hi']:.2f}: old "
+                     + ("resistance, now support" if retest["dir"] == "up" else "support, now resistance")
+                     + (" — tested and held." if retest["status"] == "held" else " — not tested yet."))
+    elif S:
+        z = S[0]
+        lines.append(f"Nearest support {z['lo']:.2f}–{z['hi']:.2f}.")
+    ml_txt = f"Momentum {mom.lower()}: RSI {rsi_now:.0f}" if _ok(rsi_now) else f"Momentum {mom.lower()}"
+    if m_ago is not None and m_ago <= 15:
+        ml_txt += f", MACD crossed {m_dir} {'today' if m_ago == 0 else str(m_ago) + ' days ago'}"
+    if dv:
+        ml_txt += f" — {dv['name'].lower()}"
+    lines.append(ml_txt + ".")
+    if pat:
+        lines.append(f"Pattern: {pat['name'].lower()} ({pat['note']}).")
+    # Setup-Check (Bildung, keine Empfehlung)
+    zone_ = retest if (retest and retest["dir"] == "up") else (S[0] if S else None)
+    in_zone = bool(zone_ and _ok(atr_now) and zone_["lo"] <= price <= zone_["hi"] + 0.75 * atr_now)
+    rsi_reset = _ok(rsi_now) and 38 <= rsi_now <= 55
+    tgt = R[0]["lo"] if R else (hi52 if hi52 > price * 1.02 else NAN)
+    stop = (zone_["lo"] - 0.5 * atr_now) if (zone_ and _ok(atr_now)) else NAN
+    rr = (tgt - price) / (price - stop) if (_ok(tgt) and _ok(stop) and price > stop) else NAN
+    items = [(trend == "Uptrend", "Trend up"),
+             (in_zone, f"Pullback into a zone ({zone_['lo']:.2f}–{zone_['hi']:.2f})" if zone_ else "Pullback into a zone"),
+             (rsi_reset, f"RSI reset to 38–55 (now {rsi_now:.0f})" if _ok(rsi_now) else "RSI reset"),
+             (_ok(rr) and rr >= 2, f"Reward / risk ≥ 2 ({rr:.1f} at today's price)" if _ok(rr) else "Reward / risk ≥ 2")]
+    if trend == "Downtrend":
+        status, note = "Avoid", "Downtrend — the rules skip long setups until price is back above the 200-day average."
+    elif all(ok for ok, _ in items):
+        status, note = "Setup ready", "All checks pass at today's price."
+    else:
+        status = "Wait"
+        note = (f"The rules would wait for a hold of {zone_['lo']:.2f}–{zone_['hi']:.2f}"
+                + (" with MACD turning back up." if mv < sv else ".")) if zone_ else "The rules would wait for a clear zone."
+    checks = [(up200 and up50, "Price above SMA 50 and SMA 200"), (bool(golden), "Golden cross (SMA 50 over 200)"),
+              (higher_lows, "Higher lows" + (": " + " → ".join(f"{x:.0f}" for x in hl) if len(hl) == 3 else "")),
+              (mv > sv, "MACD above its signal"), (not (dv and dv["side"] == "bear") and not lower_highs,
+                                                   "No bearish divergence or lower highs")]
+    return {"price": price, "atr": atr_now, "atr_pct": atr_now / price * 100 if _ok(atr_now) else NAN,
+            "sma50": v50, "sma200": v200, "rsi": rsi_now, "rsi_max40": rmax, "rsi_lbl": rlab, "mom": mom,
+            "macd": {"line": mv, "sig": sv, "hist": mv - sv, "dir": m_dir, "ago": m_ago, "above0": mv > 0,
+                     "rising": bool(rising)},
+            "trend": {"label": trend, "above50": up50, "above200": up200, "golden": golden, "cross_ago": cross_ago,
+                      "higher_lows": higher_lows, "lows": hl},
+            "zones": zones, "S": S, "R": R, "retest": retest, "levels": levels, "hi52": hi52, "lo52": lo52,
+            "div": dv, "pattern": pat, "rs": rs, "vol_ratio": vr, "lines": lines, "checks": checks,
+            "setup": {"status": status, "items": items, "note": note, "rr": rr, "stop": stop, "target": tgt},
+            "series": {"sma50": s50, "sma200": s200, "rsi": r_, "macd": ml, "sig": sg, "hist": hist}}
+
+
+# ---------------------------------------------------------------- Kurzfassung, Bull / Bear
+def brief_bull_bear(traits, tech, grades=None, news_mood=None, insiders=None):
+    """Drei Punkte je Seite aus den Eigenschaften und dem Chart (nur, was die Daten zeigen)."""
+    bull, bear = [], []
+    for t in (traits or []):
+        k, v = t["key"], t["verdict"]
+        txt = {"moat": f"{v} moat" if v != "None visible" else "No moat visible in the numbers",
+               "growth": f"{v} growth" if v != "Shrinking" else "Sales are shrinking",
+               "profit": f"{v} margins" if v != "Loss-making" else "Not profitable yet",
+               "valuation": t["text"].split(",")[0].rstrip("."),
+               "balance": {"Net cash": "Net cash balance sheet", "Low debt": "Little debt",
+                           "High debt": "High debt"}.get(v, f"Balance sheet: {v.lower()}"),
+               "dividend": f"Dividend: {v.lower()}", "dilution": "Shares keep getting diluted",
+               "cyclical": "Cyclical business", "buyback": "Steady buybacks",
+               "volatility": "Bigger swings than the market", "cash": f"Cash conversion: {v.lower()}"}.get(k, f"{t['name']}: {v}")
+        if t["tone"] == "good":
+            bull.append(txt)
+        elif t["tone"] == "warn":
+            bear.append(txt)
+    if tech:
+        if tech["trend"]["label"] == "Uptrend":
+            bull.append("Chart: uptrend above the 200-day average")
+        elif tech["trend"]["label"] == "Downtrend":
+            bear.append("Chart: downtrend below the 200-day average")
+        if tech["mom"] in ("Cooling", "Weak"):
+            bear.append(f"Momentum {tech['mom'].lower()}")
+        elif tech["mom"] == "Strong":
+            bull.append("Momentum strong")
+        if tech.get("div"):
+            (bear if tech["div"]["side"] == "bear" else bull).append(tech["div"]["name"])
+    for r in (grades or {}).get("rows") or []:
+        g = r["grades"][0]
+        if r["key"] == "rev" and g:
+            if g[0] in "AB" and g not in ("B-",):
+                bull.append("Analysts are raising estimates")
+            elif g[0] in "DF":
+                bear.append("Analysts are cutting estimates")
+    if news_mood in ("Bullish", "Bearish"):
+        (bull if news_mood == "Bullish" else bear).append(f"News flow {news_mood.lower()}")
+    if insiders and _num_ok(insiders.get("net")) and insiders.get("net"):
+        (bull if insiders["net"] > 0 else bear).append("Insiders " + ("buying" if insiders["net"] > 0 else "selling"))
+    return bull[:4], bear[:4]
