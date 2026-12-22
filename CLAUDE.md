@@ -472,6 +472,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   in the dim layer (both `eb-line` groups float in sync). Login card: original size (padding 44 / 40 / 30, logo 72,
   inputs 46, button 48); `@media (max-height:820px)` uses the compact v5.73 values, `max-height:720px` even tighter —
   footer fully visible on open at 1106 × 722, 1280 × 680, 1440 × 790, 1106 × 830, 1370 × 894.
+- v5.75 (owner): fullscreen chart never jumps — never put `filter` / `transform` on `[data-stale]` or other ancestors of
+  `position:fixed` elements (it cancels fixed; this was the size jump); `#pulse-pfs-css` neutralises all ancestors of
+  `iframe.pulse-pfs`, `S.pfsWant` + MutationObserver keep the class until the button closes it. `pulse_chart` total height:
+  grip `#hgrip` under the chart, `S.paneUI.H` {base height: px} (`userH`, wins in `fitHeight`, no `growFor`), double tap =
+  reset. Stock Brief "Price, zones & momentum" = own component `chart.brief_chart(fig, meta)` (`_SBC_HTML`, the Plotly
+  figure from `_sb_chart` + `plotly.min.js` from the installed package; fallback `plot()`): no text on candles — zone
+  labels in the right gutter, breakout / retest as small ▼ ▲ at the candle with names next to the legend; grips for RSI,
+  MACD and total height (localStorage `pulse-sbchart-v1`). Its iframe is excluded from the zero-height hide rule.
+  Pulse Assistant open (≥ 1100 px): `stMainBlockContainer` padding 14 px, no max-width (no gap beside the panel).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.74">
+<meta name="pulse-ui" content="5.75">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -11,6 +11,12 @@
    setzte den blauen iOS-Markier-Griff ins Chart. Eingabefelder (Alarm, Einstellungen) bleiben markierbar. */
 html,body,#app,#wrap,#tools,#legend,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,select,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+/* v5.75: Griff unter dem Chart — ganze Chart-Höhe ziehen, Doppeltipp = Standardhöhe */
+#hgrip{flex:none;height:14px;display:flex;align-items:center;justify-content:center;cursor:ns-resize;touch-action:none;
+ background:#0A0B0D;border-top:1px solid #1C1F25;-webkit-user-select:none;user-select:none}
+#hgrip i{width:54px;height:4px;border-radius:2px;background:#3A404A;transition:background .15s ease}
+#hgrip:hover i,#hgrip.on i{background:#5B8CFF}
+#hgrip.off{display:none}
 html,body{margin:0;padding:0;background:#0A0B0D;color:#ECEEF1;overflow:hidden;
  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;font-size:13px}
 #app{display:flex;flex-direction:column;height:100vh;width:100vw;background:#0A0B0D}
@@ -218,6 +224,7 @@ textarea:focus{border-color:#3C5A95}
       </div>
     </div>
   </div>
+  <div id="hgrip" title="Drag: chart height · double tap: reset"><i></i></div>
 </div>
 <div class="pop" id="pop"></div>
 <div id="mask"></div>
@@ -309,16 +316,20 @@ const S={
 };
 /* v5.72 (Besitzer): Indikator-Bereich (Volumen, RSI …) — Höhe ziehbar, per Doppeltipp ausblendbar; im Browser
    gespeichert (kein Python-Aufruf, kein Neuladen). sub = Anteil der Plot-Höhe, null = automatisch. */
+const HMIN=340, HMAX=1600;
 function paneUILoad(){
   try{ const v=JSON.parse(localStorage.getItem("pulse-panes-v1")||"null");
     if(v&&typeof v==="object"){
       // v5.73: h = Höhe je Indikator (Anteil der Plot-Höhe, Schlüssel = Panel-ID wie "rsi", "macd")
       const h={};
       if(v.h&&typeof v.h==="object") for(const k in v.h){ const f=v.h[k]; if(typeof f==="number"&&f>0.02&&f<0.8) h[k]=f; }
-      return {sub:(typeof v.sub==="number"&&v.sub>0.04&&v.sub<0.8)?v.sub:null, hidden:!!v.hidden, h:h};
+      // v5.75: H = eigene Chart-Höhe in px, je Chart-Art (Schlüssel = Grundhöhe aus Python)
+      const HH={};
+      if(v.H&&typeof v.H==="object") for(const k in v.H){ const f=v.H[k]; if(typeof f==="number"&&f>=HMIN&&f<=HMAX) HH[k]=f; }
+      return {sub:(typeof v.sub==="number"&&v.sub>0.04&&v.sub<0.8)?v.sub:null, hidden:!!v.hidden, h:h, H:HH};
     }
   }catch(e){}
-  return {sub:null,hidden:false,h:{}};
+  return {sub:null,hidden:false,h:{},H:{}};
 }
 function paneUISave(){ try{ localStorage.setItem("pulse-panes-v1",JSON.stringify(S.paneUI)); }catch(e){} }
 S.paneUI=paneUILoad(); S.annOff={};
@@ -502,7 +513,9 @@ function subHeights(plotH){
 }
 function subH(plotH){ return subHeights(plotH).reduce(function(a,b){ return a+b; },0); }
 function priceH(h){ const plotH=h-TS; return plotH-subH(plotH); }
+function userH(a){ const m=S.paneUI&&S.paneUI.H; return (a&&m&&m[String(a.height||620)])||0; }
 function fitHeight(a){
+  const uh=userH(a); if(uh) return uh;               // v5.75: vom Nutzer gezogene Höhe gewinnt
   let h=a.height||620;
   const hmax=a.hmax>0?a.hmax:0;
   if(a.fit>0){ const vh=viewportH(); if(vh>0) h=Math.max(h, Math.round(vh*a.fit)); }
@@ -1121,7 +1134,7 @@ function ovl(a,b){
 }
 /* şerit sığmazsa grafiği (izin verilen üst sınıra kadar) uzat */
 function growFor(n){
-  if(S.big||fsOn()||!S.args||!(S.args.hmax>0)) return;
+  if(S.big||fsOn()||pfsOn()||!S.args||!(S.args.hmax>0)||userH(S.args)) return;
   const want=Math.min(S.args.hmax, S.height+n*(LBL_H+LBL_GAP)+12);
   if(want>S.height+4){ S.grow+=want-S.height; S.height=want; setFrameHeight(S.height); setTimeout(resize,40); }
 }
@@ -2655,10 +2668,25 @@ function setPfs(on){
       st.textContent="iframe.pulse-pfs{position:fixed!important;left:0!important;top:0!important;width:100vw!important;"+
         "height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;"+
         "border:0!important;z-index:2147483000!important;background:#0A0B0D!important;opacity:1!important}"+
-        "html:has(iframe.pulse-pfs),body:has(iframe.pulse-pfs){overflow:hidden!important;overscroll-behavior:none!important}";
+        "html:has(iframe.pulse-pfs),body:has(iframe.pulse-pfs){overflow:hidden!important;overscroll-behavior:none!important}"+
+        // v5.75: Beim Neuberechnen dimmt Streamlit „veraltete“ Vorfahren (opacity / filter). Ein filter oder transform auf
+        // einem Vorfahren hebt position:fixed auf — der große Chart sprang klein und wieder groß. Vorfahren bleiben neutral.
+        ":is(#pfs-a#pfs-b,*):has(iframe.pulse-pfs){opacity:1!important;filter:none!important;transform:none!important;"+
+        "translate:none!important;scale:none!important;rotate:none!important;perspective:none!important;"+
+        "backdrop-filter:none!important;-webkit-backdrop-filter:none!important;contain:none!important;"+
+        "container-type:normal!important;will-change:auto!important;clip-path:none!important;mask:none!important;"+
+        "animation:none!important;transition:none!important}"+
+        "iframe.pulse-pfs{animation:none!important;transition:none!important;transform:none!important;filter:none!important;"+
+        "visibility:visible!important;display:block!important}";
       (doc.head||doc.documentElement).appendChild(st);
     }
+    S.pfsWant=!!on;
     fe.classList.toggle("pulse-pfs",!!on);
+    if(on&&!S.pfsObs&&window.MutationObserver){       // v5.75: setzt React die Klassen neu, bleibt die Großansicht
+      S.pfsObs=new MutationObserver(function(){
+        if(S.pfsWant&&!fe.classList.contains("pulse-pfs")) fe.classList.add("pulse-pfs"); });
+      S.pfsObs.observe(fe,{attributes:true,attributeFilter:["class"]});
+    }
   }catch(e){ return false; }
   syncFull(); setTimeout(resize,40); setTimeout(resize,260);
   return true;
@@ -2667,6 +2695,7 @@ function syncFull(){
   const on=fsOn()||pfsOn();
   document.getElementById("fullLbl").textContent=on?"Exit fullscreen":"Fullscreen";
   document.getElementById("btnFull").classList.toggle("on",on);
+  document.getElementById("hgrip").classList.toggle("off",on);
 }
 function toggleFull(){
   const el0=document.documentElement;
@@ -2691,6 +2720,28 @@ function fullFallback(){
     toast("The browser blocked fullscreen — panel enlarged instead"); }
 }
 document.getElementById("btnFull").onclick=toggleFull;
+/* v5.75 (Besitzer): Chart-Höhe am unteren Rand ziehen; Doppeltipp = Standard. Kurs und Indikatoren wachsen anteilig. */
+(function(){
+  const g=document.getElementById("hgrip"); let d=null, tapT=0;
+  function put(h){ S.height=h; setFrameHeight(h); reqDraw(); }
+  g.addEventListener("pointerdown",function(e){
+    d={y:e.clientY,h:window.innerHeight||S.height,mv:false}; g.classList.add("on");
+    try{ g.setPointerCapture(e.pointerId); }catch(x){} e.preventDefault(); });
+  g.addEventListener("pointermove",function(e){
+    if(!d||!S.args) return; const dy=e.clientY-d.y; if(Math.abs(dy)>3) d.mv=true; if(!d.mv) return;
+    if(S.big){ S.big=false; syncTop(); }
+    const h=Math.round(clamp(d.h+dy,HMIN,HMAX));
+    if(!S.paneUI.H) S.paneUI.H={};
+    S.paneUI.H[String(S.args.height||620)]=h; put(h); });
+  function end(){
+    if(!d) return; const mv=d.mv, now=Date.now(); d=null; g.classList.remove("on");
+    if(mv){ paneUISave(); tapT=0; setTimeout(resize,40); return; }
+    if(now-tapT<420&&S.args){ tapT=0; if(S.paneUI.H) delete S.paneUI.H[String(S.args.height||620)]; S.big=false; syncTop();
+      paneUISave(); put(fitHeight(S.args)); setTimeout(resize,40); toast("Chart height reset"); }
+    else tapT=now;
+  }
+  g.addEventListener("pointerup",end); g.addEventListener("pointercancel",end);
+})();
 document.addEventListener("fullscreenchange",function(){
   syncFull();
   if(fsOn()) setFrameHeight(Math.max(S.height,window.innerHeight));

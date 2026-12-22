@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.74 · Backtest Lab v1.9
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v1.9
+
+## Neu in v5.75 (Deutsch) — Großansicht stabil, Stock-Brief-Chart lesbar, alle Bereiche ziehbar, Assistent ohne Lücke
+
+**Dateien:** `app.py`, `chart.py`, `pulse_chart/index.html`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`,
+`README_1.md`.
+
+- **Großansicht springt nicht mehr:** Beim Neuberechnen legte Streamlit einen Filter auf die Seite, der den großen Chart
+  kurz aus dem Vollbild warf. Der Filter ist weg, und die Großansicht hält ihre Größe, bis „Exit fullscreen“ gedrückt wird.
+- **Stock Brief · Price, zones & momentum:** keine Texte mehr auf den Kerzen. Zonen (R1, S1, Retest …) stehen rechts
+  neben dem Chart, Breakout / Retest sind kleine Pfeile an der Kerze mit Namen oben neben der Legende.
+- **Größe frei ziehbar:** im Stock Brief RSI, MACD und die ganze Chart-Höhe über Griffe; im großen Markets-Chart
+  zusätzlich zur Höhe jedes Indikators jetzt auch die Gesamthöhe über den Balken unter dem Chart. Doppeltipp auf einen
+  Griff = Standard. Alles wird im Browser gespeichert.
+- **Pulse Assistant:** Der leere Streifen rechts daneben ist weg (14 statt 80 px), der Inhalt rechts wird breiter.
 
 ## Neu in v5.74 (Deutsch) — Startseite: Hintergrund wie vorher, grüne Linie mit mehr Puls
 
