@@ -41,7 +41,7 @@ try:
 except Exception:  # pragma: no cover — macro.py yoksa ülke karşılaştırmaları boş kalır
     mc = None
 
-ECON_VERSION = "5.72"
+ECON_VERSION = "5.73"
 DATA_DIR = os.environ.get("PULSE_DATA_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                                            ".pulse_data")
 SNAP_NAME = "econ_snapshot.json"
@@ -58,6 +58,7 @@ OECD_AREAS = ("USA", "EA20", "CHN", "DEU", "GBR", "ITA", "JPN")
 OECD_MEAS = ("IR3TIB", "IRLT", "UNEMP", "EMP", "H_EARN", "TOVM", "CCICP")
 BLS_URL = "https://api.bls.gov/publicAPI/v1/timeseries/data/"
 BLS_SER = {"CES0000000001": "ce", "LNS14000000": "ln", "CES0500000003": "ce"}    # kimlik → DBnomics veri kümesi
+BLS_GH = {"CES0000000001": "PAYEMS", "LNS14000000": "UNRATE", "CES0500000003": "CES0500000003"}  # → FRED-Mirror
 DBN_URL = "https://api.db.nomics.eu/v22/series"
 BEA_URL = "https://apps.bea.gov/api/data/"
 BEA_SER = ("A065RC", "DPCERC", "A072RC")        # kişisel gelir · tüketim harcaması (PCE) · tasarruf oranı (%)
@@ -546,6 +547,18 @@ def fetch_bls(cy=None):
                     res[k] = v
         elif "bls" not in _ERR:
             _note("bls", s2)
+    miss = [s for s in BLS_SER if s not in res]
+    if miss:                            # v5.73: FRED-Mirror (GitHub Action) — dieselben BLS-Reihen über FRED
+        s3, t3 = _get_retry(GH_DATA_URL, params={"t": int(time.time() // 600)}, accept="application/json",
+                            timeout=25)
+        if s3 == 200:
+            gd, gt = parse_gh(t3)
+            if gd and (not gt or time.time() - gt < 10 * 86400):
+                for k in miss:
+                    if BLS_GH.get(k) in gd:
+                        res[k] = gd[BLS_GH[k]]
+    if all(s in res for s in BLS_SER):
+        _ERR.pop("bls", None)
     return res, all(s in res for s in BLS_SER)
 
 

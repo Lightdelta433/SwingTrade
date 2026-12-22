@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-ui" content="5.72">
+<meta name="pulse-ui" content="5.73">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Pulse Chart</title>
 <style id="baseCss">
@@ -311,9 +311,14 @@ const S={
    gespeichert (kein Python-Aufruf, kein Neuladen). sub = Anteil der Plot-Höhe, null = automatisch. */
 function paneUILoad(){
   try{ const v=JSON.parse(localStorage.getItem("pulse-panes-v1")||"null");
-    if(v&&typeof v==="object") return {sub:(typeof v.sub==="number"&&v.sub>0.04&&v.sub<0.8)?v.sub:null, hidden:!!v.hidden};
+    if(v&&typeof v==="object"){
+      // v5.73: h = Höhe je Indikator (Anteil der Plot-Höhe, Schlüssel = Panel-ID wie "rsi", "macd")
+      const h={};
+      if(v.h&&typeof v.h==="object") for(const k in v.h){ const f=v.h[k]; if(typeof f==="number"&&f>0.02&&f<0.8) h[k]=f; }
+      return {sub:(typeof v.sub==="number"&&v.sub>0.04&&v.sub<0.8)?v.sub:null, hidden:!!v.hidden, h:h};
+    }
   }catch(e){}
-  return {sub:null,hidden:false};
+  return {sub:null,hidden:false,h:{}};
 }
 function paneUISave(){ try{ localStorage.setItem("pulse-panes-v1",JSON.stringify(S.paneUI)); }catch(e){} }
 S.paneUI=paneUILoad(); S.annOff={};
@@ -473,14 +478,29 @@ function viewportH(){
   if(!h){ try{ h=Math.max(0,((window.screen&&window.screen.availHeight)||0)-170); }catch(e){ h=0; } }
   return h;
 }
-function subH(plotH){
-  const n=S.panes.length-1;
-  if(n<1||(S.paneUI&&S.paneUI.hidden)) return 0;
-  if(S.paneUI&&S.paneUI.sub!=null) return clamp(S.paneUI.sub*plotH, Math.min(plotH*0.72,34*n), plotH*0.72);
-  let sub=0;
-  for(let i=1;i<S.panes.length;i++) sub+=Math.max(MINPANE, plotH*S.panes[i].w*0.42);
-  return Math.min(sub, plotH*0.58);
+/* v5.73 (Besitzer): jeder Indikator hat seine eigene Höhe — die Oberkante eines Indikators ziehen ändert nur ihn,
+   das Kurs-Panel gleicht aus. Ohne eigene Höhe: automatisch (bzw. die v5.72-Gesamthöhe, nach Gewicht verteilt). */
+const SUBMIN=36, SUBMAX=0.8;
+function subHeights(plotH){
+  const sp=S.panes.slice(1), n=sp.length;
+  if(n<1||(S.paneUI&&S.paneUI.hidden)) return [];
+  let def;
+  if(S.paneUI&&S.paneUI.sub!=null){
+    const tot=clamp(S.paneUI.sub*plotH, Math.min(plotH*0.72,34*n), plotH*0.72);
+    const sw=sp.reduce(function(a,p){ return a+p.w; },0)||1;
+    def=sp.map(function(p){ return tot*p.w/sw; });
+  } else {
+    def=sp.map(function(p){ return Math.max(MINPANE, plotH*p.w*0.42); });
+    const t0=def.reduce(function(a,b){ return a+b; },0), m0=plotH*0.58;
+    if(t0>m0) def=def.map(function(h){ return h*m0/t0; });
+  }
+  const hm=(S.paneUI&&S.paneUI.h)||{};
+  let hs=sp.map(function(p,k){ return hm[p.id]!=null ? Math.max(SUBMIN, hm[p.id]*plotH) : def[k]; });
+  const tot=hs.reduce(function(a,b){ return a+b; },0), mx=plotH*SUBMAX;
+  if(tot>mx) hs=hs.map(function(h){ return h*mx/tot; });
+  return hs;
 }
+function subH(plotH){ return subHeights(plotH).reduce(function(a,b){ return a+b; },0); }
 function priceH(h){ const plotH=h-TS; return plotH-subH(plotH); }
 function fitHeight(a){
   let h=a.height||620;
@@ -548,12 +568,11 @@ function CC(k,f,d){ const c=S.cfg[k], v=c&&c[f];
   return (typeof v==="string"&&/^#[0-9a-fA-F]{6}$/.test(v))?v:d; }
 function layout(){
   const plotH=H-TS;
-  const sub=subH(plotH);
-  const subEach = S.panes.length>1 ? sub/(S.panes.length-1) : 0;
+  const hs=subHeights(plotH), sub=hs.reduce(function(a,b){ return a+b; },0);
   let y=0;
   for(let i=0;i<S.panes.length;i++){
     const pn=S.panes[i];
-    pn.top=y; pn.h = i===0 ? plotH-sub : subEach; y+=pn.h;
+    pn.top=y; pn.h = i===0 ? plotH-sub : (hs[i-1]||0); y+=pn.h;
   }
   S.ps=axisWidth();
   S.plotW=Math.max(40,W-S.ps);
@@ -1606,6 +1625,8 @@ function drawAlerts(){
 /* v5.72: Griff zwischen Kurs und Indikator-Bereich (ziehen = Höhe, Doppeltipp = ausblenden) bzw. Knopf zum
    Wiedereinblenden, wenn der Bereich ausgeblendet ist */
 function sepY(){ const P0=S.panes[0]; return P0.top+P0.h; }
+/* v5.73: Oberkante jedes Indikators k (0 = Volumen / erster Indikator unter dem Kurs) */
+function sepYs(){ return S.panes.slice(1).map(function(p){ return p.top; }); }
 function subNames(){ return S.panes.slice(1).map(function(p){
   return {vol:"Volume",rsi:"RSI",stoch:"Stoch",macd:"MACD",wt:"WaveTrend",atr:"ATR"}[p.id]||p.id; }).join(" · "); }
 function drawSep(){
@@ -1623,19 +1644,40 @@ function drawSep(){
     ctx.fillStyle=S.sepHot?ACC:SOFT; ctx.textAlign="center"; ctx.textBaseline="middle";
     ctx.fillText(lab,cx,y+h/2+0.5);
   } else {
-    const y=Math.round(sepY())+0.5, gw=46, gh=12;
-    ctx.strokeStyle=S.sepHot?ACC:"#2A2F37"; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(S.plotW,y); ctx.stroke();
-    S.sepBtn={x:cx-gw/2,y:y-gh/2,w:gw,h:gh};
-    roundRect(cx-gw/2,y-gh/2,gw,gh,6); ctx.fillStyle=S.sepHot?"#1B2130":"#15181D"; ctx.fill();
-    ctx.strokeStyle=S.sepHot?ACC:"#3A404A"; ctx.stroke();
-    ctx.fillStyle=S.sepHot?ACC:MUT;
-    for(let k=-1;k<=1;k++){ ctx.beginPath(); ctx.arc(cx+k*8,y,1.6,0,7); ctx.fill(); }
+    const ys=sepYs(), hk=S.sepHot?(S.sepHotK||0):-1;
+    for(let k=0;k<ys.length;k++){
+      const y=Math.round(ys[k])+0.5, main=k===0, hot=hk===k, gw=main?46:32, gh=main?12:10;
+      ctx.strokeStyle=hot?ACC:(main?"#2A2F37":"#23272E");
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(S.plotW,y); ctx.stroke();
+      if(main) S.sepBtn={x:cx-gw/2,y:y-gh/2,w:gw,h:gh};
+      roundRect(cx-gw/2,y-gh/2,gw,gh,gh/2); ctx.fillStyle=hot?"#1B2130":"#15181D"; ctx.fill();
+      ctx.strokeStyle=hot?ACC:(main?"#3A404A":"#30353E"); ctx.stroke();
+      ctx.fillStyle=hot?ACC:MUT;
+      const dots=main?[-1,0,1]:[-0.5,0.5];
+      for(const d of dots){ ctx.beginPath(); ctx.arc(cx+d*8,y,main?1.6:1.4,0,7); ctx.fill(); }
+    }
   }
   ctx.restore();
 }
-function onSep(x,y,touch){
-  if(S.panes.length<2||S.paneUI.hidden||x>S.plotW) return false;
-  return Math.abs(y-sepY())<=(touch?13:6);
+/* Index der Kante unter dem Zeiger (−1 = keine); bei zwei Treffern die nähere */
+function sepAt(x,y,touch){
+  if(S.panes.length<2||S.paneUI.hidden||x>S.plotW) return -1;
+  const ys=sepYs(), tol=touch?13:6;
+  let best=-1, bd=1e9;
+  for(let k=0;k<ys.length;k++){ const dd=Math.abs(y-ys[k]); if(dd<=tol&&dd<bd){ bd=dd; best=k; } }
+  return best;
+}
+function onSep(x,y,touch){ return sepAt(x,y,touch)>=0; }
+function sepDrag(d,py){
+  const plotH=H-TS, hs=d.hs.slice(), k=d.k, others=hs.reduce(function(a,b){ return a+b; },0)-hs[k];
+  hs[k]=clamp(d.hs[k]-(py-d.y), SUBMIN, Math.max(SUBMIN, plotH*SUBMAX-others));
+  const hm={};
+  S.panes.slice(1).forEach(function(p,i){ hm[p.id]=hs[i]/plotH; });
+  S.paneUI.h=hm; S.paneUI.sub=null;
+}
+function resetPaneSizes(){
+  S.paneUI.h={}; S.paneUI.sub=null; S.sepToggleT=Date.now(); S.sepHot=false; paneUISave(); draw();
+  toast("Indicator heights reset");
 }
 function onSepBtn(x,y){ const b=S.sepBtn; return !!b&&x>=b.x-8&&x<=b.x+b.w+8&&y>=b.y-8&&y<=b.y+b.h+8; }
 function togglePanes(){
@@ -2171,8 +2213,10 @@ wrap.addEventListener("pointerdown",function(e){
   // v5.72: Indikator-Bereich — Knopf (ausgeblendet) antippen = einblenden; Griff ziehen = Höhe ändern
   if(S.panes.length>1&&!S.tool){
     if(S.paneUI.hidden&&onSepBtn(p.x,p.y)){ togglePanes(); return; }
-    if(!S.paneUI.hidden&&onSep(p.x,p.y,e.pointerType!=="mouse")){
-      S.drag={kind:"sep",y:p.y,sub:(H-TS)-sepY(),moved:false}; S.sepHot=true; reqDraw(); return; }
+    const sk=S.paneUI.hidden?-1:sepAt(p.x,p.y,e.pointerType!=="mouse");
+    if(sk>=0){                         // v5.73: Kante k ändert nur die Höhe dieses Indikators
+      S.drag={kind:"sep",k:sk,y:p.y,hs:S.panes.slice(1).map(function(q){ return q.h; }),moved:false};
+      S.sepHot=true; S.sepHotK=sk; reqDraw(); return; }
   }
   // çizim modundaysa nokta ekle
   // v5.71: Auf Touch setzt nur ein kurzer Tipp einen Punkt (endPointer); Wischen verschiebt das Chart wie sonst.
@@ -2216,14 +2260,15 @@ wrap.addEventListener("pointermove",function(e){
     reqDraw(); return;
   }
   if(S.drag&&S.drag.kind==="sep"){
-    const plotH=H-TS, n=S.panes.length-1;
     if(Math.abs(p.y-S.drag.y)>3) S.drag.moved=true;
-    if(S.drag.moved){ S.paneUI.sub=clamp(S.drag.sub-(p.y-S.drag.y), Math.min(plotH*0.72,34*n), plotH*0.72)/plotH; reqDraw(); }
+    if(S.drag.moved){ sepDrag(S.drag,p.y); reqDraw(); }
     return;
   }
-  if(!S.drag&&!panStart&&e.pointerType==="mouse"&&!S.tool){      // Mauszeiger über dem Griff
-    const hot=onSep(p.x,p.y,false)||(S.paneUI.hidden&&onSepBtn(p.x,p.y));
-    if(hot!==!!S.sepHot){ S.sepHot=hot; cv.style.cursor=hot?(S.paneUI.hidden?"pointer":"row-resize"):"crosshair"; }
+  if(!S.drag&&!panStart&&e.pointerType==="mouse"&&!S.tool){      // Mauszeiger über einer Kante
+    const k=S.paneUI.hidden?-1:sepAt(p.x,p.y,false);
+    const hot=k>=0||(S.paneUI.hidden&&onSepBtn(p.x,p.y));
+    if(hot!==!!S.sepHot||(hot&&k!==(S.sepHotK==null?-1:S.sepHotK))){
+      S.sepHot=hot; S.sepHotK=k; cv.style.cursor=hot?(S.paneUI.hidden?"pointer":"row-resize"):"crosshair"; reqDraw(); }
   }
   if(S.drag){
     moved=true;
@@ -2287,11 +2332,11 @@ function endPointer(e){
     return;
   }
   if(pointers.size<2) pinch=null;
-  if(S.drag&&S.drag.kind==="sep"){     // v5.72: Griff — gezogen = speichern, Doppeltipp = ausblenden
-    const mv=S.drag.moved, now=Date.now(); S.drag=null; S.sepHot=false;
+  if(S.drag&&S.drag.kind==="sep"){     // v5.72: gezogen = speichern · v5.73: Doppeltipp Hauptgriff = ausblenden,
+    const mv=S.drag.moved, k=S.drag.k, now=Date.now(); S.drag=null; S.sepHot=false;   // andere Kante = Höhen zurück
     if(mv) paneUISave();
-    else if(now-(S.sepTapT||0)<420){ S.sepTapT=0; togglePanes(); }
-    else S.sepTapT=now;
+    else if(now-(S.sepTapT||0)<420&&S.sepTapK===k){ S.sepTapT=0; if(k===0) togglePanes(); else resetPaneSizes(); }
+    else { S.sepTapT=now; S.sepTapK=k; }
     panStart=null; reqDraw(); return;
   }
   if(S.drag){ S.drag=null; pushDraws(); }

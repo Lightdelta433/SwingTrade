@@ -1,4 +1,25 @@
-# Pulse — Market Dashboard (Streamlit) · v5.72 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.73 · Backtest Lab v1.8
+
+## Neu in v5.73 (Deutsch) — Indikatoren einzeln, Stock Brief bündig, Startseite, Datenquellen
+
+**Dateien:** `app.py`, `engine.py`, `econ.py`, `pulse_chart/index.html`, `tools/fetch_us_data.py`, übrige Module nur
+Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- **Indikatoren einzeln ziehen:** Jeder Indikator unter dem Chart (Volumen, RSI, MACD, Stochastic …) hat eine eigene
+  Oberkante — ziehen ändert nur diesen einen, der Kurs-Bereich gleicht aus (mindestens 36 px je Indikator, im Browser
+  gespeichert). Doppeltipp auf eine innere Kante = Höhen zurücksetzen; Doppeltipp auf den oberen Griff = ausblenden.
+- **Stock Brief · Bull vs bear:** „Outlook by horizon“ entfernt, „What to watch“ steht jetzt vor „🔥 In focus“; die drei
+  Karten enden auf einer Linie.
+- **Patterns spotted:** neben dem stärksten Muster ein zweites, wenn es ein echtes, noch gültiges gibt (etwas älter oder
+  knapper, z. B. Divergenz bis 20 Sitzungen, Retest bis 40) — nie erfunden. Der Block geht über die volle Breite und
+  endet auf einer Höhe mit Momentum rechts; der Hinweis sitzt unten.
+- **Startseite / Login:** Hintergrund lebendiger — durchlaufender EKG-Puls, goldene Zweitlinie, pulsierende Kurspunkte
+  mit Ring-Wellen, aufsteigende Funken in Mint / Gold, atmende Balken (nur CSS, ruhig, ohne Ladezeit). Karte kompakter,
+  Seite = eine Bildschirmhöhe: Imprint, Disclaimer, Data & Privacy und die ©-Zeile sind beim Öffnen ganz sichtbar
+  (iPad quer, Laptop; bei sehr niedrigen Fenstern etwas enger).
+- **Datenquellen:** FRED-Mirror läuft wieder über die API (Secret `FRED_API_KEY`) — 31 Reihen aktuell. Neu im Mirror
+  `PAYEMS` und `CES0500000003`: Wenn BLS (ohne Schlüssel, Tageskontingent) und DBnomics nicht antworten, kommen
+  Beschäftigung, Arbeitslosenquote und Stundenlöhne aus dem Mirror.
 
 ## Neu in v5.72 (Deutsch) — Chart wie TradingView, Key stats, Ausblick, schneller
 

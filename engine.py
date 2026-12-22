@@ -21,7 +21,7 @@ import re
 import numpy as np
 import pandas as pd
 
-ENGINE_VERSION = "5.72"
+ENGINE_VERSION = "5.73"
 NAN = float("nan")
 
 
@@ -11499,8 +11499,9 @@ def _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price, max_
     def rec(ago, win):
         return max(0.0, 1.0 - float(ago) / float(win))
 
-    def add(item, w, ago_eff, win, fam):
-        item.update(score=round(w * item["conf"] * (0.5 + 0.5 * rec(ago_eff, win)), 3), fam=fam)
+    def add(item, w, ago_eff, win, fam, tier=1):
+        # v5.73: tier 2 = etwas weiter gefasst (älter / knapper) — nur für den zweiten Platz, nie allein
+        item.update(score=round(w * item["conf"] * (0.5 + 0.5 * rec(ago_eff, win)), 3), fam=fam, tier=tier)
         cands.append(item)
     try:
         whats = {"Double bottom": "two lows at", "Double top": "two highs at",
@@ -11513,9 +11514,11 @@ def _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price, max_
                 continue
             bull = p["kind"] == "bull"
             if not p.get("lv"):            # Dreieck / Flagge: nur frisch und deutlich
-                if ago <= 15 and p["conf"] >= 0.65:
+                if ago <= 25:
+                    strict = ago <= 15 and p["conf"] >= 0.65
                     add({"name": p["name"], "kind": p["kind"], "detail": f'{p["note"]} (last swing {dt(i)})',
-                         "ago": ago, "conf": p["conf"], "type": "chart"}, 0.8, ago, 15, "chart-" + p["kind"])
+                         "ago": ago, "conf": p["conf"], "type": "chart"}, 0.8 if strict else 0.7, ago,
+                        15 if strict else 25, "chart-" + p["kind"], 1 if strict else 2)
                 continue
             lv, neck = [float(v) for v in p["lv"]], float(p["neck"])
             ext = min(lv) if bull else max(lv)
@@ -11529,7 +11532,7 @@ def _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price, max_
                 cross_ = np.where(after > neck)[0] if bull else np.where(after < neck)[0]
                 bi = i + 1 + int(cross_[0]) if len(cross_) else n - 1
                 b_ago = n - 1 - bi
-                if b_ago > 40:
+                if b_ago > 60:
                     continue
                 if _ok(tgt) and tgt > 0:
                     seg_l, seg_h = L_[bi:], H_[bi:]
@@ -11539,74 +11542,99 @@ def _brief_patterns(d, r_, ml, s50, s200, cross_ago, golden, retest, price, max_
                 if _ok(tgt) and tgt > 0:
                     det += f'; measured target ≈ {fmt_num(tgt, 2)} ({(tgt / price - 1) * 100:+.1f}% from here)'
                 add({"name": p["name"], "kind": p["kind"], "detail": det, "ago": b_ago, "conf": p["conf"],
-                     "type": "chart"}, 1.0, b_ago, 40, "chart-" + p["kind"])
+                     "type": "chart"}, 1.0, b_ago, 40 if b_ago <= 40 else 60, "chart-" + p["kind"],
+                    1 if b_ago <= 40 else 2)
             else:
-                if ago > 30 or abs(price / neck - 1) > 0.04:
+                dist_n = abs(price / neck - 1)
+                if ago > 45 or dist_n > 0.07:
                     continue                # noch nicht fertig und weit weg von der Nackenlinie → kein Signal
+                strict = ago <= 30 and dist_n <= 0.04
                 det = base + f'; neckline {fmt_num(neck, 2)} not broken yet ({(neck / price - 1) * 100:+.1f}% away)'
                 if _ok(tgt) and tgt > 0:
                     det += f'; measured target ≈ {fmt_num(tgt, 2)} if it breaks'
                 add({"name": p["name"], "kind": p["kind"], "detail": det, "ago": ago, "conf": p["conf"],
-                     "type": "chart"}, 0.85, ago, 30, "chart-" + p["kind"])
+                     "type": "chart"}, 0.85 if strict else 0.75, ago, 30 if strict else 45, "chart-" + p["kind"],
+                    1 if strict else 2)
     except Exception:
         pass
     for osc, lab in ((r_, "RSI"), (ml, "MACD")):
         try:
+            seen = set()
             for x in divergences(d, osc, limit=8):
-                if x["kind"] not in ("reg_bull", "reg_bear"):
-                    continue                # versteckte Divergenzen sind kein „herausstechendes“ Muster
                 ago = n - 1 - int(x["i2"])
-                if ago > 12:
+                reg = x["kind"] in ("reg_bull", "reg_bear")
+                # v5.73: regulär ≤ 12 Sitzungen = Stufe 1; regulär ≤ 20 oder versteckt ≤ 12 nur für Platz 2
+                if ago > (20 if reg else 12) or ("reg" if reg else "hid") in seen:
                     continue
+                seen.add("reg" if reg else "hid")
                 nm_, side_ = DIV_KINDS[x["kind"]]
-                pr, ov = ("lower low", "higher low") if side_ == "bull" else ("higher high", "lower high")
+                if reg:
+                    pr, ov = ("lower low", "higher low") if side_ == "bull" else ("higher high", "lower high")
+                else:
+                    pr, ov = ("higher low", "lower low") if side_ == "bull" else ("lower high", "higher high")
                 fo = "%.0f" if lab == "RSI" else "%.2f"
                 det = (f'price made a {pr} ({fmt_num(x["p1"], 2)} → {fmt_num(x["p2"], 2)}) while {lab} made a {ov} '
-                       f'({fo % x["o1"]} → {fo % x["o2"]}), {dt(x["i1"])} → {dt(x["i2"])}')
+                       f'({fo % x["o1"]} → {fo % x["o2"]}), {dt(x["i1"])} → {dt(x["i2"])}'
+                       + ("" if reg else " — trend-continuation signal"))
+                strict = reg and ago <= 12
                 add({"name": f"{nm_} ({lab})", "kind": side_, "detail": det, "ago": ago, "conf": 0.66,
-                     "type": "div"}, 0.75, ago, 12, "div")
-                break
+                     "type": "div"}, 0.75 if reg else 0.62, ago, 12 if strict else 20, "div", 1 if strict else 2)
         except Exception:
             pass
     try:
-        for cp in candle_patterns(d, lookback=2):
-            if cp.get("bars", 1) < 2 or cp["ago"] > 1:
-                continue                    # nur frische Mehr-Kerzen-Muster (Stern, Engulfing …)
+        for cp in candle_patterns(d, lookback=3):
+            multi = cp.get("bars", 1) >= 2
+            if cp["ago"] > (2 if multi else 1):
+                continue                    # Stufe 1: frische Mehr-Kerzen-Muster (Stern, Engulfing …)
+            strict = multi and cp["ago"] <= 1
+            when = {0: " (today)", 1: " (yesterday)"}.get(cp["ago"], f' ({cp["ago"]} sessions ago)')
             add({"name": f'{cp["name"]} candle', "kind": cp["kind"],
-                 "detail": f'{cp["bars"]}-candle pattern completed {dt(cp["i"])}'
-                           + (" (today)" if cp["ago"] == 0 else " (yesterday)"),
-                 "ago": cp["ago"], "conf": 0.55, "type": "candle"}, 0.7, cp["ago"] * 2, 2, "candle")
+                 "detail": (f'{cp["bars"]}-candle' if multi else "single-candle") + f' pattern completed {dt(cp["i"])}'
+                           + when,
+                 "ago": cp["ago"], "conf": 0.55, "type": "candle"}, 0.7 if multi else 0.58, cp["ago"] * 2,
+                2 if strict else 4, "candle", 1 if strict else 2)
     except Exception:
         pass
-    if cross_ago is not None and cross_ago <= 15 and golden is not None:
+    if cross_ago is not None and cross_ago <= 30 and golden is not None:
         v50, v200 = _last(s50), _last(s200)
         add({"name": "Golden cross" if golden else "Death cross", "kind": "bull" if golden else "bear",
              "detail": f'SMA 50 crossed {"above" if golden else "below"} SMA 200 {cross_ago} sessions ago '
                        f'(now {fmt_num(v50, 2)} vs {fmt_num(v200, 2)})',
-             "ago": int(cross_ago), "conf": 0.62, "type": "cross"}, 0.8, cross_ago, 15, "cross")
+             "ago": int(cross_ago), "conf": 0.62, "type": "cross"}, 0.8, cross_ago, 15 if cross_ago <= 15 else 30,
+            "cross", 1 if cross_ago <= 15 else 2)
     if retest and retest.get("status") == "held" and retest.get("rt") is not None:
         ago = n - 1 - int(retest["rt"])
-        if ago <= 20:
+        if ago <= 40:
             up = retest.get("dir") == "up"
             add({"name": "Breakout and retest" if up else "Breakdown and retest", "kind": "bull" if up else "bear",
                  "detail": f'{"broke above" if up else "fell below"} {fmt_num(retest["lo"], 2)}–{fmt_num(retest["hi"], 2)}'
                            + (f' on {dt(retest["b"])}' if retest.get("b") is not None else "")
                            + f', came back to the zone on {dt(retest["rt"])} and '
                            + ("held — old resistance now support" if up else "was rejected — old support now resistance"),
-                 "ago": ago, "conf": 0.64, "type": "retest"}, 0.9, ago, 20, "retest")
+                 "ago": ago, "conf": 0.64, "type": "retest"}, 0.9, ago, 20 if ago <= 20 else 40, "retest",
+                1 if ago <= 20 else 2)
     cands.sort(key=lambda x: (-x["score"], x["ago"]))
     out, fams = [], set()
-    for x in cands:
-        if x["score"] < _PAT_MIN or x["fam"] in fams:
+    for x in cands:                     # Platz 1 (und 2): nur Stufe 1 mit voller Mindest-Punktzahl
+        if x["tier"] != 1 or x["score"] < _PAT_MIN or x["fam"] in fams:
             continue
         fams.add(x["fam"])
-        out.append({k: v for k, v in x.items() if k != "fam"})
+        out.append(x)
         if len(out) >= int(max_n):
             break
-    return out
+    if out and len(out) < int(max_n):   # v5.73 (Besitzer): zweites passendes Muster, wenn es eines gibt
+        for x in cands:
+            if x in out or x["fam"] in fams or x["score"] < _PAT_MIN2:
+                continue
+            fams.add(x["fam"])
+            out.append(x)
+            if len(out) >= int(max_n):
+                break
+    return [{k: v for k, v in x.items() if k not in ("fam", "tier")} for x in out]
 
 
 _PAT_MIN = 0.36     # v5.71: Mindest-Punktzahl für „Patterns spotted“ (darunter wird nichts gezeigt)
+_PAT_MIN2 = 0.24    # v5.73: Mindest-Punktzahl für ein zweites Muster neben einem starken ersten
 
 
 def chart_read(df, bench=None):

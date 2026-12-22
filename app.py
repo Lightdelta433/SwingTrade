@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.72"
+APP_VERSION = "5.73"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -3365,8 +3365,9 @@ def render_chart_panel(sym):
           f'<span class="muted">{esc(ch.LOOKBACKS[ch.norm_lb(lb)]["name"])} · {candle_label(tf, intr)}</span></div>'
           f'<div class="muted small">wheel: zoom in / out · right-click or ＋− buttons: zoom out · '
           f'drag: pan (also up / down) · ▲ ▼ · ↑ ↓ or Shift + wheel: scroll up / down · trackpad: two fingers · '
-          f'double-click the candles: candle colours · drag the grip between chart and Volume / RSI: resize · '
-          f'double-click the grip or the indicator area: hide it (tap ▴ to show it again) · T tool on the left: '
+          f'double-click the candles: candle colours · drag the top edge of an indicator (Volume, RSI, MACD …): '
+          f'resize just that one · double-click an inner edge: equal sizes again · double-click the top grip or the '
+          f'indicator area: hide it (tap ▴ to show it again) · T tool on the left: '
           f'text and notes · click a drawing: colour · “Fullscreen” stays until you close it with its button · '
           f'the value legend (OHLC, averages) can be switched on in the indicator menu.</div>')
     fired = ch.check_alerts(ss.alerts.get(sym, []), daily)
@@ -12071,9 +12072,22 @@ ENTRY_CSS = ("<style>"
              ".entry-bg{position:fixed;inset:0;z-index:0;pointer-events:none}"
              ".entry-bg svg{width:100%;height:100%;opacity:.17}"
              + _ecss("", "position:relative;z-index:2;background:rgba(15,21,30,.88);border:1px solid #1E2838;"
-                         "border-radius:18px;padding:44px 40px 30px;gap:14px;margin-top:9vh;"
+                         "border-radius:18px;padding:30px 36px 20px;gap:10px;margin-top:14px;"
                          "font-family:Inter,'Helvetica Neue',Arial,sans-serif;box-shadow:0 24px 60px rgba(0,0,0,.35)")
-             + ".entry-head{display:flex;flex-direction:column;align-items:center;gap:18px;margin-bottom:10px}"
+             # v5.73 (Besitzer): Startseite = eine Bildschirmhöhe — Karte mittig im freien Raum, Fußzeile (Imprint,
+             # Disclaimer, Data & Privacy, ©-Zeile) beim Öffnen vollständig sichtbar; bei zu wenig Höhe wird gescrollt
+             + '[data-testid="stMainBlockContainer"]{padding-bottom:0 !important;min-height:100dvh;display:flex;'
+               'flex-direction:column}'
+               '[data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]{flex:1 1 auto;gap:0 !important}'
+               '[data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]>[data-testid="stLayoutWrapper"]'
+               '{margin:auto 0}'
+               '[data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]>[data-testid="stElementContainer"]'
+               ':has(.pfoot-entry){margin-top:14px}'
+               # unsichtbarer Skript-Rahmen (Autofill-Hilfe, Höhe 0) — aus dem Fluss, läuft aber weiter
+               '[data-testid="stElementContainer"][height="0px"]:has(>[data-testid="stIFrame"]),'
+               '[data-testid="stElementContainer"]:has(>iframe[height="0"]){position:absolute;'
+               'width:0;height:0;overflow:hidden}'
+             + ".entry-head{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:4px}"
              ".entry-head h1{margin:0;padding:0;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;"
              "line-height:1;letter-spacing:.22em;text-transform:uppercase;color:#E6EAF0}"
              ".entry-head p{margin:0;font-size:14px;color:#94A3B8}"
@@ -12082,16 +12096,21 @@ ENTRY_CSS = ("<style>"
              + _ecss(' [data-baseweb="input"]', "background:#0C131C !important;border-color:#243042 !important;"
                                                 "border-radius:10px !important")
              + _ecss(' [data-baseweb="base-input"]', "background:#0C131C !important")
-             + _ecss(" input", "height:46px;font-size:15px;color:#E6EAF0 !important;background:#0C131C !important;"
+             + _ecss(" input", "height:42px;font-size:15px;color:#E6EAF0 !important;background:#0C131C !important;"
                                "font-family:Inter,sans-serif")
              + _ecss(" input::placeholder", "color:#8A99AD")
              + _ecss(' [data-testid="stCheckbox"] p', "font-size:13px;color:#B9C4D2 !important")
              + _ecss(' [data-testid="stFormSubmitButton"] button',
-                     "width:100%;min-height:48px;border-radius:10px;border:0 !important;background:#3DDC97 !important;"
-                     "color:#04150E !important;font-weight:600;font-size:15px;margin-top:6px")
+                     "width:100%;min-height:44px;border-radius:10px;border:0 !important;background:#3DDC97 !important;"
+                     "color:#04150E !important;font-weight:600;font-size:15px;margin-top:4px")
              + _ecss(' [data-testid="stFormSubmitButton"] button p', "color:#04150E !important;font-weight:600")
              + _ecss(' [data-testid="stFormSubmitButton"] button:hover', "background:#62E6AE !important")
-             + "@media (max-width:640px){" + _ecss("", "padding:32px 22px 24px !important;margin-top:3vh !important") + "}"
+             + "@media (max-width:640px){" + _ecss("", "padding:26px 20px 18px !important;margin-top:10px !important") + "}"
+             # v5.73: niedrige Fenster (Laptop mit viel Browser-Leiste) — etwas enger, damit die Fußzeile sichtbar bleibt
+             + "@media (max-height:720px) and (min-width:641px){"
+             + _ecss("", "padding:24px 36px 14px !important;margin-top:8px !important;gap:8px !important")
+             + ".entry-head{gap:9px !important}.elogo{transform:scale(.86);margin:-4px auto !important}"
+             + _ecss(" input", "height:40px !important") + "}"
              + ".entry-msg{font-size:13px;border:1px solid;border-radius:10px;padding:9px 12px;margin:2px 0 4px 0;"
                "background:rgba(255,255,255,.02)}"
                ".entry-code{font-family:ui-monospace,monospace;font-size:22px;font-weight:700;letter-spacing:.12em;"
@@ -12105,14 +12124,19 @@ ENTRY_CSS = ("<style>"
              + _ecss(' [data-testid="stExpander"] details', "background:#0C131C !important;border-color:#243042 !important")
              + _ecss(' [data-testid="stExpander"] summary p', "color:#B9C4D2 !important;font-size:13px")
              + ".entry-foot{text-align:center;font-size:13px;color:#94A3B8;margin-top:4px}"
-             ".pfoot-entry{position:relative;z-index:2;max-width:1100px;margin:38px auto 0 auto;display:grid;"
-             "grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 28px;font-size:11.5px;line-height:1.5;"
-             "color:#7B8798;border-top:1px solid #1E2838;padding:16px 18px 20px 18px;"
+             # v5.73: Fußzeile breiter (weniger Zeilen je Spalte), kompakter, mit dunklem Verlauf für die Lesbarkeit
+             # über dem bewegten Hintergrund; über die Seitenränder des Inhalts hinaus mittig im Fenster
+             ".pfoot-entry{position:relative;z-index:2;width:min(1240px,calc(100vw - 40px));max-width:none;"
+             "margin:0 0 0 50%;transform:translateX(-50%);display:grid;"
+             "grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 26px;font-size:11px;line-height:1.42;"
+             "color:#8592A4;border-top:1px solid #1E2838;padding:12px 16px 12px 16px;box-sizing:border-box;"
+             "background:linear-gradient(180deg,rgba(10,14,20,.55),rgba(10,14,20,.9) 30%);"
              "font-family:Inter,'Helvetica Neue',Arial,sans-serif}"
-             ".pfoot-entry h4{margin:0 0 4px 0;font-size:11.5px;font-weight:600;letter-spacing:.06em;"
-             "text-transform:uppercase;color:#B9C4D2}"
+             ".pfoot-entry h4{margin:0 0 3px 0;padding:0 !important;font-size:11px;font-weight:600;letter-spacing:.06em;"
+             "text-transform:uppercase;color:#B9C4D2;line-height:1.4}"
+             "@media (max-width:760px){.pfoot-entry{grid-template-columns:1fr}}"
              ".pfoot-entry a{color:#3DDC97;text-decoration:none}"
-             ".pfoot-entry .pf-copy{grid-column:1/-1;border-top:1px solid #1E2838;padding-top:8px;font-size:11px}"
+             ".pfoot-entry .pf-copy{grid-column:1/-1;border-top:1px solid #1E2838;padding-top:7px;font-size:11px}"
              ".entry-foot b{color:#3DDC97;font-weight:600}"
              "</style>")
 
@@ -12124,7 +12148,7 @@ _ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
 #   innen und der weiche Glow bleiben (Glow ohne Skalierung, nur ruhige Deckkraft)
 ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i>'
                    '<i class="eshine"></i>'
-                   '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
+                   '<svg viewBox="0 0 56 56" width="60" height="60" fill="none" aria-hidden="true">'
                    '<circle cx="28" cy="28" r="26" stroke="#1F5F49" stroke-width="1.5"></circle>'
                    f'<path class="ekb" d="{_ENTRY_EKG}" stroke="#10E39A" stroke-width="2.8" stroke-linecap="round" '
                    'stroke-linejoin="round"></path>'
@@ -12135,7 +12159,7 @@ ENTRY_ANIM_CSS = (
     "<style>"
     ".entry-head{width:100%;align-items:center !important;text-align:center}"
     ".entry-head h1,.entry-head p{width:100%;text-align:center}"
-    ".elogo{position:relative;width:72px;height:72px;display:grid;place-items:center;margin:0 auto}"
+    ".elogo{position:relative;width:60px;height:60px;display:grid;place-items:center;margin:0 auto}"
     ".elogo svg{position:relative;z-index:1;display:block}"
     ".elogo .ekb{filter:drop-shadow(0 0 3px rgba(16,227,154,.85)) drop-shadow(0 0 8px rgba(16,185,129,.55))}"
     ".elogo i{position:absolute;inset:0;border-radius:50%;pointer-events:none}"
@@ -12155,7 +12179,36 @@ ENTRY_ANIM_CSS = (
     "div.entry-head h1{background:linear-gradient(100deg,#0FB37E 0%,#2BDB98 34%,#CFFBEA 50%,#2BDB98 66%,#0FB37E 100%);"
     "background-size:260% 100%;background-position:50% 0;-webkit-background-clip:text;background-clip:text;"
     "color:transparent !important;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 12px rgba(16,227,154,.22))}"
-    ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}"
+    ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none}"
+    # v5.73 (Besitzer: spürbar lebendiger, ruhig): großer EKG-Puls, goldene Zweitlinie, pulsierende Kurspunkte mit
+    # Ring-Wellen, aufsteigende Funken, atmende Volumenbalken — nur transform / opacity bzw. ein Strich-Versatz
+    ".entry-bg svg{position:absolute;inset:0;opacity:.26 !important}"
+    ".entry-bg svg.eb-pulse{opacity:.62 !important}"
+    ".entry-bg .eb-dots{position:absolute;inset:0;pointer-events:none}"
+    ".entry-bg .eb-dot{position:absolute;width:0;height:0}"
+    ".entry-bg .eb-dot b,.entry-bg .eb-dot::before,.entry-bg .eb-dot::after{content:'';position:absolute;left:-5px;"
+    "top:-5px;width:10px;height:10px;border-radius:50%;background:var(--c)}"
+    ".entry-bg .eb-dot b{box-shadow:0 0 10px 3px var(--c);opacity:.75}"
+    ".entry-bg .eb-dot::before,.entry-bg .eb-dot::after{background:none;border:1.5px solid var(--c);opacity:0;"
+    "box-sizing:border-box}"
+    ".entry-bg .eb-sp{position:absolute;bottom:-12px;width:4px;height:4px;border-radius:50%;background:var(--c);"
+    "box-shadow:0 0 6px 1px var(--c);opacity:0}"
+    "@media (prefers-reduced-motion:no-preference){"
+    ".entry-bg .eb-ekgrun{opacity:.95;stroke-dasharray:8 92;animation:ebrun 7s linear infinite}"
+    ".entry-bg .eb-gold{animation:ebscroll 56s linear infinite}"
+    ".entry-bg .eb-b1{animation:ebbar 6s ease-in-out infinite}"
+    ".entry-bg .eb-b2{animation:ebbar 6s ease-in-out -3s infinite}"
+    ".entry-bg .eb-dots{animation:ebfloat2 14s ease-in-out infinite}"
+    ".entry-bg .eb-dot b{animation:ebcore 3.2s ease-in-out var(--d) infinite}"
+    ".entry-bg .eb-dot::before{animation:ebring 3.2s cubic-bezier(.2,.6,.3,1) var(--d) infinite}"
+    ".entry-bg .eb-dot::after{animation:ebring 3.2s cubic-bezier(.2,.6,.3,1) calc(var(--d) + 1.1s) infinite}"
+    ".entry-bg .eb-sp{animation:ebspark var(--t) linear var(--d) infinite}}"
+    "@keyframes ebbar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.22)}}"
+    "@keyframes ebfloat2{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.556vh)}}"
+    "@keyframes ebcore{0%,100%{opacity:.55;transform:scale(.85)}45%{opacity:1;transform:scale(1.15)}}"
+    "@keyframes ebring{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(4.2)}}"
+    "@keyframes ebspark{0%{opacity:0;transform:translateY(0)}12%{opacity:.85}70%{opacity:.5}"
+    "100%{opacity:0;transform:translateY(-62vh)}}"
     ".entry-bg .eb-o1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:radial-gradient(circle closest-side,"
     "rgba(16,185,129,.16),rgba(16,185,129,0))}"
     ".entry-bg .eb-o2{width:44vw;height:44vw;right:-10vw;bottom:-16vw;background:radial-gradient(circle closest-side,"
@@ -12198,29 +12251,69 @@ def _eb_wave(i, n=48):
     return 600 - 70 * math.sin(2 * t) - 38 * math.sin(5 * t + 1.0) - 20 * math.sin(11 * t + 2.0) - 9 * math.sin(19 * t)
 
 
+def _eb_gold(i, n=48):
+    """v5.73: zweite, ruhigere Linie (Gold) — ebenfalls periodisch für das endlose Laufen."""
+    t = 2 * math.pi * i / n
+    return 470 - 46 * math.sin(t + 0.6) - 26 * math.sin(3 * t + 2.1) - 12 * math.sin(7 * t + 0.4)
+
+
+def _eb_ekg(y=214, n=6):
+    """v5.73: großer EKG-Puls quer durch den Hintergrund (je 240 Einheiten ein Schlag)."""
+    d = [f"M0 {y}"]
+    for k in range(n):
+        x = k * 240
+        d.append(f"L{x + 96} {y} L{x + 108} {y - 14} L{x + 118} {y + 8} L{x + 130} {y - 58} L{x + 143} {y + 26} "
+                 f"L{x + 156} {y} L{x + 176} {y - 9} L{x + 192} {y} L{x + 240} {y}")
+    return " ".join(d)
+
+
+# v5.73: pulsierende Kurspunkte auf der Hauptlinie (x, y im 1440 × 900-Raster, Farbe, Versatz) und Funken
+_EB_DOTS = ((420, 540, ENTRY_ACC, "0s"), (780, 450, "#D9B877", "-1.1s"), (1140, 350, ENTRY_ACC, "-2.2s"),
+            (1320, 344, "#D9B877", "-0.5s"))
+_EB_SPARKS = ((4, "#3DDC97", 13, -2), (9, "#D9B877", 17, -9), (15, "#3DDC97", 15, -5), (22, "#3DDC97", 19, -13),
+              (71, "#D9B877", 16, -4), (77, "#3DDC97", 14, -11), (84, "#3DDC97", 18, -7), (90, "#D9B877", 15, -1),
+              (96, "#3DDC97", 17, -14), (34, "#D9B877", 21, -16), (63, "#3DDC97", 20, -3))
+
+
 def _entry_bg():
     """v5.47 (Besitzer): lebendiger Hintergrund — Volumenbalken und eine Live-Kurslinie laufen endlos nach links
     weiter (zwei Kopien, dikişsiz), die große Aufwärtslinie schwebt mit Lichtpunkt, zwei weiche Licht-Orbs geben
-    Tiefe. Nur CSS-Transform, keine Reruns; prefers-reduced-motion = still."""
+    Tiefe. v5.73: dazu ein durchlaufender EKG-Puls, eine goldene Zweitlinie, atmende Balken, pulsierende Kurspunkte
+    mit Ring-Wellen und aufsteigende Funken in Mint / Gold. Nur CSS, keine Reruns; prefers-reduced-motion = still."""
     grid_h = "".join(f'<line x1="0" y1="{y}" x2="1440" y2="{y}"></line>' for y in (250, 370, 490, 610, 730))
     grid_v = "".join(f'<line x1="{x}" y1="0" x2="{x}" y2="900"></line>' for x in (240, 480, 720, 960, 1200))
     hs = [820, 800, 828, 788, 812, 776, 818, 796, 824, 782, 806, 830, 790, 814, 772, 810, 826, 786, 804, 822, 780, 808,
           768, 798]
-    bars = "".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
-                   for k in (0, 1) for i, y in enumerate(hs))
+    bars = ["".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
+                    for k in (0, 1) for i, y in enumerate(hs) if i % 2 == par) for par in (0, 1)]
     pts = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_wave(j):.1f}" for j in range(97))
+    gold = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_gold(j):.1f}" for j in range(97))
+    ekg = _eb_ekg()
+    dots = "".join(f'<i class="eb-dot" style="left:{x / 14.4:.2f}%;top:{y / 9:.2f}%;--c:{c};--d:{d}"><b></b></i>'
+                   for x, y, c, d in _EB_DOTS)
+    sparks = "".join(f'<i class="eb-sp" style="left:{x}%;--c:{c};--t:{t}s;--d:{d}s"></i>' for x, c, t, d in _EB_SPARKS)
     return (f'<div class="entry-bg"><i class="eb-orb eb-o1"></i><i class="eb-orb eb-o2"></i><i class="eb-beam"></i>'
             f'<svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g stroke="#3C4A5E" stroke-width="1">{grid_h}</g><g stroke="#2F3C4D" stroke-width="1">{grid_v}</g>'
-            f'<g fill="#55657B" class="eb-bars">{bars}</g>'
+            f'<g fill="#5B6C84" class="eb-bars"><g class="eb-b1" style="transform-box:fill-box;transform-origin:50% 100%">'
+            f'{bars[0]}</g><g class="eb-b2" style="transform-box:fill-box;transform-origin:50% 100%">{bars[1]}</g></g>'
             f'<g class="eb-tick"><path d="{pts}" fill="none" stroke="#10B981" stroke-width="1.6" opacity=".35" '
-            f'stroke-linejoin="round"></path></g><g class="eb-line">'
+            f'stroke-linejoin="round"></path></g>'
+            f'<g class="eb-line">'
             f'<path class="eb-area" d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
+            f'<path d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="10" opacity=".12" '
+            f'stroke-linejoin="round"></path>'
             f'<path class="eb-main" d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" '
             f'stroke-linejoin="round"></path>'
             f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#A7F3D0" stroke-width="4" '
             f'stroke-linecap="round" stroke-linejoin="round" opacity=".9"></path></g>'
-            f'</svg></div>')
+            f'</svg><svg class="eb-pulse" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
+            f'<g class="eb-gold"><path d="{gold}" fill="none" stroke="#D9B877" stroke-width="1.5" opacity=".42" '
+            f'stroke-linejoin="round"></path></g>'
+            f'<path d="{ekg}" fill="none" stroke="{ENTRY_ACC}" stroke-width="1.3" opacity=".3" stroke-linejoin="round">'
+            f'</path><path class="eb-ekgrun" pathLength="100" d="{ekg}" fill="none" stroke="#B8F5DA" stroke-width="2.4" '
+            f'stroke-linecap="round" stroke-linejoin="round" opacity="0"></path>'
+            f'</svg><div class="eb-dots">{dots}</div>{sparks}</div>')
 
 
 # ----------------------------------------------------------------------
@@ -14418,8 +14511,12 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
         c3 += ('<div class="sb-bb" style="--b:rgba(251,113,133,.08);--l:rgba(251,113,133,.28)">'
                '<div class="sb-eyb" style="color:#FDA4AF">Bear case</div>'
                + "".join(f'<div class="sb-txt">• {esc(x)}</div>' for x in bear[:3]) + '</div>')
-    # v5.72 (Besitzer): „Fire“-Reihe mit den prägnantesten aktuellen Signalen, darunter „What to watch“ (nicht mehr
-    # unten angeheftet) und ein abgegrenzter Block „Outlook by horizon“ (kurz / mittel / lang) im freien Platz
+    # v5.73 (Besitzer): „What to watch“ vor „🔥 In focus“; „Outlook by horizon“ entfernt — die drei Karten enden bündig
+    if watch:
+        c3 += ('<div class="sb-bb" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
+               '<div class="sb-eyb" style="color:#F5B544;margin-bottom:6px">What to watch</div><div style="display:flex;'
+               'flex-wrap:wrap;gap:6px">' + "".join(f'<span class="sb-pill sb-pill-o">{esc(x)}</span>' for x in watch)
+               + '</div></div>')
     focus = en.brief_focus(tech, sb.get("ei"), news, sb.get("si"), d.get("last"))
     if focus:
         tc = {"bull": "#34D399", "bear": "#F87171"}
@@ -14427,31 +14524,7 @@ def _sb_overview(sym, nm, d, sb, lvl, news):
                '<div style="display:flex;flex-wrap:wrap;gap:6px">'
                + "".join(f'<span class="sb-fchip"><i style="background:{tc.get(t_, "#FB923C")}"></i>{esc(x)}</span>'
                          for x, t_ in focus) + '</div></div>')
-    if watch:
-        c3 += ('<div class="sb-bb" style="--b:rgba(245,181,68,.08);--l:rgba(245,181,68,.28)">'
-               '<div class="sb-eyb" style="color:#F5B544;margin-bottom:6px">What to watch</div><div style="display:flex;'
-               'flex-wrap:wrap;gap:6px">' + "".join(f'<span class="sb-pill sb-pill-o">{esc(x)}</span>' for x in watch)
-               + '</div></div>')
-    hz = en.brief_horizon(tech, traits, gr, sb.get("an"), sb.get("ei"), sb.get("fair"), d.get("last"))
-    if hz:
-        hc = {"short": "#67E8F9", "mid": "#8FB0FF", "long": "#C4B5FD"}
-        lc = {"positive": ("#34D399", "rgba(52,211,153,.14)", "Leaning positive"),
-              "negative": ("#F87171", "rgba(248,113,113,.14)", "Leaning negative"),
-              "mixed": ("#F5B544", "rgba(245,181,68,.14)", "Mixed")}
-        sp = {"short": "weeks", "mid": "3–12 months", "long": "years"}
-
-        def _cap(x):
-            return x[:1].upper() + x[1:]
-        c3 += ('<div class="sb-hz"><div class="sb-eyb" style="color:#ECEEF1">Outlook by horizon</div>'
-               '<div class="sb-k" style="margin-top:1px">What the data shows today · not a forecast</div>'
-               + "".join(f'<div class="sb-hzc" style="--hc:{hc[h_["key"]]}"><div class="sb-hzh"><b style="color:'
-                         f'{hc[h_["key"]]}">{esc(h_["label"])}</b><span class="sb-k">· {sp[h_["key"]]}</span>'
-                         f'<span class="sb-hzl" style="color:{lc[h_["lean"]][0]}"><i style="background:'
-                         f'{lc[h_["lean"]][0]}"></i>{lc[h_["lean"]][2]}</span></div>'
-                         f'<div class="sb-txt" style="font-size:13px;line-height:1.45;margin-top:2px">'
-                         f'{esc(_cap(" · ".join(h_["points"][:4])))}</div></div>' for h_ in hz)
-               + '</div>')
-    cards = [x for x in (c1 if rows else "", c2, c3 if (bull or bear or watch or focus or hz) else "") if x]
+    cards = [x for x in (c1 if rows else "", c2, c3 if (bull or bear or watch or focus) else "") if x]
     if cards:
         H(f'<div class="sb-g3{" sb-ov" if len(cards) == 3 else ""}">' + "".join(_sb_card(x) for x in cards) + '</div>')
     # --- Was die Firma verkauft
@@ -14972,15 +15045,16 @@ def _sb_tech(sym, d, sb, lvl):
                     + (f'<div class="sb-k" style="font-size:12.5px;line-height:1.45;margin-top:2px;color:#A3ABB8">'
                        f'{esc(p_["detail"])}</div>' if p_.get("detail") else "") + '</div></div>'
                     for p_ in pats)
-                H(f'<div class="sb-alert" style="align-items:flex-start;flex-direction:column;gap:8px">'
-                  f'<div style="display:flex;align-items:center;gap:10px">{_sbi("alert", WARN, 20)}<b style="color:{WARN}">'
-                  f'Pattern{"s" if len(pats) > 1 else ""} spotted · {len(pats)}</b>'
+                # v5.73 (Besitzer): Block füllt die Karte bis zur Kante und endet mit der rechten Spalte (sb-patbox)
+                H(f'<div class="sb-alert sb-patbox" style="align-items:flex-start;flex-direction:column;gap:8px">'
+                  f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">{_sbi("alert", WARN, 20)}'
+                  f'<b style="color:{WARN}">Pattern{"s" if len(pats) > 1 else ""} spotted · {len(pats)}</b>'
                   + (f'<span class="sb-k">{nb} bullish · {nr} bearish — {lean}</span>' if lean else "")
-                  + f'</div>{body_}<div class="sb-k" style="font-size:11.5px">Only the strongest current patterns (max 2) · '
-                    f'ranked by type, clarity and recency; failed or finished ones are left out · targets = pattern height '
-                    f'from the neckline · not a forecast</div></div>')
+                  + f'</div>{body_}<div class="sb-k sb-patnote" style="font-size:11.5px">Only the strongest current '
+                    f'patterns (max 2) · ranked by type, clarity and recency; failed or finished ones are left out · '
+                    f'targets = pattern height from the neckline · not a forecast</div></div>')
             elif "patterns" in tech:
-                H('<div class="sb-k" style="margin-top:10px;padding:10px 12px;border:1px solid #22262D;border-radius:12px">'
+                H('<div class="sb-k sb-patbox" style="padding:10px 12px;border:1px solid #22262D;border-radius:12px">'
                   'No standout chart pattern right now — Pulse only shows clear, still-valid patterns.</div>')
     with c2:
         rows = ""
@@ -15579,18 +15653,12 @@ _SB_CSS = """<style>
 .sb-bar{display:flex;gap:4px}.sb-bar span{flex:1;height:5px;border-radius:3px;background:#22262D}
 .sb-bb{background:var(--b);border:1px solid var(--l);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .sb-bb .sb-txt{margin-top:3px}
-/* v5.72: „🔥 In focus“ (Feuer-Verlauf) und „Outlook by horizon“ (kurz / mittel / lang, klar abgegrenzt) */
+/* v5.72: „🔥 In focus“ (Feuer-Verlauf) · v5.73: letzter Block ohne Abstand nach unten (Karten enden bündig) */
 .sb-fire{--b:linear-gradient(135deg,rgba(251,146,60,.12),rgba(239,68,68,.07));--l:rgba(251,146,60,.34);background:var(--b)}
 .sb-fchip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:999px;font-size:12.5px;
   font-weight:600;color:#FDE7D3;background:rgba(251,146,60,.12);border:1px solid rgba(251,146,60,.38)}
 .sb-fchip i{width:7px;height:7px;border-radius:50%;flex:none}
-.sb-hz{border-top:1px solid #22262D;margin-top:4px;padding-top:12px}
-.sb-hzc{padding:8px 11px;border-radius:10px;background:#0C0D10;border:1px solid #1C1F25;
-  border-left:3px solid var(--hc);margin-top:8px;min-width:0}
-.sb-hzh{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
-.sb-hzh b{font-size:13.5px}
-.sb-hzl{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700}
-.sb-hzl i{width:7px;height:7px;border-radius:50%;flex:none}
+.sb-g3>.sb-card>.sb-bb:last-child{margin-bottom:0}
 .sb-mix{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
 .sb-prod{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;min-width:0}
 .sb-pic{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center}
@@ -15657,6 +15725,15 @@ a.sb-nt:hover{color:#9DB8FF!important}
 [data-testid="stHorizontalBlock"]:has(.st-key-sb_chartcard) [data-testid="stElementContainer"]:has(.sb-momcard) *:has(.sb-momcard){
   flex:1 1 auto;display:flex;flex-direction:column;width:100%}
 .sb-momcard{flex:1 1 auto}
+/* v5.73 (Besitzer): „Patterns spotted“ volle Breite und bis zur Unterkante der Chart-Karte — endet auf einer Höhe
+   mit der rechten Spalte (Momentum + Kennzahlen); der Hinweis sitzt unten */
+.st-key-sb_chartcard{display:flex!important;flex-direction:column}
+.st-key-sb_chartcard>[data-testid="stElementContainer"]:has(.sb-patbox),
+.st-key-sb_chartcard>[data-testid="stElementContainer"]:has(.sb-patbox) *:has(.sb-patbox){
+  flex:1 1 auto;display:flex;flex-direction:column;width:100%}
+.st-key-sb_chartcard [data-testid="stMarkdownContainer"]:has(.sb-patbox){margin-bottom:0!important}
+.sb-patbox{flex:1 1 auto;width:100%;box-sizing:border-box;white-space:normal}
+.sb-patnote{margin-top:auto;padding-top:4px}
 .st-key-sb_ai button{min-height:44px;border-radius:12px;font-weight:700}
 @media (max-width:760px){.sb-name{font-size:32px}.sb-price{font-size:32px}.sb-hero{padding:18px}}
 @media (max-width:1100px){
