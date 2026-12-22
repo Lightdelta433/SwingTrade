@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-DATA_VERSION = "5.72"
+DATA_VERSION = "5.73"
 
 try:
     import yfinance as yf

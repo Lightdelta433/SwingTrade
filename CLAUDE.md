@@ -449,6 +449,24 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Speed: `md._sflight` single flight for `get_sentiment` / `get_news_pulse`, social sources fetched in parallel,
   `get_market_pulse` runs both in parallel, brief prefetch includes them. `_NAV_JS` veils a company pick in `sb_q`
   (option click / Enter) like an internal link; `pulse_fx.js` VER 5.72 labels "Loading Stock Brief · SYM".
+- v5.73 (owner): chart indicator panes each have their own height — `S.paneUI.h` {pane id: share of plot height}
+  (localStorage `pulse-panes-v1`), `subHeights()` / `layout()`; dragging the top edge k of indicator k (`sepAt`,
+  `sepDrag`) changes only that pane, the price pane absorbs it (min `SUBMIN` 36 px, all panes ≤ `SUBMAX` 0.8); double tap
+  on the top grip (k = 0) hides the area, on an inner edge `resetPaneSizes`. The v5.72 `sub` total is only a fallback.
+  Stock Brief: "Outlook by horizon" removed (owner — do not bring it back; `en.brief_horizon` stays unused), "What to
+  watch" above "🔥 In focus", last `.sb-bb` without bottom margin. `_brief_patterns`: candidates carry `tier` 1 (strict
+  v5.71 rules) or 2 (wider: older / less close — triangles ≤ 25, formations broken ≤ 60 or unbroken ≤ 45 / 7 %, regular
+  divergences ≤ 20, hidden ≤ 12, single candles, crosses ≤ 30, retests ≤ 40); slot 1 only tier 1 ≥ `_PAT_MIN`, slot 2
+  any other family ≥ `_PAT_MIN2` 0.24 and only next to a first. Pattern block `.sb-patbox` fills the chart card
+  (flex chain on `.st-key-sb_chartcard`), note `.sb-patnote` at the bottom. Login: page is one viewport
+  (`stMainBlockContainer` min-height 100dvh, flex column, card wrapper `margin:auto 0`, footer last) so Imprint /
+  Disclaimer / Data & Privacy / © are visible on open (iPad 1106 × 722, laptop 1440 × 790, 1280 × 680 with the
+  `max-height:720px` compact rules); `.pfoot-entry` 3 fixed columns up to 1240 px wide, centred with translateX;
+  the zero-height autofill iframe container is taken out of the flow (position absolute, not hidden). Background:
+  `_entry_bg` adds the second SVG `.eb-pulse` (gold line `_eb_gold`, EKG `_eb_ekg` with running dash), HTML pulse
+  dots `_EB_DOTS` (core + two ring waves) and sparks `_EB_SPARKS`; bars breathe (`eb-b1` / `eb-b2`); only transform /
+  opacity / dash offset. BLS: `econ.fetch_bls` falls back to the FRED mirror (`BLS_GH`: PAYEMS, UNRATE,
+  CES0500000003 — added to `tools/fetch_us_data.py`) after BLS v1 and DBnomics.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
