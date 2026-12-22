@@ -6,6 +6,7 @@ Modüller
   data        fiyatlar (Yahoo veya yerel pickle), veri parmak izi
   strategies  sinyaller — engine.py ile birebir (Pulse botu ile aynı kurallar)
   paper       v1.8: Studien-Strategien nur im Lab (VIX ETN, ORB-Retest, VP-MACD, KAMA)
+  public      v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, Monatswechsel, Sektor-Trend, Allzeithoch)
   exits       çıkış motoru (strateji varsayılanı + stop / hedef / trailing / süre değişiklikleri)
   filters     piyasa rejimi (yalnız geçmiş veriyle) ve giriş filtreleri
   sim         bir çalıştırma: evren → veri → sinyal → filtre → çıkış → işlemler → kennzahlen → rejim → kontroller
@@ -15,4 +16,4 @@ Modüller
   store       kayıt (yerel klasör veya özel GitHub deposu [pulse_store]), ledger.csv, LAB_NOTES.md
   cli         Claude için komut satırı (python -m btlab.cli …)
 """
-BTLAB_VERSION = "1.8"
+BTLAB_VERSION = "1.9"

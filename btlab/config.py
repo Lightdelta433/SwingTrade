@@ -23,13 +23,23 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "orb_retest": ("Opening-range retest (Pineda 2026, intraday)", ("long", "short")),
     "vp_macd": ("VP-MACD · volume-price MACD + λ (Wang 2026)", ("long",)),
     "kama": ("KAMA z-score (Mariani 2025)", ("long", "short")),
+    # v1.9 — öffentlich getestete Strategien (btlab/public.py)
+    "rsi2": ("RSI(2) pullback (Connors)", ("long", "short")),
+    "double7": ("Double 7 (Connors)", ("long",)),
+    "ibs": ("Internal Bar Strength", ("long",)),
+    "turn_month": ("Turn of the month (McConnell & Xu)", ("long",)),
+    "sector_trend": ("Sector trend channels (Zarattini 2024)", ("long",)),
+    "ath_trend": ("All-time-high trend (Zarattini 2025)", ("long",)),
 }
 STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
-               "vix_etn", "orb_retest", "vp_macd", "kama")
+               "vix_etn", "orb_retest", "vp_macd", "kama",
+               "rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
              "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
-             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both"}
+             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both",
+             "rsi2": "long", "double7": "long", "ibs": "long", "turn_month": "long", "sector_trend": "long",
+             "ath_trend": "long"}
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -40,9 +50,10 @@ UNIVERSES = {
     "crypto": "Crypto majors (BTC, ETH, SOL, XRP, BNB)",
     "etf3": "Index ETFs (SPY, QQQ, DIA)",
     "qqq": "QQQ only",
+    "sectors": "Sector ETFs (29 SPDR sectors and industries)",
     "custom": "Custom list",
 }
-YEARS = (1, 2, 3, 5, 7, 10)
+YEARS = (1, 2, 3, 5, 7, 10, 15, 20, 25)      # v1.9: 15–25 Jahre für Index- / Sektor-ETFs (2008 dabei)
 HOLDOUT = (0, 10, 20, 30)
 DIRECTIONS = {"both": "Long + short", "long": "Long only", "short": "Short only"}
 ONOFF = {"off": "Off", "on": "On"}
@@ -261,6 +272,43 @@ PARAM_SPEC = {
            show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
         _n("z_out", "Exit when z crosses back to", -2.0, 2.0, 0.05, 0.0, show=[("mode", ("revert",))],
            help="Long: first close with z ≥ this value; short: z ≤ −value. Exit at the next open."),
+    ],
+    # ---- v1.9: öffentlich getestete Strategien — Standardwerte = veröffentlichte Regeln
+    "rsi2": [
+        _i("rsi_n", "RSI length", 2, 30, 1, 2),
+        _n("buy", "Buy when RSI is below", 1.0, 50.0, 1.0, 10.0),
+        _n("sell", "Short when RSI is above", 50.0, 99.0, 1.0, 90.0, help="Only used with Direction = short or both."),
+        _i("trend_n", "Trend average (days, 0 = off)", 0, 400, 5, 200, help="Longs only above it, shorts only below."),
+        _i("exit_n", "Exit average (days)", 2, 60, 1, 5, help="Long: first close above it. Exit at the next open."),
+    ],
+    "double7": [
+        _i("n", "N-day low (buy) / high (sell)", 2, 60, 1, 7),
+        _i("trend_n", "Trend average (days, 0 = off)", 0, 400, 5, 200),
+    ],
+    "ibs": [
+        _c("rule", "Rule", {"band": "Band — close far below the 10-day high, exit above yesterday's high",
+                            "plain": "Plain — buy a low IBS, sell a high IBS"}, "band"),
+        _n("ibs_band", "IBS below", 0.05, 1.0, 0.05, 0.30, show=[("rule", ("band",))]),
+        _n("k", "Band: high − k × average range", 0.5, 6.0, 0.25, 2.5, show=[("rule", ("band",))]),
+        _i("hi_n", "Band: high of the last N days", 2, 60, 1, 10, show=[("rule", ("band",))]),
+        _i("rng_n", "Band: average range (days)", 5, 100, 1, 25, show=[("rule", ("band",))]),
+        _n("ibs_in", "Buy when IBS is below", 0.05, 0.5, 0.05, 0.20, show=[("rule", ("plain",))]),
+        _n("ibs_out", "Sell when IBS is above", 0.5, 0.95, 0.05, 0.80, show=[("rule", ("plain",))]),
+        _i("trend_n", "Trend average (days, 0 = off)", 0, 400, 5, 0),
+    ],
+    "turn_month": [
+        _i("d_in", "Hold from the N-th last trading day", 1, 10, 1, 1, help="1 = the last trading day of the month."),
+        _i("d_out", "Until trading day N of the new month", 1, 10, 1, 3, help="Sold at the open after this day."),
+    ],
+    "sector_trend": [
+        _i("n_up", "Upper bands (days)", 5, 200, 5, 20),
+        _i("n_dn", "Lower bands (days)", 5, 300, 5, 40),
+        _n("k", "Keltner width (× 1.4 × average daily move)", 0.5, 6.0, 0.25, 2.0),
+    ],
+    "ath_trend": [
+        _n("k", "Trailing stop: high − k × ATR", 1.0, 20.0, 0.5, 10.0, help="Paper: 10; tested from 8 to 12."),
+        _i("atr_n", "ATR period (days)", 5, 200, 1, 42),
+        _n("min_px", "Min. price ($)", 0.0, 1000.0, 1.0, 10.0),
     ],
 }
 

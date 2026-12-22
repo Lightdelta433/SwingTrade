@@ -218,6 +218,24 @@ def _indicators(key, G, P, W, fl):
                                       "data": W.ser(-G.k_thr, 3)}],
                           "levels": [{"value": float(P.get("z_out", 0.0)), "color": "rgba(154,163,175,0.45)",
                                       "label": "exit"}]})
+    elif key == "rsi2":                             # v1.9
+        line("x_ma", f"SMA{P.get('exit_n', 5)} (exit)", G.x_ma, COL["amber"], 1.5)
+        panes.append({"id": "r2", "name": f"RSI({P.get('rsi_n', 2)}) — entry below {float(P.get('buy', 10)):g}",
+                      "series": [{"id": "r2_l", "name": "RSI", "type": "line", "color": COL["sky"], "data": W.ser(G.r, 1)}],
+                      "levels": [{"value": float(P.get("buy", 10)), "color": "rgba(46,189,133,0.7)", "label": "buy"}]})
+    elif key == "double7":
+        line("d7_h", f"{P.get('n', 7)}-day highest close (exit)", G.hi_n, COL["amber"], 1)
+        line("d7_l", f"{P.get('n', 7)}-day lowest close (entry)", G.lo_n, COL["sky"], 1)
+    elif key == "ibs":
+        if P.get("rule", "band") == "band":
+            line("ib_b", "Range band (entry below)", G.band, COL["sky"], 1.5)
+        lv_ = float(P.get("ibs_band", 0.3) if P.get("rule", "band") == "band" else P.get("ibs_in", 0.2))
+        panes.append({"id": "ib", "name": "Internal Bar Strength", "levels": [
+            {"value": lv_, "color": "rgba(46,189,133,0.7)", "label": "buy"}],
+            "series": [{"id": "ib_l", "name": "IBS", "type": "line", "color": COL["violet"], "data": W.ser(G.ib, 3)}]})
+    elif key == "sector_trend":
+        line("st_u", "Upper band (entry)", G.b_up, COL["sky"], 1.5)
+        line("st_d", "Lower band (stop input)", G.b_dn, COL["amber"], 1.5)
     elif key == "ai":
         line("ema21", "EMA21", G.ma("ema", 21), COL["sky"], 1)
         line("ema50", "EMA50", G.ma("ema", 50), COL["amber"], 1)
@@ -299,7 +317,7 @@ def build(rec, sym, trades, source, intraday=None):
     crypto = all(str(t).endswith("-USD") for t in used)
     end = pd.Timestamp(per["end"]).normalize()
     start = end - pd.DateOffset(years=int(cfg["years"]))
-    warm = start - pd.Timedelta(days=sim.WARMUP_DAYS)
+    warm = start - pd.Timedelta(days=sim.warm_days(key))
     idx_sym = "BTC-USD" if crypto else (uni.get("index") or "SPY")
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
         (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])

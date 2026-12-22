@@ -1,4 +1,4 @@
-# Pulse — Market Dashboard (Streamlit) · v5.74 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.74 · Backtest Lab v1.9
 
 ## Neu in v5.74 (Deutsch) — Startseite: Hintergrund wie vorher, grüne Linie mit mehr Puls
 
@@ -292,6 +292,34 @@ Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
 * **Secrets (Streamlit Cloud → Settings → Secrets):** `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` (jeder
   einzeln optional). Optional `GEMINI_MODEL`, `GROQ_MODEL`, `OPENROUTER_MODEL`, um ein Modell festzulegen. Schlüssel
   werden nie angezeigt oder geloggt; nur der Besitzer sieht in der Fußzeile, welcher Dienst bereit ist oder pausiert.
+
+## Neu in Backtest Lab v1.9 (Deutsch) — sechs öffentlich getestete Strategien
+
+**Dateien:** `btlab/public.py` (neu), `btlab/config.py`, `strategies.py`, `exits.py`, `sim.py`, `chartdata.py`,
+`universe.py`, `__init__.py`, `backtest_app.py`, `tools/fetch_btlab_data.py`, `tools/codemap.py`.
+
+Neu unter „Strategy“ (Standardwerte = veröffentlichte Regeln): RSI(2) und Double 7 (Connors), Internal Bar Strength,
+Turn of the month (McConnell & Xu, SSRN 917884), Sector trend channels (Zarattini & Antonacci 2024), All-time-high trend
+(Zarattini, Pagani & Wilcox 2025, SSRN 5084316). Neues Universum „Sector ETFs“, Lookback 15 / 20 / 25 Jahre.
+
+Einfacher Test, Dez. 2016 – Dez. 2024 (Hold-out ab Dez. 2024 versiegelt), Einstieg zur nächsten Eröffnung, ohne
+Dividenden; ETFs = SPY, QQQ, DIA mit 0,02 % Kosten je Seite, Aktien = S&P 500 mit 0,10 % je Seite:
+
+| Strategie | Trades | CAGR | Max. Drawdown | Sharpe | Trefferquote | Profit-Faktor |
+|---|---|---|---|---|---|---|
+| Kanal-Trend (Sektor-Regel) auf ETFs | 76 | 11,4 % | −19,9 % | 0,92 | 53 % | 2,78 |
+| Double 7 auf ETFs | 239 | 7,9 % | −13,9 % | 0,74 | 74 % | 1,97 |
+| IBS „Plain“ auf ETFs | 696 | 8,3 % | −22,1 % | 0,64 | 64 % | 1,56 |
+| RSI(2) auf ETFs | 205 | 4,4 % | −10,3 % | 0,60 | 71 % | 1,84 |
+| Monatswechsel auf ETFs | 288 | 3,9 % | −11,4 % | 0,50 | 62 % | 1,52 |
+| IBS „Band“ auf ETFs | 287 | 4,7 % | −26,1 % | 0,43 | 68 % | 1,46 |
+| Allzeithoch auf S&P 500 | 1.480 | 7,8 % | −36,0 % | 0,54 | 50 % | 2,20 |
+| RSI(2) auf S&P 500 | 23.297 | 1,2 % | −40,6 % | 0,15 | 62 % | 1,08 |
+| *Vergleich: Kaufen und Halten, SPY / QQQ / DIA gleich gewichtet* | – | 14,7 % | −33,0 % | 0,82 | – | – |
+| *Vergleich: Double Donchian auf ETFs* | 71 | 7,2 % | −21,7 % | 0,75 | 58 % | 2,62 |
+
+Mit den Standardkosten des Labs (0,15 % je Seite) bleiben auf ETFs nur der Kanal-Trend (10,2 %) und Double 7 (3,3 %)
+klar im Plus. Die Sektor-Regel ist auf echten Sektor-ETFs noch nicht getestet.
 
 ## Neu in Backtest Lab v1.8 (Deutsch) — vier Strategien aus den Studien
 

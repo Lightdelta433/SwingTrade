@@ -503,7 +503,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.8)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v1.9)
+- v1.9 (owner — "find published, already backtested strategies"): `btlab/public.py` `PubGen` (keys `strategies.PUBLIC`):
+  `rsi2`, `double7`, `ibs` (rule band / plain), `turn_month` (NYSE calendar from `month_pos`, no price look-ahead),
+  `sector_trend` (close-only Donchian / Keltner, stop = max lower band since entry), `ath_trend` (high − 10 × ATR42;
+  warm-up `sim.warm_days` 1830 days). Defaults = published rules. Exits via `close_exit` → reason "Rule" (`public.why`,
+  in `exits.RESUME`), trade chart shows `stop_at`. Form texts `public.NOTES`. Universe `sectors` (`universe.SECTORS`),
+  `YEARS` up to 25. ETF strategies need Costs ≈ 0.02 % per side; the default 0.15 % kills the short-term ones.
+  `tools/fetch_btlab_data.py` now also loads sector ETFs and ETF history since 1993 (Action not run yet).
 - v1.8 (owner — strategies from his studies, lab only, `btlab/paper.py` `PaperGen`): `vix_etn` (Zarattini, Mele & Aziz
   2025: eVRP = ^VIX − SPY 10-day vol, contango VIX < ^VIX3M; rules passive / evrp / boc / sized; `pair` chooses the ETNs
   and REPLACES the universe in `sim.run`; context via `paper.vix_ctx` in sim and chartdata; trade size `sg["size"]` →
