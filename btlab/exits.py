@@ -180,6 +180,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             lv_ = stop if cstop is None else cstop
             if lv_ is not None and not np.isfinite(lv_):     # v1.8: kein Stop → keine Linie
                 lv_ = None
+            if lv_ is None and struct and getattr(G, "stop_at", None) is not None:   # v1.9: Trailing-Niveau (Schlusskurs)
+                lv_ = G.stop_at(j - 1, i)
             if cl is not None and struct:
                 lv_ = _cloud_shown(G, cl, j, lng, stop)
             trace["stops"].append((j, lv_))
@@ -361,7 +363,7 @@ WHY_TEXT = {
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
-RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z")
+RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule")      # v1.9: + Rule
 
 
 def _g(x):
@@ -439,6 +441,9 @@ def why_text(key, why, ex, P=None, long_=True):
         return "MACD crossed below the signal line — closed at the next open"
     if why == "Cross" and key == "kama":
         return f"Close back {'below' if long_ else 'above'} KAMA — closed at the next open"
+    if why == "Rule":                            # v1.9: public.py
+        from . import public
+        return public.why(key, P, long_)
     if why == "MA":
         return (f"Close {'below' if long_ else 'above'} the {str(ex.get('ma_kind', 'ema')).upper()}{ex.get('ma_n')} "
                 "— exit at the next open")

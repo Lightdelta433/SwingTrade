@@ -25,6 +25,7 @@ from btlab import universe as U      # noqa: E402
 EXTRA = ["SPY", "QQQ", "IWM", "^VIX", "^VIX3M",
          "DIA", "VIXY", "SVXY", "VXX", "UVXY", "SVIX", "VXZ",          # v1.8: Index-ETFs + VIX-ETNs (VIX-ETN-Strategie)
          "BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "BNB-USD"]        # v1.8: Krypto (KAMA-Studie: Bitcoin)
+LONG = ["SPY", "QQQ", "DIA", "IWM", "^VIX", "^VIX3M"] + list(U.SECTORS)      # v1.9: volle Historie (2000–02, 2008)
 INTRA = ["QQQ", "SPY", "DIA"]                                       # v1.8: ORB-Retest
 INTRA_TF = ("5m", "15m", "30m", "1h")
 
@@ -50,6 +51,8 @@ def main():
         if t in d:
             data[t] = d[t]
             miss.remove(t)
+    lng = src.load(LONG, pd.Timestamp("1993-01-01"), end)      # v1.9: ETFs / VIX ab Auflage
+    data.update({t: df for t, df in lng.items() if len(df) > len(data.get(t, ()))})
     for t, df in data.items():
         data[t] = df.astype("float32")
     with gzip.open(os.path.join(out, "market.pkl.gz"), "wb", compresslevel=6) as fh:

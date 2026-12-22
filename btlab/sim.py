@@ -143,6 +143,12 @@ def warm_bars(key, P):
     return 460
 
 
+def warm_days(key):
+    """v1.9: Aufwärmphase in Kalendertagen — das Allzeithoch braucht mehr Historie."""
+    from . import public
+    return public.WARM.get(key, WARMUP_DAYS)
+
+
 def mday(ts):
     """Gün içi sinyalin piyasa günü: bir önceki günlük kapanış (rejim / endeks üyeliği / vola — geleceğe bakmaz)."""
     return pd.Timestamp(ts).normalize() - pd.Timedelta(days=1)
@@ -181,7 +187,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime" or key == "vix_etn") and not crypto
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
         (["^VIX3M"] if need3m else [])
-    warm = start - pd.Timedelta(days=WARMUP_DAYS)
+    warm = start - pd.Timedelta(days=warm_days(key))
     tf = stg.timeframe(key, cfg["params"])                       # v1.6: Cloud breakout gün içi mumlarla
     prog(0.05, f"Prices for {len(tickers)} symbols")
     data = source.load(list(dict.fromkeys(tickers + extra)), warm, end,

@@ -20,9 +20,12 @@ PULSE175 = tuple(
     "LCID,NIO,BABA,PDD,JD,SOFI,HOOD,AFRM,DKNG,RBLX,U,NET,DDOG,MDB,TTD,ENPH,FSLR,OXY,SLB,HAL,COP,EOG,DVN,MRNA,BIIB,REGN,"
     "VRTX,NEM,FCX,AAL,DAL,UAL,CCL,RCL,NCLH,MAR,LVS,WYNN,CLF,AA,MARA,RIOT,CVNA,CHWY,ETSY,W,PINS,LYFT,SPOT,TGT,LOW,TJX,"
     "BKNG,CMG,LULU,APA,MGM,EXPE,EBAY,GME,AMC,BBY,KSS,M,GAP,HPE,WDC,STX,ADSK".split(","))
+# v1.9: SPDR-Sektor- und Branchen-ETFs (Zarattini & Antonacci 2024 nutzen 31 SSGA-Sektor-ETFs)
+SECTORS = tuple("XLB,XLE,XLF,XLI,XLK,XLP,XLU,XLV,XLY,XLRE,XLC,XBI,KBE,KRE,KCE,KIE,XHB,XME,XOP,XES,XRT,XSD,XAR,XPH,XHE,"
+                "XHS,XSW,XTN,XTL".split(","))
 CRYPTO = ("BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "BNB-USD")
 INDEX_FOR = {"sp500": "SPY", "ndx100": "QQQ", "r2000": "IWM", "pulse175": "SPY", "btc": "BTC-USD",
-             "crypto": "BTC-USD", "custom": "SPY", "etf3": "SPY", "qqq": "QQQ"}
+             "crypto": "BTC-USD", "custom": "SPY", "etf3": "SPY", "qqq": "QQQ", "sectors": "SPY"}
 WIKI = {
     "sp500": ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
               "https://en.wikipedia.org/wiki/Historical_components_of_the_S%26P_500"),
@@ -206,6 +209,9 @@ def resolve(key, start, end, tickers=None, fetch=True):
     elif key in ("etf3", "qqq"):          # v1.8: Index-ETFs (VP-MACD, ORB-Retest)
         info.update(tickers=["SPY", "QQQ", "DIA"] if key == "etf3" else ["QQQ"], source="Yahoo index ETFs",
                     survivorship="Index ETFs — no survivorship issue.")
+    elif key == "sectors":                # v1.9: Sektor-Trend
+        info.update(tickers=list(SECTORS), source="Yahoo SPDR sector and industry ETFs",
+                    survivorship="Sector ETFs that still trade today — closed funds are missing (small survivorship bias).")
     elif key == "custom":
         from .config import clean_tickers
         info.update(tickers=clean_tickers(tickers or []), source="Custom list",

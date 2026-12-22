@@ -15,6 +15,7 @@ if _ROOT not in sys.path:
 import engine as en  # noqa: E402
 
 AI_WIN = 252
+PUBLIC = ("rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")     # v1.9: btlab/public.py
 ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (20, 60, 120)}
 
 
@@ -56,6 +57,9 @@ def strat_params(key, sym, cfg_params):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):     # v1.8: Studien-Strategien (btlab/paper.py)
         from . import paper
         return paper.params(key, p)
+    if key in PUBLIC:                 # v1.9: öffentlich getestete Strategien (btlab/public.py)
+        from . import public
+        return public.params(key, p)
     if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
         lb = str(p.get("lookbacks", "paper"))
         return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
@@ -90,6 +94,9 @@ def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):
         from . import paper
         return paper.PaperGen(df, key, P, direction, sym, ctx)
+    if key in PUBLIC:
+        from . import public
+        return public.PubGen(df, key, P, direction, sym)
     return Gen(df, key, P, direction, sym)
 
 

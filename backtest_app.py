@@ -20,8 +20,8 @@ import streamlit.components.v1 as components
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
 _BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.checks", "btlab.sim", "btlab.chartdata",
-               "btlab.cli")
+               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.checks", "btlab.sim",
+               "btlab.chartdata", "btlab.cli")
 
 
 def _btlab_hot_reload():
@@ -50,6 +50,7 @@ from btlab import BTLAB_VERSION  # noqa: E402
 from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
+from btlab import public as pub
 from btlab import sim
 from btlab import store as S
 
@@ -410,6 +411,8 @@ def form(ledger):
                            "exit when z returns to the exit level. After a grid search, Bayesian optimisation and White's "
                            "Reality Check the study found no real edge (p ≈ 1) — a control strategy rather than a "
                            "candidate. 'Trend' mode is the classic KAMA crossover for comparison.")
+            if c["strategy"] in pub.NOTES:          # v1.9: öffentlich getestete Strategien
+                st.caption(pub.NOTES[c["strategy"]])
             c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv)
         f_spec = [f for f in C.FILTER_SPEC if not (c["direction"] == "long" and f["key"] in ("trend_short", "panic"))]
         with st.expander("Filters (regime and entry)", expanded=False):
