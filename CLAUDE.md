@@ -462,11 +462,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (`stMainBlockContainer` min-height 100dvh, flex column, card wrapper `margin:auto 0`, footer last) so Imprint /
   Disclaimer / Data & Privacy / © are visible on open (iPad 1106 × 722, laptop 1440 × 790, 1280 × 680 with the
   `max-height:720px` compact rules); `.pfoot-entry` 3 fixed columns up to 1240 px wide, centred with translateX;
-  the zero-height autofill iframe container is taken out of the flow (position absolute, not hidden). Background:
-  `_entry_bg` adds the second SVG `.eb-pulse` (gold line `_eb_gold`, EKG `_eb_ekg` with running dash), HTML pulse
-  dots `_EB_DOTS` (core + two ring waves) and sparks `_EB_SPARKS`; bars breathe (`eb-b1` / `eb-b2`); only transform /
-  opacity / dash offset. BLS: `econ.fetch_bls` falls back to the FRED mirror (`BLS_GH`: PAYEMS, UNRATE,
-  CES0500000003 — added to `tools/fetch_us_data.py`) after BLS v1 and DBnomics.
+  the zero-height autofill iframe container is taken out of the flow (position absolute, not hidden). BLS:
+  `econ.fetch_bls` falls back to the FRED mirror (`BLS_GH`: PAYEMS, UNRATE, CES0500000003 — added to
+  `tools/fetch_us_data.py`) after BLS v1 and DBnomics.
+- v5.74 (owner — "only the green chart more active"): the v5.73 background extras (EKG line, gold line, pulse dots,
+  sparks, breathing bars) are removed again — do not bring them back. `_entry_bg` = v5.47 background, but the green
+  main line sits in its own SVG `.eb-green` (opacity .3 instead of .17, same 3 px stroke): `ebbeat` heartbeat on
+  `.eb-main`, two running light pulses (`.eb-run` dasharray 7 43, 6 s) with a soft `.eb-runglow`; the area fill stays
+  in the dim layer (both `eb-line` groups float in sync). Login card: original size (padding 44 / 40 / 30, logo 72,
+  inputs 46, button 48); `@media (max-height:820px)` uses the compact v5.73 values, `max-height:720px` even tighter —
+  footer fully visible on open at 1106 × 722, 1280 × 680, 1440 × 790, 1106 × 830, 1370 × 894.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

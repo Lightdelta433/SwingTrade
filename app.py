@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.73"
+APP_VERSION = "5.74"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -12072,7 +12072,7 @@ ENTRY_CSS = ("<style>"
              ".entry-bg{position:fixed;inset:0;z-index:0;pointer-events:none}"
              ".entry-bg svg{width:100%;height:100%;opacity:.17}"
              + _ecss("", "position:relative;z-index:2;background:rgba(15,21,30,.88);border:1px solid #1E2838;"
-                         "border-radius:18px;padding:30px 36px 20px;gap:10px;margin-top:14px;"
+                         "border-radius:18px;padding:44px 40px 30px;gap:14px;margin-top:14px;"
                          "font-family:Inter,'Helvetica Neue',Arial,sans-serif;box-shadow:0 24px 60px rgba(0,0,0,.35)")
              # v5.73 (Besitzer): Startseite = eine Bildschirmhöhe — Karte mittig im freien Raum, Fußzeile (Imprint,
              # Disclaimer, Data & Privacy, ©-Zeile) beim Öffnen vollständig sichtbar; bei zu wenig Höhe wird gescrollt
@@ -12087,7 +12087,7 @@ ENTRY_CSS = ("<style>"
                '[data-testid="stElementContainer"][height="0px"]:has(>[data-testid="stIFrame"]),'
                '[data-testid="stElementContainer"]:has(>iframe[height="0"]){position:absolute;'
                'width:0;height:0;overflow:hidden}'
-             + ".entry-head{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:4px}"
+             + ".entry-head{display:flex;flex-direction:column;align-items:center;gap:18px;margin-bottom:10px}"
              ".entry-head h1{margin:0;padding:0;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:26px;"
              "line-height:1;letter-spacing:.22em;text-transform:uppercase;color:#E6EAF0}"
              ".entry-head p{margin:0;font-size:14px;color:#94A3B8}"
@@ -12096,16 +12096,25 @@ ENTRY_CSS = ("<style>"
              + _ecss(' [data-baseweb="input"]', "background:#0C131C !important;border-color:#243042 !important;"
                                                 "border-radius:10px !important")
              + _ecss(' [data-baseweb="base-input"]', "background:#0C131C !important")
-             + _ecss(" input", "height:42px;font-size:15px;color:#E6EAF0 !important;background:#0C131C !important;"
+             + _ecss(" input", "height:46px;font-size:15px;color:#E6EAF0 !important;background:#0C131C !important;"
                                "font-family:Inter,sans-serif")
              + _ecss(" input::placeholder", "color:#8A99AD")
              + _ecss(' [data-testid="stCheckbox"] p', "font-size:13px;color:#B9C4D2 !important")
              + _ecss(' [data-testid="stFormSubmitButton"] button',
-                     "width:100%;min-height:44px;border-radius:10px;border:0 !important;background:#3DDC97 !important;"
-                     "color:#04150E !important;font-weight:600;font-size:15px;margin-top:4px")
+                     "width:100%;min-height:48px;border-radius:10px;border:0 !important;background:#3DDC97 !important;"
+                     "color:#04150E !important;font-weight:600;font-size:15px;margin-top:6px")
              + _ecss(' [data-testid="stFormSubmitButton"] button p', "color:#04150E !important;font-weight:600")
              + _ecss(' [data-testid="stFormSubmitButton"] button:hover', "background:#62E6AE !important")
              + "@media (max-width:640px){" + _ecss("", "padding:26px 20px 18px !important;margin-top:10px !important") + "}"
+             # v5.74 (Besitzer: Größe wie vorher): die Karte behält ihre ursprüngliche Größe; nur wenn das Fenster zu
+             # niedrig ist, damit Imprint / Disclaimer / © ganz sichtbar bleiben, wird sie kompakter (v5.73-Werte)
+             + "@media (max-height:820px) and (min-width:641px){"
+             + _ecss("", "padding:30px 36px 20px !important;gap:10px !important")
+             + ".entry-head{gap:12px !important;margin-bottom:4px !important}"
+               ".elogo,.elogo svg{width:60px !important;height:60px !important}"
+             + _ecss(" input", "height:42px !important")
+             + _ecss(' [data-testid="stFormSubmitButton"] button', "min-height:44px !important;margin-top:4px !important")
+             + "}"
              # v5.73: niedrige Fenster (Laptop mit viel Browser-Leiste) — etwas enger, damit die Fußzeile sichtbar bleibt
              + "@media (max-height:720px) and (min-width:641px){"
              + _ecss("", "padding:24px 36px 14px !important;margin-top:8px !important;gap:8px !important")
@@ -12148,7 +12157,7 @@ _ENTRY_EKG = "M11 29 H19.5 L23 19.5 L28.5 37.5 L33 25.5 L36.5 29 H45"
 #   innen und der weiche Glow bleiben (Glow ohne Skalierung, nur ruhige Deckkraft)
 ENTRY_LOGO_LIVE = ('<div class="elogo"><i class="eglow"></i>'
                    '<i class="eshine"></i>'
-                   '<svg viewBox="0 0 56 56" width="60" height="60" fill="none" aria-hidden="true">'
+                   '<svg viewBox="0 0 56 56" width="72" height="72" fill="none" aria-hidden="true">'
                    '<circle cx="28" cy="28" r="26" stroke="#1F5F49" stroke-width="1.5"></circle>'
                    f'<path class="ekb" d="{_ENTRY_EKG}" stroke="#10E39A" stroke-width="2.8" stroke-linecap="round" '
                    'stroke-linejoin="round"></path>'
@@ -12159,7 +12168,7 @@ ENTRY_ANIM_CSS = (
     "<style>"
     ".entry-head{width:100%;align-items:center !important;text-align:center}"
     ".entry-head h1,.entry-head p{width:100%;text-align:center}"
-    ".elogo{position:relative;width:60px;height:60px;display:grid;place-items:center;margin:0 auto}"
+    ".elogo{position:relative;width:72px;height:72px;display:grid;place-items:center;margin:0 auto}"
     ".elogo svg{position:relative;z-index:1;display:block}"
     ".elogo .ekb{filter:drop-shadow(0 0 3px rgba(16,227,154,.85)) drop-shadow(0 0 8px rgba(16,185,129,.55))}"
     ".elogo i{position:absolute;inset:0;border-radius:50%;pointer-events:none}"
@@ -12179,36 +12188,12 @@ ENTRY_ANIM_CSS = (
     "div.entry-head h1{background:linear-gradient(100deg,#0FB37E 0%,#2BDB98 34%,#CFFBEA 50%,#2BDB98 66%,#0FB37E 100%);"
     "background-size:260% 100%;background-position:50% 0;-webkit-background-clip:text;background-clip:text;"
     "color:transparent !important;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 12px rgba(16,227,154,.22))}"
-    ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none}"
-    # v5.73 (Besitzer: spürbar lebendiger, ruhig): großer EKG-Puls, goldene Zweitlinie, pulsierende Kurspunkte mit
-    # Ring-Wellen, aufsteigende Funken, atmende Volumenbalken — nur transform / opacity bzw. ein Strich-Versatz
-    ".entry-bg svg{position:absolute;inset:0;opacity:.26 !important}"
-    ".entry-bg svg.eb-pulse{opacity:.62 !important}"
-    ".entry-bg .eb-dots{position:absolute;inset:0;pointer-events:none}"
-    ".entry-bg .eb-dot{position:absolute;width:0;height:0}"
-    ".entry-bg .eb-dot b,.entry-bg .eb-dot::before,.entry-bg .eb-dot::after{content:'';position:absolute;left:-5px;"
-    "top:-5px;width:10px;height:10px;border-radius:50%;background:var(--c)}"
-    ".entry-bg .eb-dot b{box-shadow:0 0 10px 3px var(--c);opacity:.75}"
-    ".entry-bg .eb-dot::before,.entry-bg .eb-dot::after{background:none;border:1.5px solid var(--c);opacity:0;"
-    "box-sizing:border-box}"
-    ".entry-bg .eb-sp{position:absolute;bottom:-12px;width:4px;height:4px;border-radius:50%;background:var(--c);"
-    "box-shadow:0 0 6px 1px var(--c);opacity:0}"
-    "@media (prefers-reduced-motion:no-preference){"
-    ".entry-bg .eb-ekgrun{opacity:.95;stroke-dasharray:8 92;animation:ebrun 7s linear infinite}"
-    ".entry-bg .eb-gold{animation:ebscroll 56s linear infinite}"
-    ".entry-bg .eb-b1{animation:ebbar 6s ease-in-out infinite}"
-    ".entry-bg .eb-b2{animation:ebbar 6s ease-in-out -3s infinite}"
-    ".entry-bg .eb-dots{animation:ebfloat2 14s ease-in-out infinite}"
-    ".entry-bg .eb-dot b{animation:ebcore 3.2s ease-in-out var(--d) infinite}"
-    ".entry-bg .eb-dot::before{animation:ebring 3.2s cubic-bezier(.2,.6,.3,1) var(--d) infinite}"
-    ".entry-bg .eb-dot::after{animation:ebring 3.2s cubic-bezier(.2,.6,.3,1) calc(var(--d) + 1.1s) infinite}"
-    ".entry-bg .eb-sp{animation:ebspark var(--t) linear var(--d) infinite}}"
-    "@keyframes ebbar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.22)}}"
-    "@keyframes ebfloat2{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.556vh)}}"
-    "@keyframes ebcore{0%,100%{opacity:.55;transform:scale(.85)}45%{opacity:1;transform:scale(1.15)}}"
-    "@keyframes ebring{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(4.2)}}"
-    "@keyframes ebspark{0%{opacity:0;transform:translateY(0)}12%{opacity:.85}70%{opacity:.5}"
-    "100%{opacity:0;transform:translateY(-62vh)}}"
+    ".entry-bg .eb-orb{position:absolute;border-radius:50%;pointer-events:none;filter:blur(2px)}"
+    # v5.74 (Besitzer): Hintergrund wie vor v5.73 — nur die grüne Kurslinie ist präsenter (eigene, hellere Ebene,
+    # gleiche Strichstärke) und der Puls läuft öfter durch (zwei Lichtpulse, schneller, mit weichem Schein)
+    ".entry-bg svg{position:absolute;inset:0}"
+    ".entry-bg svg.eb-green{opacity:.3}"
+    ".entry-bg .eb-runglow{opacity:0}"
     ".entry-bg .eb-o1{width:52vw;height:52vw;left:-12vw;top:-18vw;background:radial-gradient(circle closest-side,"
     "rgba(16,185,129,.16),rgba(16,185,129,0))}"
     ".entry-bg .eb-o2{width:44vw;height:44vw;right:-10vw;bottom:-16vw;background:radial-gradient(circle closest-side,"
@@ -12220,14 +12205,15 @@ ENTRY_ANIM_CSS = (
     ".entry-bg .eb-bars{animation:ebscroll 70s linear infinite}"
     ".entry-bg .eb-tick{animation:ebscroll 38s linear infinite}"
     ".entry-bg .eb-line{animation:ebfloat 14s ease-in-out infinite}"
-    ".entry-bg .eb-run{stroke-dasharray:9 91;animation:ebrun 9s linear infinite}"
+    ".entry-bg .eb-run{stroke-dasharray:7 43;animation:ebrun 6s linear infinite}"
+    ".entry-bg .eb-runglow{opacity:.22;stroke-dasharray:9 41;animation:ebrun2 6s linear infinite}"
     ".entry-bg .eb-o1{animation:eborb 26s ease-in-out infinite}"
     ".entry-bg .eb-o2{animation:eborb 32s ease-in-out -9s infinite reverse}"
     ".elogo .eshine{opacity:1;animation:eshine 3.2s linear infinite}"
     # v5.49 (Besitzer: dezent und gleichmäßig): Lichtkegel langsamer, linear und schwächer; Fläche atmet flacher
     ".entry-bg .eb-beam{animation:ebbeam 24s linear infinite}"
     ".entry-bg .eb-area{animation:ebbreath 9s ease-in-out infinite}"
-    ".entry-bg .eb-main{animation:ebglow 9s ease-in-out infinite}"
+    ".entry-bg .eb-main{animation:ebbeat 2.8s ease-in-out infinite}"
     "div.entry-head h1{animation:ewm 7s ease-in-out infinite}}"
     "@keyframes ewm{0%{background-position:110% 0}55%,100%{background-position:-10% 0}}"
     "@keyframes eshine{from{transform:rotate(0)}to{transform:rotate(360deg)}}"
@@ -12241,6 +12227,8 @@ ENTRY_ANIM_CSS = (
     "@keyframes ebscroll{from{transform:translateX(0)}to{transform:translateX(-1440px)}}"
     "@keyframes ebfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}"
     "@keyframes ebrun{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}"
+    "@keyframes ebrun2{from{stroke-dashoffset:101}to{stroke-dashoffset:1}}"
+    "@keyframes ebbeat{0%,100%{opacity:.74}10%{opacity:1}20%{opacity:.82}30%{opacity:1}50%{opacity:.74}}"
     "@keyframes eborb{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(4vw,3vw) scale(1.08)}}"
     "</style>")
 
@@ -12251,69 +12239,34 @@ def _eb_wave(i, n=48):
     return 600 - 70 * math.sin(2 * t) - 38 * math.sin(5 * t + 1.0) - 20 * math.sin(11 * t + 2.0) - 9 * math.sin(19 * t)
 
 
-def _eb_gold(i, n=48):
-    """v5.73: zweite, ruhigere Linie (Gold) — ebenfalls periodisch für das endlose Laufen."""
-    t = 2 * math.pi * i / n
-    return 470 - 46 * math.sin(t + 0.6) - 26 * math.sin(3 * t + 2.1) - 12 * math.sin(7 * t + 0.4)
-
-
-def _eb_ekg(y=214, n=6):
-    """v5.73: großer EKG-Puls quer durch den Hintergrund (je 240 Einheiten ein Schlag)."""
-    d = [f"M0 {y}"]
-    for k in range(n):
-        x = k * 240
-        d.append(f"L{x + 96} {y} L{x + 108} {y - 14} L{x + 118} {y + 8} L{x + 130} {y - 58} L{x + 143} {y + 26} "
-                 f"L{x + 156} {y} L{x + 176} {y - 9} L{x + 192} {y} L{x + 240} {y}")
-    return " ".join(d)
-
-
-# v5.73: pulsierende Kurspunkte auf der Hauptlinie (x, y im 1440 × 900-Raster, Farbe, Versatz) und Funken
-_EB_DOTS = ((420, 540, ENTRY_ACC, "0s"), (780, 450, "#D9B877", "-1.1s"), (1140, 350, ENTRY_ACC, "-2.2s"),
-            (1320, 344, "#D9B877", "-0.5s"))
-_EB_SPARKS = ((4, "#3DDC97", 13, -2), (9, "#D9B877", 17, -9), (15, "#3DDC97", 15, -5), (22, "#3DDC97", 19, -13),
-              (71, "#D9B877", 16, -4), (77, "#3DDC97", 14, -11), (84, "#3DDC97", 18, -7), (90, "#D9B877", 15, -1),
-              (96, "#3DDC97", 17, -14), (34, "#D9B877", 21, -16), (63, "#3DDC97", 20, -3))
-
-
 def _entry_bg():
     """v5.47 (Besitzer): lebendiger Hintergrund — Volumenbalken und eine Live-Kurslinie laufen endlos nach links
     weiter (zwei Kopien, dikişsiz), die große Aufwärtslinie schwebt mit Lichtpunkt, zwei weiche Licht-Orbs geben
-    Tiefe. v5.73: dazu ein durchlaufender EKG-Puls, eine goldene Zweitlinie, atmende Balken, pulsierende Kurspunkte
-    mit Ring-Wellen und aufsteigende Funken in Mint / Gold. Nur CSS, keine Reruns; prefers-reduced-motion = still."""
+    Tiefe. Nur CSS-Transform, keine Reruns; prefers-reduced-motion = still. v5.74 (Besitzer): die grüne Linie liegt
+    auf einer eigenen, helleren Ebene (gleiche Stärke), schlägt sanft wie ein Puls, zwei Lichtpulse laufen durch."""
     grid_h = "".join(f'<line x1="0" y1="{y}" x2="1440" y2="{y}"></line>' for y in (250, 370, 490, 610, 730))
     grid_v = "".join(f'<line x1="{x}" y1="0" x2="{x}" y2="900"></line>' for x in (240, 480, 720, 960, 1200))
     hs = [820, 800, 828, 788, 812, 776, 818, 796, 824, 782, 806, 830, 790, 814, 772, 810, 826, 786, 804, 822, 780, 808,
           768, 798]
-    bars = ["".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
-                    for k in (0, 1) for i, y in enumerate(hs) if i % 2 == par) for par in (0, 1)]
+    bars = "".join(f'<rect x="{k * 1440 + 24 + i * 60}" y="{y}" width="26" height="{860 - y}"></rect>'
+                   for k in (0, 1) for i, y in enumerate(hs))
     pts = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_wave(j):.1f}" for j in range(97))
-    gold = " ".join(f"{'M' if j == 0 else 'L'}{j * 30} {_eb_gold(j):.1f}" for j in range(97))
-    ekg = _eb_ekg()
-    dots = "".join(f'<i class="eb-dot" style="left:{x / 14.4:.2f}%;top:{y / 9:.2f}%;--c:{c};--d:{d}"><b></b></i>'
-                   for x, y, c, d in _EB_DOTS)
-    sparks = "".join(f'<i class="eb-sp" style="left:{x}%;--c:{c};--t:{t}s;--d:{d}s"></i>' for x, c, t, d in _EB_SPARKS)
     return (f'<div class="entry-bg"><i class="eb-orb eb-o1"></i><i class="eb-orb eb-o2"></i><i class="eb-beam"></i>'
             f'<svg viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g stroke="#3C4A5E" stroke-width="1">{grid_h}</g><g stroke="#2F3C4D" stroke-width="1">{grid_v}</g>'
-            f'<g fill="#5B6C84" class="eb-bars"><g class="eb-b1" style="transform-box:fill-box;transform-origin:50% 100%">'
-            f'{bars[0]}</g><g class="eb-b2" style="transform-box:fill-box;transform-origin:50% 100%">{bars[1]}</g></g>'
+            f'<g fill="#55657B" class="eb-bars">{bars}</g>'
             f'<g class="eb-tick"><path d="{pts}" fill="none" stroke="#10B981" stroke-width="1.6" opacity=".35" '
-            f'stroke-linejoin="round"></path></g>'
+            f'stroke-linejoin="round"></path></g><g class="eb-line">'
+            f'<path class="eb-area" d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path></g>'
+            f'</svg><svg class="eb-green" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
             f'<g class="eb-line">'
-            f'<path class="eb-area" d="{_ENTRY_PATH} L1440 900 L0 900 Z" fill="{ENTRY_ACC}" opacity="0.14"></path>'
-            f'<path d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="10" opacity=".12" '
-            f'stroke-linejoin="round"></path>'
             f'<path class="eb-main" d="{_ENTRY_PATH}" fill="none" stroke="{ENTRY_ACC}" stroke-width="3" '
             f'stroke-linejoin="round"></path>'
-            f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#A7F3D0" stroke-width="4" '
-            f'stroke-linecap="round" stroke-linejoin="round" opacity=".9"></path></g>'
-            f'</svg><svg class="eb-pulse" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">'
-            f'<g class="eb-gold"><path d="{gold}" fill="none" stroke="#D9B877" stroke-width="1.5" opacity=".42" '
-            f'stroke-linejoin="round"></path></g>'
-            f'<path d="{ekg}" fill="none" stroke="{ENTRY_ACC}" stroke-width="1.3" opacity=".3" stroke-linejoin="round">'
-            f'</path><path class="eb-ekgrun" pathLength="100" d="{ekg}" fill="none" stroke="#B8F5DA" stroke-width="2.4" '
-            f'stroke-linecap="round" stroke-linejoin="round" opacity="0"></path>'
-            f'</svg><div class="eb-dots">{dots}</div>{sparks}</div>')
+            f'<path class="eb-runglow" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#6EE7B7" '
+            f'stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>'
+            f'<path class="eb-run" pathLength="100" d="{_ENTRY_PATH}" fill="none" stroke="#D9FFF0" stroke-width="4" '
+            f'stroke-linecap="round" stroke-linejoin="round" opacity=".95"></path></g>'
+            f'</svg></div>')
 
 
 # ----------------------------------------------------------------------
