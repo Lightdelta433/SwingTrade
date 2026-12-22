@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.74"
+CHART_VERSION = "5.75"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -480,7 +480,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.74"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "5.75"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -3488,6 +3488,179 @@ def render_chart(payload, draws, alerts, chart_type="candles", height=640, rev=0
             components.html(html, height=int(height) + 8, scrolling=False)
         return None
     return comp(key=key, default=None, **args)
+
+
+# ======================================================================
+# v5.75 — Stock Brief: „Price, zones & momentum“ mit ziehbaren Bereichen (Kurs / RSI / MACD / ganze Höhe)
+# ======================================================================
+#   Dieselbe Plotly-Figur wie vorher, aber in einer eigenen Komponente: Plotly in Streamlit lässt sich im Browser nicht
+#   umbauen. plotly.min.js kommt aus dem installierten plotly-Paket (kein CDN). Zonen-Beschriftungen stehen rechts neben
+#   dem Plot, Ausbruch / Retest suchen einen freien Platz neben den Kerzen. Höhen: localStorage pulse-sbchart-v1.
+_SBC_HTML = r"""<!doctype html><html><head><meta charset="utf-8"><meta name="pulse-sbchart" content="1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;background:transparent;overflow:hidden;font-family:"Source Sans","Source Sans Pro",-apple-system,sans-serif;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#box{position:relative;width:100%}
+#ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.g{position:absolute;left:0;height:22px;display:flex;align-items:center;justify-content:center;cursor:row-resize;
+ touch-action:none;z-index:5}
+.g::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#23272E}
+.g i{position:relative;width:40px;height:10px;border-radius:5px;background:#15181D;border:1px solid #343A44;
+ display:flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box}
+.g i::before,.g i::after{content:"";width:3px;height:3px;border-radius:50%;background:#8D96A5}
+.g:hover i,.g.on i{border-color:#5B8CFF;background:#1B2130}
+.g:hover::before,.g.on::before{background:#5B8CFF}
+#gb{cursor:ns-resize;height:16px}#gb::before{display:none}
+#gb i{width:54px;height:4px;border:0;border-radius:2px;background:#3A404A}#gb i::before,#gb i::after{display:none}
+#gb:hover i,#gb.on i{background:#5B8CFF}
+</style></head><body><div id="box"><div id="p"></div><svg id="ov"></svg>
+<div class="g" id="g1" title="Drag: RSI height · double tap: reset"><i></i></div>
+<div class="g" id="g2" title="Drag: MACD height · double tap: reset"><i></i></div>
+<div class="g" id="gb" title="Drag: chart height · double tap: reset"><i></i></div></div>
+<script>
+"use strict";
+var KEY="pulse-sbchart-v1", DEF={t:660,r:92,m:112}, U=null;
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function norm(u){ var o={}; for(var k in DEF){ var v=u&&u[k]; o[k]=(typeof v==="number"&&isFinite(v))?v:DEF[k]; }
+  o.t=clamp(o.t,380,1500); o.r=clamp(o.r,40,o.t-320); o.m=clamp(o.m,40,o.t-240-o.r); return o; }
+try{ U=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){}
+U=norm(U);
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(U)); }catch(e){} }
+function send(t,d){ window.parent.postMessage(Object.assign({isStreamlitMessage:true,type:t},d||{}),"*"); }
+var lastH=0;
+function frameH(){ var h=U.t+18; if(h!==lastH){ lastH=h; send("streamlit:setFrameHeight",{height:h}); } }
+/* Daten kommen, bevor plotly.min.js geladen ist → früh zuhören, später zeichnen */
+var IN=null, onIn=null;
+window.addEventListener("message",function(e){ var d=e.data;
+  if(d&&d.type==="streamlit:render"&&d.args&&d.args.fig){ IN=d.args; if(onIn) onIn(); } });
+send("streamlit:componentReady",{apiVersion:1}); frameH();
+</script><script src="plotly.min.js"></script><script>
+"use strict";
+var P=document.getElementById("p"), OV=document.getElementById("ov"), A=null, F=null, M=null, busy=false, again=false;
+var MT=30, MB=24, GAP=24, NS="http://www.w3.org/2000/svg";
+var cx=document.createElement("canvas").getContext("2d");
+function tw(s,f){ cx.font=f; return cx.measureText(s).width; }
+function geo(){
+  var W=document.documentElement.clientWidth||600, small=W<520, fs=small?10:11, f="700 "+fs+"px sans-serif";
+  var tk=clamp(tw(M.tag,"700 11px sans-serif")+12,44,90), lw=0;
+  M.zones.forEach(function(z){ lw=Math.max(lw,tw(small?z.s:z.t,f)); });
+  var R=Math.round(tk+10+(lw?lw+14:52)), H=U.t-MT-MB, hp=H-U.r-U.m-2*GAP;
+  return {W:W,small:small,fs:fs,f:f,tk:tk,R:R,PW:W-6-R,H:H,hp:hp,yr:MT+hp+GAP,ym:MT+hp+GAP+U.r+GAP};
+}
+function py(g,v){ return MT+(M.ymax-v)/(M.ymax-M.ymin)*g.hp; }
+/* Ausbruch / Retest: nur ein kleiner Pfeil über / unter der Kerze (nie auf Kerzen oder Linien); der Name steht oben neben
+   der Legende */
+function events(g){
+  var n=M.hi.length, bw=g.PW/n, hw=6, hh=6, used=[];
+  return M.events.map(function(e){
+    var c=(e.i+.5)*bw, a=clamp(Math.floor((c-hw)/bw),0,n-1), b=clamp(Math.floor((c+hw)/bw),0,n-1), d=e.up?-1:1;
+    var y=e.up?1e9:-1e9;
+    for(var k=a;k<=b;k++) y=e.up?Math.min(y,py(g,M.hi[k])):Math.max(y,py(g,M.lo[k]));
+    y+=d*(hh+3);
+    function hit(){ for(var k=a;k<=b;k++) for(var q=0;q<M.lines.length;q++){ var v=M.lines[q][k];
+        if(v!=null&&Math.abs(py(g,v)-y)<hh+3) return true; }
+      return used.some(function(o){ return Math.abs(o[0]-c)<2*hw&&Math.abs(o[1]-y)<2*hh; }); }
+    for(var t=0;t<40&&hit();t++) y+=d*2;
+    y=clamp(y,MT+hh,MT+g.hp-hh); used.push([c,y]);
+    return {x:M.x[e.i],y:M.ymax-(y-MT)/g.hp*(M.ymax-M.ymin),xref:"x",yref:"y",text:e.up?"▼":"▲",showarrow:false,
+      font:{size:12,color:e.color},xanchor:"center",yanchor:"middle"};
+  });
+}
+function layout(){
+  var g=geo(), T=U.t, B=MB, y=function(a,b){ return [clamp(1-(b-MT)/g.H,0,1),clamp(1-(a-MT)/g.H,0,1)]; };
+  var l=F.layout; l.height=T; l.width=g.W; l.autosize=false; l.margin={l:6,r:g.R,t:MT,b:B};
+  l.yaxis.domain=y(MT,MT+g.hp); l.yaxis2.domain=y(g.yr,g.yr+U.r); l.yaxis3.domain=y(g.ym,g.ym+U.m);
+  l.annotations=events(g).concat([{x:1,xref:"x domain",y:M.last,yref:"y",text:"<b>"+M.tag+"</b>",showarrow:false,
+    xanchor:"left",font:{size:11,color:"#0A0B0D"},bgcolor:"#ECEEF1",borderpad:3}]);
+  return g;
+}
+function el(t,a,s){ var e=document.createElementNS(NS,t); for(var k in a) e.setAttribute(k,a[k]); if(s!=null) e.textContent=s;
+  OV.appendChild(e); return e; }
+function overlay(g){
+  OV.innerHTML=""; OV.setAttribute("width",g.W); OV.setAttribute("height",U.t);
+  var x0=6+g.PW+g.tk, bh=g.small?16:18, lo=MT+bh/2, hi=MT+g.hp-bh/2;
+  var L=M.zones.map(function(z){ var y=clamp(py(g,z.y),MT,MT+g.hp); return {z:z,y0:y,y:y}; }).sort(function(a,b){ return a.y0-b.y0; });
+  L.forEach(function(a,k){ a.y=Math.max(a.y,k?L[k-1].y+bh+3:lo); });
+  for(var k=L.length-1;k>=0;k--) L[k].y=Math.min(L[k].y,k<L.length-1?L[k+1].y-bh-3:hi);
+  L.forEach(function(a){
+    var t=g.small?a.z.s:a.z.t, w=tw(t,g.f)+10;
+    el("path",{d:"M"+(x0-3)+" "+a.y0+"L"+(x0+2)+" "+a.y0+"L"+(x0+7)+" "+a.y,stroke:a.z.color,fill:"none","stroke-width":1,opacity:.75});
+    el("rect",{x:x0+7,y:a.y-bh/2,width:w,height:bh,rx:5,fill:"#0D0F12",stroke:a.z.color,"stroke-opacity":.55});
+    el("text",{x:x0+12,y:a.y+g.fs*.36,fill:a.z.color,"font-size":g.fs,"font-weight":700,"font-family":"sans-serif"},t);
+  });
+  M.panes.forEach(function(p,k){ var y=k?g.ym:g.yr;
+    el("text",{x:x0+7,y:y+11,fill:p.color,"font-size":g.fs,"font-weight":700,"font-family":"sans-serif"},p.name);
+    if(p.val&&(k?U.m:U.r)>=30)
+      el("text",{x:x0+7,y:y+26,fill:"#C4CAD4","font-size":g.fs+1,"font-weight":700,"font-family":"sans-serif"},p.val);
+  });
+  var ex=g.W-6, ef="700 "+(g.small?10:11)+"px sans-serif";
+  M.events.slice().reverse().forEach(function(e){ var t=(e.up?"▼ ":"▲ ")+e.text, w=tw(t,ef);
+    el("text",{x:ex-w,y:25,fill:e.color,"font-size":g.small?10:11,"font-weight":700,"font-family":"sans-serif"},t); ex-=w+12; });
+  [["g1",g.yr-GAP/2-11],["g2",g.ym-GAP/2-11]].forEach(function(q){ var e=document.getElementById(q[0]);
+    e.style.top=q[1]+"px"; e.style.width=(6+g.PW)+"px"; });
+  var b=document.getElementById("gb"); b.style.top=(U.t+1)+"px"; b.style.width=g.W+"px";
+}
+function render(){
+  if(!F) return; if(busy){ again=true; return; }
+  busy=true; frameH(); var g=layout(); overlay(g);
+  Plotly.react(P,F.data,F.layout,{displayModeBar:false,doubleClick:"reset",scrollZoom:false,responsive:false}).then(done,done);
+}
+function done(){ busy=false; document.documentElement.classList.add("rdy"); if(again){ again=false; requestAnimationFrame(render); } }
+onIn=function(){ if(!IN||IN.fig===A) return; A=IN.fig; F=JSON.parse(A); M=IN.meta; F.layout.uirevision=M.sym; render(); };
+onIn();
+var lw=0; window.addEventListener("resize",function(){ var w=document.documentElement.clientWidth; if(w!==lw){ lw=w; render(); } });
+/* Griffe: g1 = RSI, g2 = MACD (Kurs gleicht aus), gb = ganze Höhe */
+[["g1","r"],["g2","m"],["gb","t"]].forEach(function(q){
+  var e=document.getElementById(q[0]), d=null, tap=0;
+  e.addEventListener("pointerdown",function(ev){ d={y:ev.clientY,u:Object.assign({},U),mv:false}; e.classList.add("on");
+    try{ e.setPointerCapture(ev.pointerId); }catch(x){} ev.preventDefault(); });
+  e.addEventListener("pointermove",function(ev){ if(!d) return; var dy=ev.clientY-d.y; if(Math.abs(dy)>3) d.mv=true;
+    if(!d.mv) return; var u=Object.assign({},d.u);
+    if(q[1]==="r") u.r=clamp(d.u.r-dy,40,d.u.t-280-d.u.m);
+    else if(q[1]==="m") u.m=clamp(d.u.m-dy,40,d.u.t-280-d.u.r);
+    else u.t=clamp(d.u.t+dy,Math.max(380,d.u.r+d.u.m+280),1500);
+    U=norm(u); render(); });
+  function up(){ if(!d) return; var mv=d.mv, n=Date.now(); d=null; e.classList.remove("on");
+    if(mv){ save(); return; }
+    if(n-tap<420){ tap=0; U=norm(q[1]==="t"?null:Object.assign({},U,q[1]==="r"?{r:DEF.r}:{m:DEF.m})); save(); render(); } else tap=n; }
+  e.addEventListener("pointerup",up); e.addEventListener("pointercancel",up);
+});
+</script></body></html>
+"""
+_SBC_H = _hl.sha1(_SBC_HTML.encode("utf-8")).hexdigest()[:10]
+
+
+@st.cache_resource(show_spinner=False)
+def _sbc_component(h=None):
+    try:
+        import shutil
+
+        import plotly
+        js = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+        d = os.path.join(tempfile.gettempdir(), "pulse_sbchart_%s_%s" % (_SBC_H, plotly.__version__))
+        os.makedirs(d, exist_ok=True)
+        dst = os.path.join(d, "plotly.min.js")
+        if not os.path.isfile(dst) or os.path.getsize(dst) != os.path.getsize(js):
+            shutil.copyfile(js, dst + ".tmp%d" % os.getpid())
+            os.replace(dst + ".tmp%d" % os.getpid(), dst)
+        with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+            f.write(_SBC_HTML)
+        return components.declare_component("pulse_sbchart_" + _SBC_H, path=d)
+    except Exception:
+        return None
+
+
+def brief_chart(fig, meta, key="sb_chart"):
+    """True = gezeichnet; False = Aufrufer zeigt die normale Plotly-Figur."""
+    comp = _sbc_component(_SBC_H)
+    if comp is None:
+        return False
+    try:
+        comp(key=key, default=None, fig=fig.to_json(), meta=meta)
+        return True
+    except Exception:
+        return False
 
 
 # ----------------------------------------------------------------------

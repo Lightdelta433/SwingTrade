@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.74"
+APP_VERSION = "5.75"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -1058,8 +1058,10 @@ header[data-testid="stHeader"]{background:transparent}
 .pulse-anchor{height:0;scroll-margin-top:72px}
 /* v5.68: unsichtbare Helfer-iframes (Höhe 0) ausblenden — aber nie die Uhr / Weltuhr: die messen ihre Höhe erst im
    iframe; mit display:none hat Chrome dort keine Breite und keine Frames, die Uhr bliebe für immer unsichtbar */
-div[data-testid="stElementContainer"]:has(iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"])),
-.element-container:has(iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"])){display:none}
+div[data-testid="stElementContainer"]:has(
+  iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"]):not([title*="pulse_sbchart"])),
+.element-container:has(
+  iframe[height="0"]:not([title*="pulse_clock"]):not([title*="pulse_radar"]):not([title*="pulse_sbchart"])){display:none}
 .hdr{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
 .navbar{display:flex;gap:4px;flex-wrap:wrap}
@@ -2151,7 +2153,8 @@ a.ghost.edit:hover{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 55
 /* v5.44 — Session & Liquidity Radar: rechte Spalte so hoch wie die linke, Radar unten bündig neben der Uhr
    (scrollt normal mit — kein sticky) */
 /* v5.48 (Besitzer) — mehr Leben ohne Ruckeln: nur transform / opacity animiert, Hover nur mit Maus, iPad = Touch-Feedback */
-[data-stale="true"],.stale-element{opacity:.9 !important;filter:saturate(.85);transition:opacity .35s ease,filter .35s ease}
+/* v5.75: kein filter / transform auf „veralteten“ Bereichen — das hebt position:fixed auf (Großansicht sprang) */
+[data-stale="true"],.stale-element{opacity:.9 !important;transition:opacity .35s ease}
 [data-testid="stSkeleton"]{border-radius:14px !important;background:linear-gradient(100deg,#0d1118 30%,#161d27 50%,
  #0d1118 70%) !important;background-size:220% 100% !important;animation:pskel 1.6s ease-in-out infinite}
 @keyframes pskel{from{background-position:120% 0}to{background-position:-20% 0}}
@@ -3367,7 +3370,8 @@ def render_chart_panel(sym):
           f'drag: pan (also up / down) · ▲ ▼ · ↑ ↓ or Shift + wheel: scroll up / down · trackpad: two fingers · '
           f'double-click the candles: candle colours · drag the top edge of an indicator (Volume, RSI, MACD …): '
           f'resize just that one · double-click an inner edge: equal sizes again · double-click the top grip or the '
-          f'indicator area: hide it (tap ▴ to show it again) · T tool on the left: '
+          f'indicator area: hide it (tap ▴ to show it again) · drag the bar under the chart: taller / shorter chart '
+          f'(double-click: reset) · T tool on the left: '
           f'text and notes · click a drawing: colour · “Fullscreen” stays until you close it with its button · '
           f'the value legend (OHLC, averages) can be switched on in the indicator menu.</div>')
     fired = ch.check_alerts(ss.alerts.get(sym, []), daily)
@@ -13766,6 +13770,12 @@ _AI_CSS = """<style>
   text-transform:uppercase;color:#8D96A5}
 @media (min-width:1100px){
   body:has(.st-key-ai_panel) [data-testid="stMain"]{padding-left:380px}
+  /* v5.75 (Besitzer): Inhalt schließt direkt an den Assistenten an — schmaler Rand statt leerer Spalte */
+  body:has(.st-key-ai_panel) [data-testid="stMainBlockContainer"]{padding-left:14px!important;
+    padding-right:14px!important;max-width:none!important}
+}
+@media (min-width:1100px) and (max-width:1600px){
+  body:has(.st-key-ai_panel) .sb-links{flex-direction:column;align-items:flex-end;gap:2px;line-height:1.35}
 }
 @media (max-width:760px){.st-key-ai_panel{left:0;width:100vw!important;z-index:1000001}}
 </style>"""
@@ -14837,48 +14847,27 @@ def _sb_chart(px, tech, lvl):
     ymin, ymax = lo_v - span * 0.04, hi_v + span * 0.06
     minh = (ymax - ymin) * 0.012
     rt = tech.get("retest")
-    # Beschriftungen: über der Zone links, darunter links, dann rechts — nie über einer anderen Beschriftung oder Zone
-    bands = [(float(z["lo"]), float(z["hi"])) for z in list(tech["R"]) + ([rt] if rt else []) + list(tech["S"])]
-    lab_h = (ymax - ymin) * 0.045
-    used = []
+    # v5.75 (Besitzer): keine Schrift auf den Kerzen — Zonen-Beschriftungen stehen rechts neben dem Plot, Ausbruch /
+    # Retest suchen einen freien Platz (beides zeichnet ch.brief_chart im Browser, passend zur gezogenen Höhe)
+    labels, events = [], []
 
-    def _free(side, a, b, own):
-        if a < ymin or b > ymax:
-            return False
-        if any(s_ == side and b > u0 and a < u1 for s_, u0, u1 in used):
-            return False
-        return not any(b > lo_ and a < hi_ for k_, (lo_, hi_) in enumerate(bands) if k_ != own)
-
-    def zone(z, fill, line, label, lc, dash=None):
+    def zone(z, fill, line, name, lc, dash=None):
         lo, hi = float(z["lo"]), float(z["hi"])
-        own = next((k_ for k_, bd in enumerate(bands) if bd == (lo, hi)), -1)
         if hi < ymin or lo > ymax:
             return
+        labels.append({"y": (lo + hi) / 2, "t": f"{name} {lo:.2f}–{hi:.2f}", "s": f"{name} {(lo + hi) / 2:.2f}", "color": lc})
         if hi - lo < minh:
             mid = (hi + lo) / 2
             lo, hi = mid - minh / 2, mid + minh / 2
         fig.add_hrect(y0=lo, y1=hi, fillcolor=fill, line=dict(color=line, width=1, dash=dash) if line else dict(width=0),
                       layer="below", row=1, col=1)
-        slot = next(((sd, a, b, ya) for sd, a, b, ya in (("L", hi, hi + lab_h, "bottom"), ("L", lo - lab_h, lo, "top"),
-                                                          ("R", hi, hi + lab_h, "bottom"), ("R", lo - lab_h, lo, "top"))
-                     if _free(sd, a, b, own)), None)
-        if slot is None:
-            return
-        sd, a, b, ya = slot
-        used.append((sd, a, b))
-        fig.add_annotation(x=0.005 if sd == "L" else 0.995, xref="x domain", y=hi if ya == "bottom" else lo, yref="y",
-                           text=f"<b>{label}</b>", showarrow=False, xanchor="left" if sd == "L" else "right", yanchor=ya,
-                           font=dict(size=11, color=lc), bgcolor="rgba(10,11,13,.8)", borderpad=2)
     for i, z in enumerate(tech["R"]):
-        zone(z, "rgba(248,113,113,.16)" if i == 0 else "rgba(248,113,113,.09)", None,
-             f'R{i + 1} · resistance {z["lo"]:.2f}–{z["hi"]:.2f}', "#FCA5A5")
+        zone(z, "rgba(248,113,113,.16)" if i == 0 else "rgba(248,113,113,.09)", None, f"R{i + 1}", "#FCA5A5")
     if rt:
-        zone(rt, "rgba(167,139,250,.18)", "#A78BFA",
-             f'Retest zone {rt["lo"]:.2f}–{rt["hi"]:.2f} · {"held" if rt["status"] == "held" else "not tested yet"}',
-             "#C4B5FD", "dot")
+        zone(rt, "rgba(167,139,250,.18)", "#A78BFA", "Retest", "#C4B5FD", "dot")
     for i, z in enumerate(tech["S"]):
-        zone(z, "rgba(52,211,153,.15)" if i == 0 else "rgba(52,211,153,.08)", None,
-             f'S{i + 1} · support {z["lo"]:.2f}–{z["hi"]:.2f}', "#6EE7B7")
+        zone(z, "rgba(52,211,153,.15)" if i == 0 else "rgba(52,211,153,.08)", None, f"S{i + 1}", "#6EE7B7")
+    lines = []
     fig.add_trace(go.Candlestick(x=d.index, open=d["Open"], high=d["High"], low=d["Low"], close=d["Close"],
                                  increasing=dict(line=dict(color=UP, width=1), fillcolor=UP),
                                  decreasing=dict(line=dict(color=DOWN, width=1), fillcolor=DOWN), name="Price",
@@ -14886,6 +14875,7 @@ def _sb_chart(px, tech, lvl):
     for k, c_, nm_ in (("sma50", WARN, "SMA 50"), ("sma200", ACCENT, "SMA 200")):
         y = ser(s[k])
         if y.notna().sum() > 5:
+            lines.append([float(v) if v == v else None for v in y])
             fig.add_trace(go.Scatter(x=d.index, y=y, mode="lines", line=dict(color=c_, width=1.6), name=nm_), row=1, col=1)
     # Ausbruch / Retest markieren
     full_idx = pd.DatetimeIndex(tech["series"]["rsi"].index)
@@ -14900,15 +14890,10 @@ def _sb_chart(px, tech, lvl):
             if j is None or j >= len(full_idx):
                 continue
             x_ = full_idx[j]
-            if x_ < d.index[0]:
+            if x_ < d.index[0] or x_ not in d.index:
                 continue
-            yy = float(d["High"].get(x_, rt["hi"])) if yv == "hi" else float(d["Low"].get(x_, rt["lo"]))
-            fig.add_annotation(x=x_, y=yy, text=f"<b>{txt_}</b>", showarrow=True, arrowhead=0, arrowcolor=c_,
-                               ax=0, ay=-34 if yv == "hi" else 34, font=dict(size=11, color=c_),
-                               bgcolor="rgba(10,11,13,.85)", bordercolor=c_, borderpad=3, row=1, col=1)
+            events.append({"i": int(d.index.searchsorted(x_)), "text": txt_, "color": c_, "up": yv == "hi"})
     last = float(d["Close"].iloc[-1])
-    fig.add_annotation(x=1.0, xref="x domain", y=last, yref="y", text=f"<b>{last:,.2f}</b>", showarrow=False,
-                       xanchor="left", font=dict(size=11, color="#0A0B0D"), bgcolor="#ECEEF1", borderpad=3)
     # RSI
     r_ = ser(s["rsi"])
     fig.add_hrect(y0=30, y1=70, fillcolor="rgba(167,139,250,.07)", line_width=0, row=2, col=1)
@@ -14937,11 +14922,18 @@ def _sb_chart(px, tech, lvl):
     fig.update_yaxes(range=[ymin, ymax], row=1, col=1)
     fig.update_yaxes(range=[0, 100], tickvals=[30, 70], row=2, col=1)
     fig.update_xaxes(rangebreaks=_rangebreaks(d.index))
-    for i, t_ in ((2, "RSI 14"), (3, "MACD 12·26·9")):
-        fig.add_annotation(x=0.005, xref="x domain", y=1.0, yref=f"y{i} domain", text=f"<b>{t_}</b>", showarrow=False,
-                           xanchor="left", yanchor="top", font=dict(size=11, color=LILAC if i == 2 else "#8FB0FF"),
-                           bgcolor="rgba(10,11,13,.6)")
-    return fig
+    _smooth_pan(fig)
+
+    def _lv(x, f):
+        x = x.dropna()
+        return f % float(x.iloc[-1]) if len(x) else ""
+    meta = {"zones": labels, "events": events, "lines": lines, "ymin": ymin, "ymax": ymax, "last": last,
+            "tag": f"{last:,.2f}", "x": [t_.strftime("%Y-%m-%d") for t_ in d.index],
+            "hi": [float(v) for v in d["High"]], "lo": [float(v) for v in d["Low"]],
+            "sym": f'{lvl}-{d.index[-1]}-{last}',
+            "panes": [{"name": "RSI 14", "color": LILAC, "val": _lv(r_, "%.1f")},
+                      {"name": "MACD 12·26·9", "color": "#8FB0FF", "val": _lv(ser(s["macd"]), "%.2f")}]}
+    return fig, meta
 
 
 def _sb_gauge(v):
@@ -14972,8 +14964,11 @@ def _sb_tech(sym, d, sb, lvl):
         with st.container(key="sb_chartcard"):
             H(f'<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px"><span class="sb-h">Price, zones '
               f'&amp; momentum</span><span class="sb-k">Daily candles · last {250 if lvl == "Detailed" else 130} sessions · '
-              f'zones from swing highs / lows weighted by touches, volume and recency</span></div>')
-            plot(_sb_chart(px, tech, lvl), key="sb_chart")
+              f'zones from swing highs / lows weighted by touches, volume and recency · R = resistance, S = support · drag '
+              f'the grips to resize price, RSI and MACD</span></div>')
+            fig_, meta_ = _sb_chart(px, tech, lvl)
+            if not ch.brief_chart(fig_, meta_):
+                plot(fig_, key="sb_chart")
             # v5.70: Muster genau, mit den Werten, aus denen sie folgen · v5.71 (Besitzer): höchstens die 2 stärksten
             pats = list(tech.get("patterns") or [])[:2]
             if "patterns" not in tech:      # alter Cache ohne Liste
