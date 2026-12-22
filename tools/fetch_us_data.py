@@ -41,6 +41,9 @@ SERIES = {
     "PSAVERT": "Personal saving rate (BEA), %", "RSAFS": "Advance retail sales incl. food services (Census), USD mn",
     "BOPGSTB": "Trade balance, goods & services, BOP basis, USD mn", "BOPTEXP": "Exports of goods & services, USD mn",
     "BOPTIMP": "Imports of goods & services, USD mn", "UNRATE": "Unemployment rate (BLS), %",
+    # v5.73: BLS-Reserve für die App (BLS v1 ohne Schlüssel erschöpft auf Streamlit Cloud oft das Tageskontingent)
+    "PAYEMS": "All employees, total nonfarm (BLS), thousands",
+    "CES0500000003": "Average hourly earnings, total private (BLS), USD",
     "IEABC": "Balance on current account (BEA), USD mn", "IEABCG": "Balance on goods (BEA), USD mn",
     "IEABCS": "Balance on services (BEA), USD mn", "IEABCPI": "Balance on primary income (BEA), USD mn",
     "IEABCSI": "Balance on secondary income (BEA), USD mn",
