@@ -1,4 +1,14 @@
-# Pulse — Market Dashboard (Streamlit) · v5.73 · Backtest Lab v1.8
+# Pulse — Market Dashboard (Streamlit) · v5.74 · Backtest Lab v1.8
+
+## Neu in v5.74 (Deutsch) — Startseite: Hintergrund wie vorher, grüne Linie mit mehr Puls
+
+**Dateien:** `app.py`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+
+- Hintergrund zurück auf den Stand vor v5.73: keine EKG-Linie, keine goldene Linie, keine Punkte und Funken mehr.
+- Nur die grüne Kurslinie ist präsenter (eigene, hellere Ebene, gleiche Strichstärke), schlägt sanft wie ein Puls, und
+  zwei Lichtpulse laufen schneller durch (alle ~3 s statt 9 s an jeder Stelle).
+- Login-Karte wieder in der ursprünglichen Größe; nur bei niedrigem Fenster (≤ 820 px Höhe) kompakter, damit
+  Imprint, Disclaimer, Data & Privacy und die ©-Zeile beim Öffnen sichtbar bleiben.
 
 ## Neu in v5.73 (Deutsch) — Indikatoren einzeln, Stock Brief bündig, Startseite, Datenquellen
 
