@@ -1,10 +1,12 @@
 [theme]
 base = "dark"
-primaryColor = "#5B8CFF"
-backgroundColor = "#0A0B0D"
-secondaryBackgroundColor = "#111317"
+primaryColor = "#10E39A"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#0E1216"
 textColor = "#ECEEF1"
-font = "sans serif"
+font = "'Archivo Variable':https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.1/standard.css"
+borderColor = "#1C2229"
+baseRadius = "12px"
 
 [server]
 runOnSave = true

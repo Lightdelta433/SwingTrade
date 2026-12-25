@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-macro" content="5.9">
+<meta name="pulse-macro" content="6.0">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pulse global macro map</title>
 <style>
+@font-face{font-family:'Archivo Variable';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.1/files/archivo-latin-standard-normal.woff2) format('woff2')}
 /* Pulse v5.9 — Global Macro Overview (Markets sekmesi, Upcoming IPOs'un altı).
    6 gösterge sekmesi · dünya ısı haritası (SVG, Natural Earth projeksiyonu, world-atlas topojson) · renk lejantı ·
    Top-10 (G20 / dünya, en yüksek / en düşük) · ülke profili (6 gösterge yan yana, geri / kapat, Esc).
@@ -13,8 +14,8 @@
    Streamlit'e bildirilir. Harita dosyası yoksa (CDN engelli) sıralama ve ülke profilleri yine çalışır. */
 :root{--txt:#ECEEF1;--soft:#C4CAD4;--mut:#8D96A5;--dim:#5B6270;--line:#1C1F25;--border:#22262D;--chip:#171A1F;
  --hov:#151922;--acc:#5B8CFF;--stroke:#111317;--hstroke:#ECEEF1;--tipbg:#0C0D10;--na:#2A2E36;
- --font:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
- --mono:ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace}
+ --font:"Archivo Variable","Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+ --mono:"Archivo Variable",ui-monospace,"IBM Plex Mono",Menlo,Consolas,monospace}
 :root.light{--txt:#14171C;--soft:#2E3440;--mut:#5F6878;--dim:#9AA2B1;--line:#E6E8EC;--border:#E1E4EA;--chip:#EEF0F3;
  --hov:#F3F5F9;--acc:#3B6EF5;--stroke:#FFFFFF;--hstroke:#14171C;--tipbg:#FFFFFF;--na:#E3E6EB}
 *{box-sizing:border-box}

@@ -10,7 +10,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
   `econ.py` (Macro & Economic Data, v5.21–5.25),
-  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
+  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `ai_help.py` (Pulse AI, v5.59), `pulse_ui.py` (look only, v6.0: stylesheet, page
+  header, ticker, index cards, Fear & Greed scale). Components: `pulse_chart/`,
   `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -18,7 +19,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 ## Conventions
 - Code comments Turkish (some German), UI texts English, README with a German "Neu in vX.Y" section on top.
 - Answer the owner in his language (German or Turkish).
-- Versions stay in sync: APP / ENGINE / DATA / CHART / UI / BACKEND / MACRO / ECON / WORKER / BROKER `_VERSION` and
+- Versions stay in sync: APP / pulse_ui.UI / ENGINE / DATA / CHART / UI / BACKEND / MACRO / ECON / WORKER / BROKER `_VERSION` and
   `<meta name="pulse-ui">` in `pulse_chart/index.html`. The `pulse-macro` and `pulse-list` metas change only when
   those files change.
 - New code lines at most ~140 characters.
@@ -30,6 +31,31 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   line numbers for the lines you added (v5.16 did it that way).
 
 ## Fixed UI rules (owner's decisions)
+- v6.0 (owner — "livelier, cleaner, trading-terminal level, all data stays, be creative with the layout"). This section wins over
+  older look rules below (blue / violet rings, calm Valuation head without intro, gauge, 236 px menu).
+  - Look lives in `pulse_ui.py` (`pui`, `UI_VERSION` = APP_VERSION, hot-reloaded): `CSS` is emitted right after the old stylesheet
+    and overrides it. Styles emitted later by pages (`_SB_CSS`, `_AI_SB_CSS`, `ENTRY_CSS`) need a `.stApp` prefix to be overridden.
+    Hex colours there must be keys of `app.LMAP` (or theme variables), otherwise the White theme cannot convert them.
+  - Colours: Night = pure black, panel `#090B0E`, tile `#0E1216`, border `#1C2229` (`pui.NIGHT`). Mint `#10E39A` = alive (brand,
+    active page, primary button), gold = quotes, blue `ACCENT` = selection / data series, green / red only for gains / losses.
+  - Type: Archivo variable (width axis; interface and all figures, tabular digits), Bodoni Moda for company names and quotes only.
+    Loaded from jsdelivr in `pui.FONT_CSS`, `config.toml` (`theme.font`), `chart._ui_font` (embedded charts), `pulse_list`,
+    `pulse_macro`. No tracked capitals for labels.
+  - Boxes (`.tile`, `.kpi`, `.ks-t`, `.an-t`): label top, note below it, VALUE ALWAYS ON THE BOTTOM EDGE (flex `order` + `margin-top:auto`)
+    — never centre values. `fitValues()` sets `--n` (longest value) per grid so all values of a row have one size; outliers get
+    `data-long`.
+  - `page_hero(title, desc, sym= | series=, label=)` starts every page (Stock Brief keeps its search title). The line is real data or
+    absent (heartbeat path) — never sample prices; the last point is the same live price as on the page; the change shown is
+    always measured from the first point of the line.
+  - `tape_live` (fragment, 60 s): `pui.tape_quotes` returns the last known quotes at once and refreshes in a thread.
+  - Long Term: one card `lt_fg` = `pui.sentiment_html` (0–100 comb, history markers + tiles) and both Buffett quotes.
+  - Bordered containers have no stable selector in Streamlit 1.68: `pulse_fx.js` `tagCards()` marks them `data-pcard="top"|"in"`.
+    Segmented controls / pills: `button[data-variant][aria-checked|aria-pressed]`; sidebar state: `data-collapsed`.
+  - Motion (`pulse_fx.js`): `enter()` once per page after the calm veil, `scanReveal()` below the fold, `clearProps` afterwards (a left-over
+    transform breaks `position:fixed` of the fullscreen chart). Figures are never counted up — no wrong price on screen, not even
+    for a moment. Lenis only for mouse / trackpad; `initLenis` retries without a limit.
+  - The veil `#pulse-veil` shows the next page's name exactly where the header title will stand (`PAGES` in `pulse_fx.js` = the titles
+    passed to `page_hero`; keep both in sync).
 - Black background.
 - Pulse AI (v5.59, owner): sidebar card "New to the market?" + button `ai_tog` (Ask Pulse AI) under the IBKR card opens
   `ai_panel()` — an `@st.fragment` called at the end of `main()`, container `ai_panel` fixed right of the sidebar

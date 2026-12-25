@@ -17,7 +17,7 @@ import time
 
 import requests
 
-AI_VERSION = "5.75"
+AI_VERSION = "6.0"
 
 _LOCK = globals().get("_LOCK") or threading.Lock()
 # cool: sağlayıcı → (bitiş zamanı, sebep) · bad: "sağlayıcı:model" → bitiş · models: liste önbelleği · cache: cevaplar

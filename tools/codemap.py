@@ -14,6 +14,7 @@ FILES = [
     ("engine.py", "Rechnen: Indikatoren, Muster, Strategien, Bot-Regeln, Backtests, Bewertung, Long-Term-Daten"),
     ("mock_data.py", "Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet"),
     ("chart.py", "Chart-Komponente (pulse_chart), Browser-Sicherung (Vault), Long-Term-Grafiken"),
+    ("pulse_ui.py", "Gestaltung (v6.0): Stylesheet, Schriften, Seitenkopf, Laufband, Index-Karten, Fear-&-Greed-Skala"),
     ("macro.py", "Makro-Modul (pulse_macro)"),
     ("econ.py", "Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank"),
     ("worker.py", "24/7-Worker für einen PC / VPS (Shared mode)"),

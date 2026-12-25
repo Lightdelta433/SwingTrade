@@ -1,4 +1,27 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v1.9
+# Pulse — Market Dashboard (Streamlit) · v6.0 · Backtest Lab v1.9
+
+## Neu in v6.0 (Deutsch) — neue Gestaltung: Trading-Terminal, große Schrift, Animationen, sauberer Start
+
+**Dateien:** `pulse_ui.py` (neu), `pulse_fx.js`, `app.py`, `chart.py`, `pulse_list/index.html`, `pulse_macro/index.html`,
+`.streamlit/config.toml`, `tools/codemap.py`, übrige Module nur Versionsnummer, `CODEMAP.md`, `CLAUDE.md`, `README_1.md`.
+Alle Werte, Karten, Tabellen und Charts bleiben; geändert sind Aussehen, Anordnung und Bewegung.
+
+- **Seitenkopf:** Jede Seite beginnt mit ihrem Namen in großer Schrift direkt auf einer echten Kurslinie (Markets: S&P 500
+  der letzten Sitzung, Valuation: die gewählte Aktie, Demo: das eigene Konto …). Maus oder Finger darauf zeigt Kurs und
+  Datum an jeder Stelle. Ohne echte Kurse erscheint nur der Pulse-Herzschlag, nie eine erfundene Linie.
+- **Werte auf der Unterkante:** In allen Boxen steht oben die Bezeichnung, darunter der Zusatz und der Wert unten am Rand. In
+  einer Reihe sind alle Werte gleich groß, so groß wie die längste Zahl erlaubt.
+- **Laufband** über der Suche: Indizes, eigene Watchlist und Bitcoin, Klick öffnet den Chart. Die Kurse kommen im Hintergrund
+  und halten den Seitenaufbau nicht auf.
+- **Long Term:** Fear & Greed und History stehen in einer Karte. Die Skala 0–100 schlägt genau beim heutigen Wert aus, die
+  Vergleichswerte (Vortag, Woche, Monat, Jahr) sind darauf markiert.
+- **Schrift:** Archivo für Oberfläche und Zahlen, Bodoni Moda für Firmennamen und Zitate, auch auf der Anmeldeseite.
+- **Bewegung:** GSAP für Seiteneinstieg und Scroll-Effekte, Lenis für weiches Scrollen mit Maus und Trackpad, React-Bits-Effekte
+  (Split Text, Spotlight-Kante, Star-Border-Knopf) nachgebaut. Zahlen werden nie hochgezählt.
+- **Seitenwechsel:** Während geladen wird, steht der Name der nächsten Seite schon an seinem Platz; dann tauscht alles auf einmal.
+- **Behoben:** Das weiche Scrollen blieb auf langsam ladenden Seiten ganz aus (das Skript gab nach 40 DOM-Änderungen auf).
+- **Platz:** Seitenmenü 244 statt 300 px und schmalere Ränder; auf dem Telefon stehen Karten untereinander.
+- **Zurück zum alten Aussehen:** den Commit „Pulse v6.0“ auf GitHub mit „Revert“ zurücknehmen.
 
 ## Neu in v5.75 (Deutsch) — Großansicht stabil, Stock-Brief-Chart lesbar, alle Bereiche ziehbar, Assistent ohne Lücke
 

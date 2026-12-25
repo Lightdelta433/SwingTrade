@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="pulse-list" content="5.30">
+<meta name="pulse-list" content="6.0">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pulse sortable list</title>
 <style>
+@font-face{font-family:'Archivo Variable';font-style:normal;font-display:swap;font-weight:100 900;font-stretch:62% 125%;src:url(https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.1/files/archivo-latin-standard-normal.woff2) format('woff2')}
 /* Pulse — sıralanabilir liste (izleme listeleri). v5.0: satırın HERHANGİ bir yerinden sürükle
    (fare: 6 px hareketle başlar · dokunmatik: basılı tut, sonra sürükle), ⋮⋮ tutamacı anında sürükler,
    ↑ / ↓ okları tek konum taşır; ☀️ / 🌙 seans dışı satırı sağa yaslı gösterilir.
@@ -18,7 +19,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
- font-family:"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;
+ font-family:"Archivo Variable","Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;
  -webkit-font-smoothing:antialiased;overflow:hidden}
 #wrap{position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 2px}
 #wrap::-webkit-scrollbar{width:8px}
@@ -55,7 +56,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
 .dropline::after{content:"";position:absolute;right:-3px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;
  background:var(--acc)}
 .dl-n{position:absolute;left:-4px;top:50%;transform:translateY(-50%);min-width:18px;height:18px;padding:0 5px;
- border-radius:9px;background:var(--acc);color:#fff;font:800 10.5px/18px ui-monospace,SFMono-Regular,Menlo,monospace;
+ border-radius:9px;background:var(--acc);color:#fff;font:800 10.5px/18px "Archivo Variable",ui-monospace,SFMono-Regular,Menlo,monospace;
  text-align:center;box-shadow:0 0 0 2px rgba(10,11,13,.55)}
 :root.light .dl-n{box-shadow:0 0 0 2px rgba(255,255,255,.9)}
 .dropline.top .dl-n{transform:translateY(-3px)}
@@ -72,11 +73,11 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
 .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#F1F2F4;padding:3px}
 .nm{min-width:0;line-height:1.25;cursor:default}
 .clickable .nm{cursor:pointer}
-.nm b{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:nowrap;
+.nm b{display:block;font-family:"Archivo Variable",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:nowrap;
  overflow:hidden;text-overflow:ellipsis}
 .nm i{display:block;font-style:normal;color:var(--mut);font-size:11px;white-space:nowrap;overflow:hidden;
  text-overflow:ellipsis}
-.c{text-align:right;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;
+.c{text-align:right;font-family:"Archivo Variable",ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;
  white-space:nowrap;line-height:1.25;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .c .s{display:block;font-size:11px;font-weight:700}
 .ar{display:flex;gap:2px}
@@ -88,7 +89,7 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
 .rm:hover{color:var(--down);border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.08)}
 .empty{color:var(--mut);padding:12px 6px;font-size:12.5px}
 .extq{grid-column:3/-1;grid-row:2;display:flex;justify-content:flex-end;align-items:baseline;gap:7px;
- margin-top:1px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;
+ margin-top:1px;font-family:"Archivo Variable",ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;
  font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;min-width:0}
 .extq i{font-style:normal;font-size:10px;font-family:"Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .extq em{font-style:normal;font-size:9px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--dim)}

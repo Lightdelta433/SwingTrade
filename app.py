@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.75"
+APP_VERSION = "6.0"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -61,6 +61,11 @@ try:
 except ModuleNotFoundError:
     bk = None
     _missing.append("backend.py")
+try:
+    import pulse_ui as pui  # noqa: E402   (v6.0 — Gestaltung: Stylesheet, Seitenkopf, Laufband, Karten; keine Daten)
+except ModuleNotFoundError:
+    pui = None
+    _missing.append("pulse_ui.py")
 try:
     import macro as mc  # noqa: E402   (v5.9 — Global Macro; yoksa yalnızca o bölüm uyarı gösterir)
 except ModuleNotFoundError:
@@ -93,7 +98,7 @@ def _reload_lock():
 
 def _stale_opt():
     """v5.21: macro / econ (optional, eigene Hintergrund-Threads; Zustand über globals().get → reload-sicher)."""
-    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"), (ai, "AI_VERSION"))
+    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"), (ai, "AI_VERSION"), (pui, "UI_VERSION"))
             if m is not None and getattr(m, k, "") != APP_VERSION]
 
 
@@ -114,7 +119,7 @@ if set(_vers.values()) != {APP_VERSION} or _stale_opt():
                         pass
                 for _m, _vk in ((md, "DATA_VERSION"), (en, "ENGINE_VERSION"), (ch, "CHART_VERSION"),
                                 (bk, "BACKEND_VERSION"), (mc, "MACRO_VERSION"), (ec, "ECON_VERSION"),
-                                (ai, "AI_VERSION")):     # v5.59: ai_help (Zustand über globals().get)
+                                (ai, "AI_VERSION"), (pui, "UI_VERSION")):     # v5.59: ai_help · v6.0: pulse_ui
                     if _m is not None and getattr(_m, _vk, "") != APP_VERSION:
                         importlib.reload(_m)
         except Exception:
@@ -241,9 +246,7 @@ MONTHS_TR = ["January", "February", "March", "April", "May", "June", "July", "Au
              "September", "October", "November", "December"]
 CUR = {"USD": "$", "TRY": "₺", "EUR": "€", "GBP": "£", "JPY": "¥"}
 CHART_CFG = {"displayModeBar": True, "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]}
-LOGO_SVG = ('<svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" '
-            'rx="9" fill="#5B8CFF"></rect><path d="M7 18.5l5-5.5 4 4 7-8" fill="none" stroke="#0A0B0D" '
-            'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>')
+LOGO_SVG = pui.LOGO_SVG      # v6.0: dieselbe Puls-Linie wie auf der Anmeldeseite
 
 # ======================================================================
 # Streamlit sürüm uyumluluğu (use_container_width → width="stretch")
@@ -2201,6 +2204,8 @@ body.pnav::before{content:"";position:fixed;z-index:1000002;top:0;left:0;right:0
 .st-key-wl_add input{font-size:12.5px}
 </style>
 """)
+# v6.0 (Besitzer: lebendiger, cleaner, Trading-Terminal): neue Gestaltung liegt als eigene Ebene über den Regeln oben
+H(pui.CSS)
 
 
 # ======================================================================
@@ -2210,6 +2215,7 @@ def _layout(fig, height, legend=False, margin=None):
     fig.update_layout(template="plotly_dark", height=height, showlegend=legend,
                       margin=margin or dict(l=6, r=6, t=8, b=6), hovermode="x unified",
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(family=pui.PLOT_FONT), hoverlabel=dict(font=dict(family=pui.PLOT_FONT)),
                       legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0, font=dict(size=10)))
     fig.update_xaxes(gridcolor="#1A1D23", showspikes=False)
     fig.update_yaxes(gridcolor="#1A1D23", side="right")
@@ -2507,8 +2513,7 @@ def render_search(q):
 
 
 THEMES = {
-    "gece": {"name": "Night", "bg": "#0A0B0D", "panel": "#111317", "panel2": "#0C0D10",
-             "border": "#22262D", "grad": None, "dot": "#5B8CFF"},
+    "gece": {"name": "Night", **pui.NIGHT},      # v6.0: reines Schwarz, ohne Farbverläufe
     "uzay": {"name": "Space", "bg": "#07060F", "panel": "#131029", "panel2": "#0C0A1A",
              "border": "#2C2457", "dot": "#A78BFA",
              "grad": ("radial-gradient(1200px 620px at 12% -8%, rgba(124,58,237,.26), transparent 62%),"
@@ -2573,12 +2578,10 @@ header[data-testid="stHeader"] *{color:#2E3440}
 """
 
 
-RINGS = {"gece": ("#5B8CFF", "#A78BFA", "#22D3EE", "#3DDC97"), "uzay": ("#A78BFA", "#7C3AED", "#60A5FA", "#F472B6"),
+RINGS = {"gece": pui.NIGHT_RING, "uzay": ("#A78BFA", "#7C3AED", "#60A5FA", "#F472B6"),
          "orman": ("#34D399", "#A3E635", "#22D3EE", "#34D399"), "okyanus": ("#22D3EE", "#3B82F6", "#818CF8", "#2DD4BF"),
          "gunbatimi": ("#F5B544", "#FB7185", "#F472B6", "#FB923C"), "beyaz": ("#3B6EF5", "#8B5CF6", "#06B6D4", "#10B981")}
-NIGHT_GRAD = ("radial-gradient(1100px 560px at 8% -10%, rgba(91,140,255,.13), transparent 62%),"
-              "radial-gradient(900px 480px at 96% 0%, rgba(167,139,250,.10), transparent 60%),"
-              "radial-gradient(800px 420px at 60% 112%, rgba(34,211,238,.06), transparent 60%)")
+NIGHT_GRAD = None      # v6.0: Night ist reines Schwarz (vorher blau-violette Verläufe)
 
 
 def theme_vars(key, t):
@@ -2978,6 +2981,47 @@ def _ibkr_card():
             f'<span class="sc-b"><i class="{dot}"></i>{esc(stat)}</span></div>')
 
 
+def _tape_body():
+    """v6.0: Laufband mit echten Kursen — Indizes, eigene Watchlist, Bitcoin. Hält die Seite nie auf: gezeigt wird der
+    letzte bekannte Stand, neue Kurse holt ein Hintergrund-Thread (pui.tape_quotes)."""
+    try:
+        syms = ["SPY", "QQQ", "DIA", "IWM"] + list(ss.get("watchlist") or [])[:14] + ["BTC-USD"]
+        H(pui.tape_html(pui.tape_quotes(md.get_quotes, syms), lambda t: link(sec="Markets", sym=t, opp=None)))
+    except Exception:
+        H('<div class="tape tape-0"></div>')
+
+
+try:
+    tape_live = st.fragment(run_every=60)(_tape_body)
+except Exception:                     # ältere Streamlit-Version ohne st.fragment
+    tape_live = _tape_body
+
+
+def page_hero(title, desc="", sym=None, label="", small=False, series=None, dec=2, since="since the start"):
+    """v6.0: Seitenkopf — Name der Seite groß auf einer echten Kurslinie. sym → Schlusskurse der letzten 12 Monate, der
+    letzte Punkt ist derselbe Live-Kurs wie auf der übrigen Seite; series=(Zeitpunkte | None, Werte) → eigene Reihe.
+    Keine echten Kurse → keine Kurslinie, nur der Pulse-Herzschlag (nie Beispieldaten)."""
+    xs = ys = None
+    try:
+        if series is not None:
+            xs, ys = series
+        elif sym:
+            h_ = md.get_history(sym)
+            if h_ is not None and len(h_) > 30 and h_.attrs.get("src") == "real":
+                c_ = h_["Close"].dropna()
+                c_ = c_[c_.index >= c_.index[-1] - pd.Timedelta(days=365)]
+                xs, ys = list(c_.index), [float(v) for v in c_.values]
+                q_ = (md.get_ext_quotes([sym]) or {}).get(sym) or {}
+                if q_.get("src") == "real" and en._ok(q_.get("last")):
+                    ys[-1] = float(q_["last"])
+                dec = pdec(sym, ys[-1])
+                label = label or f"{sym}, last 12 months"
+                since = f"since {xs[0]:%d %b %Y}"
+    except Exception:
+        xs = ys = None
+    H(pui.hero(title, desc, xs, ys, label, small=small, dec=dec, since=since))
+
+
 def render_header():
     H(theme_css(ss.get("theme") or "gece"))
     render_sidebar()
@@ -2986,6 +3030,7 @@ def render_header():
     # dar ekranda (yan menü kapalıyken) bölümler üstte de durur; geniş ekranda gizlidir
     H(f'<div class="hdr top"><div class="brand">{LOGO_SVG}<span>Pulse</span></div><nav class="navbar top">{nav}'
       f'</nav></div>')
+    tape_live()                       # v6.0: Kurs-Laufband
     c2, c3 = st.columns([6.4, 1.6], vertical_alignment="center")
     with c2:
         q = st.text_input("Search", key="q", placeholder="🔍  Search symbol, FX pair, indicator…",
@@ -4298,26 +4343,31 @@ else:
 
 def render_piyasalar():
     now = pd.Timestamp.now(tz=md.TZ)
-    H(f'<div class="page-title">Markets</div><div class="muted" style="margin-bottom:8px"><span class="dot-live">'
-      f'</span>{md.tr_date_label(now)} {now.year} · click a card, row or sector</div>')
-    health_panel()
-    cols = st.columns(4)
     idxs = md.get_index_summary()
     extq = md.get_ext_quotes([i["ticker"] for i in idxs if i.get("src") == "real"])
-    for c_, idx in zip(cols, idxs):
+    # v5.27: tek canlı kurs (seans dışı son işlem birleşik) · v6.0: Kopf-Linie und Karten zeigen denselben Kurs
+    live_ = []
+    for idx in idxs:
         lq = extq.get(idx["ticker"]) or {}
-        if lq.get("live") and lq.get("last"):          # v5.27: tek canlı kurs (seans dışı son işlem birleşik)
+        if lq.get("live") and lq.get("last"):
             idx = dict(idx, last=lq["last"], change_pct=lq.get("change_pct", idx["change_pct"]))
+        live_.append(idx)
+    hs_ = None
+    if live_ and live_[0].get("src") == "real" and len(live_[0].get("series") or []) > 3:
+        # erster Punkt = Schlusskurs davor, letzter = aktueller Kurs → Veränderung im Kopf = Veränderung auf der Karte
+        i0 = live_[0]
+        prev_ = float(i0["last"]) / (1 + float(i0["change_pct"]) / 100)
+        hs_ = (None, [prev_] + [float(x) for x in i0["series"][:-1]] + [float(i0["last"])])
+    page_hero("Markets", f'<span class="dot-live"></span>{md.tr_date_label(now)} {now.year} · click a card, row or sector',
+              label="S&P 500 (SPY), latest session" if hs_ else "", series=hs_ or (None, None),
+              since="since the previous close")
+    health_panel()
+    cols = st.columns(4)
+    for c_, idx in zip(cols, live_):
         cc = col(idx["change_pct"])
-        act =f"border-color:{ACCENT};background:#151922;" if ACTIVE == idx["ticker"] else ""
-        with c_:
-            H(f'<a class="plain" target="_self" href="{link(sym=idx["ticker"])}"><div class="idx" style="{act}">'
-              f'<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:13px">'
-              f'{idx["subtitle"]}</b><span class="chip mono">{idx["ticker"]}</span></div>'
-              f'<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px"><div>'
-              f'<div class="mono" style="font-size:18px;font-weight:600">{tr(idx["last"])}</div>'
-              f'<div class="mono" style="font-size:12px;font-weight:600;color:{cc}">{pct(idx["change_pct"])}</div>'
-              f'</div>{svg_spark(idx["series"], cc, w=150, h=46)}</div></div></a>')
+        with c_:      # v6.0: Name oben, Tageslinie über die ganze Karte, Kurs auf der Unterkante
+            H(pui.index_card(link(sym=idx["ticker"]), idx["subtitle"], idx["ticker"], tr(idx["last"]), pct(idx["change_pct"]),
+                             cc, idx["series"], on=ACTIVE == idx["ticker"]))
     try:      # v5.59: Pulse AI sieht dieselben Index-Karten
         ai_note("idx", "Index cards: " + ", ".join(
             f'{i_["subtitle"]} ({i_["ticker"]}) {tr(i_["last"])} {pct(i_["change_pct"])}'
@@ -5454,10 +5504,9 @@ def _vmark(v, k):
 
 
 def render_value():
-    H('<div class="page-title">Valuation</div><div class="muted" style="margin-bottom:10px">'
-      'Financials, multiples, fair value for the coming years, peer comparison, cyclicality and balance-sheet consistency'
-      '</div>')
     sym = ACTIVE
+    page_hero("Valuation", "Financials, multiples, fair value for the coming years, peer comparison, cyclicality and "
+              "balance-sheet consistency", sym=sym, small=True)
     chips = "".join(f'<a class="crit" target="_self" style="text-decoration:none;'
                     f'{"color:#ECEEF1;border-color:" + ACCENT if t == sym else ""}" '
                     f'href="{link(sym=t)}">{esc(t)}</a>' for t in ss.watchlist[:14])
@@ -6761,8 +6810,8 @@ def render_lt_vix():
     H(f'<div class="sec-head"><h3>CBOE Volatility Index (VIX)</h3><span style="margin-left:auto">{chip}</span></div>'
       f'<div class="muted" style="margin:-6px 0 8px;line-height:1.45">INDEXCBOE: VIX · the market’s expected 30-day '
       f'swing of the S&amp;P 500 — rises when investors buy protection</div>')
-    data = ch.vix_data(v, _lt_colors(), h=180)
-    components.html(ch.vix_html(data), height=362)
+    data = ch.vix_data(v, _lt_colors(), h=214)          # v6.0: höher → linke und rechte Spalte enden gleich
+    components.html(ch.vix_html(data), height=396)
     H('<div class="muted small" style="margin-top:4px;line-height:1.5">Timeframes switch without reloading the page · '
       'below 15 calm, 15–20 normal, 20–30 elevated, above 30 high fear · intraday times in Chicago time (CT).</div>')
 
@@ -6786,37 +6835,20 @@ def render_lt_quote():
 
 
 def render_longterm():
-    H('<div class="page-title">Long Term</div><div class="muted" style="margin-bottom:12px">Sentiment, sector '
-      'earnings, short interest, sectors and a value screen for long-term investing</div>')
+    page_hero("Long Term", "Sentiment, sector earnings, short interest, sectors and a value screen for long-term investing",
+              sym="SPY", label="S&P 500 (SPY), last 12 months")
     fg = md.get_fear_greed()
     try:      # v5.59: Pulse AI — Fear & Greed wie angezeigt
         ai_note("fg", f'Fear & Greed index now {fg["value"]} = {fg["label"]} (0 extreme fear … 100 extreme greed); '
                       f'history: ' + ", ".join(f'{h_["when"]} {h_["value"]} {h_["label"]}' for h_ in fg["history"]))
     except Exception:
         pass
-    with st.container(key="lt_fg_row"):             # v5.17: beide Karten gleich hoch, Zitate auf gleicher Höhe
-        l, r = st.columns([1.1, 1], gap="large")
-        with l:
-            with st.container(border=True, key="lt_fg"):
-                H(f'<div class="sec-head"><h3>Fear &amp; Greed Index</h3><span style="margin-left:auto">'
-                  f'{src_chip(fg["src"])}</span></div><div class="muted">Which emotion is driving the market right '
-                  f'now?</div>')
-                plot(gauge(fg["value"], [{"range": [0, 25], "color": DOWN}, {"range": [25, 45], "color": "#F0883E"},
-                                         {"range": [45, 55], "color": "#D9C441"},
-                                         {"range": [55, 75], "color": "#56B06A"},
-                                         {"range": [75, 100], "color": UP}], 240, number=True), key="fg_gauge")
-                H(f'<div style="text-align:center;font-size:17px;font-weight:700;margin-top:4px">'
-                  f'{esc(fg["label"])}</div>')
-                H(_quote_box(fg["quote"], fg["quote_author"]))
-        with r:
-            with st.container(border=True, key="lt_hist"):
-                H('<div class="panel-title">History</div>')
-                for h in fg["history"]:
-                    hc = DOWN if h["value"] < 45 else ("#D9C441" if h["value"] < 55 else UP)
-                    H(f'<div class="stat-row"><span class="lbl">{esc(h["when"])}<br><b style="color:{TXT}">'
-                      f'{esc(h["label"])}</b></span><span class="mono" style="font-size:20px;font-weight:700;'
-                      f'color:{hc}">{h["value"]}</span></div>')
-                H(_quote_box(md.LT_QUOTE_RULE1, "Warren Buffett"))
+    # v6.0 (Besitzer: kreativer anordnen, Daten bleiben): Index und History in einer Karte — die Skala 0–100 als Pulskamm mit
+    #   Ausschlag auf dem heutigen Wert, die Vergleichswerte darauf markiert und darunter als Kacheln; beide Zitate gleich hoch
+    with st.container(border=True, key="lt_fg"):
+        H(pui.sentiment_html(fg, src_chip(fg["src"])))
+        H(f'<div class="fgx-q">{_quote_box(fg["quote"], fg["quote_author"])}'
+          f'{_quote_box(md.LT_QUOTE_RULE1, "Warren Buffett")}</div>')
     with st.container(key="lt_row"):                # v5.16: links Halbleiter + VIX, rechts Short Interest (gleich hoch)
         l2, r2 = st.columns([1, 1], gap="large")
         with l2:
@@ -9551,10 +9583,15 @@ def _render_demo_body():
     locked = bool(gs["locked"])
     stats = bk.demo_stats(acct)
     osym0, qs0 = demo_resolve(ss.get("demo_osym") or "")          # hesaplayıcı emir biletiyle eşlenir
-    H(f'<div class="hd"><div class="page-title">Demo Account</div></div><div class="hd muted" style="padding-bottom:10px">'
-      f'<span class="dot-live"></span>Paper trading with live prices — no real money. You are trading in '
-      f'<b style="color:{TXT}">{esc(acct.get("name") or "Account")}</b>; every account keeps its own balance, '
-      f'positions, orders, history, watchlist and bots.</div>')
+    # v6.0: Kopf-Linie = echte Equity-Werte dieses Kontos (gespeicherte Stände + jetzt); neues Konto → nur Herzschlag
+    eq_ = [(e[0], float(e[1])) for e in (acct.get("eq") or []) if len(e) >= 2 and en._ok(e[1])]
+    es_ = (None, None)
+    if len(eq_) >= 8:
+        es_ = ([pd.Timestamp(t_, unit="s", tz="UTC").tz_convert(md.TZ) for t_, _v in eq_] + [pd.Timestamp.now(tz=md.TZ)],
+               [v_ for _t, v_ in eq_] + [float(val["equity"])])
+    page_hero("Demo Account", f'<span class="dot-live"></span>Paper trading with live prices — no real money. You are trading '
+              f'in <b>{esc(acct.get("name") or "Account")}</b>; every account keeps its own balance, positions, orders, '
+              f'history, watchlist and bots.', label=f'Equity of this account ({cur})', series=es_, since="since the first record")
     left, right = st.columns([1, 3.1], gap="medium")
     with left, st.container(key="demo_left"):
         render_demo_accounts(acct)
@@ -10837,9 +10874,8 @@ def _bot_add(b, nm):
 def render_short():
     """Short Term: hazır yapay zeka stratejisi ya da kullanıcının kendi filtresi."""
     now0 = pd.Timestamp.now(tz=md.TZ)
-    H(f'<div class="page-title">Swing &amp; Short Term</div><div class="muted" style="margin-bottom:10px">'
-      f'<span class="dot-live"></span>{md.tr_date_label(now0)} {now0.year} · a ready-made strategy or your own filter'
-      f'</div>')
+    page_hero("Swing & Short Term", f'<span class="dot-live"></span>{md.tr_date_label(now0)} {now0.year} · a ready-made '
+              f'strategy or your own filter', sym="SPY", label="S&P 500 (SPY), last 12 months")
     mode = seg("Mode", [AI_MODE, "My Filter"], "w_aimode", AI_MODE)
     if mode == AI_MODE:
         # v4.9: hangi hazır strateji taransın — aynı seçenekler botlarda ve Backtest'te de var
@@ -11755,11 +11791,11 @@ def _bt_results():
 
 
 def render_backtest():
-    t1, t2 = st.columns([2.2, 2.2], vertical_alignment="bottom")
+    page_hero("Strategy Lab", "Test a ready-made strategy (Double Donchian, Flag) or combine indicators into your own entry "
+              "and exit rules — on historical data.", sym=bt_symbol())
+    t1, t2 = st.columns([1.2, 3.2], vertical_alignment="center")
     with t1:
-        H('<div class="kicker">Backtest · Find your strategy</div><div class="page-title">Strategy Lab</div>'
-          '<div class="muted">Test a ready-made strategy (Double Donchian, Flag) or combine indicators into your '
-          'own entry and exit rules — on historical data.</div>')
+        H('<div class="kicker">Backtest · Find your strategy</div>')
     with t2:
         b0, b1, b2 = st.columns([1.5, 1.2, 1.2], vertical_alignment="center")
         with b0:
@@ -11910,8 +11946,8 @@ else:
 
 def render_forex():
     now = pd.Timestamp.now(tz=md.TZ)
-    H(f'<div class="page-title">Forex &amp; News</div><div class="muted" style="margin-bottom:8px">'
-      f'<span class="dot-live"></span>{md.tr_date_label(now)} {now.year} · times in Berlin time</div>')
+    page_hero("Forex & News", f'<span class="dot-live"></span>{md.tr_date_label(now)} {now.year} · times in Berlin time',
+              sym=md.fx_meta(FX)["symbol"], label=f"{FX}, last 12 months")
     # v5.72 (Besitzer): Abstand unter „Data sources — Live data“ maßvoll kürzer (16 → 9 px), sonst nichts geändert
     with st.container(key="fx_health"):
         health_panel()
@@ -11920,17 +11956,10 @@ def render_forex():
     for c_, m in zip(cs, strip):
         cc = col(m["change_pct"])
         on = m.get("pair") == FX
-        act = f"border-color:{ACCENT};background:#151922;" if on else ""
         with c_:
             # kartın tamamı bağlantı: tıklayınca aşağıdaki Forex Piyasası grafiğinde açılır
-            H(f'<a class="plain" target="_self" href="{link(fx=m.get("pair") or FX, f="fx")}" '
-              f'title="Open the {esc(m["name"])} chart"><div class="idx" style="padding:12px 14px;{act}">'
-              f'<div style="display:flex;justify-content:space-between;'
-              f'align-items:baseline"><b style="font-size:12.5px">{esc(m["name"])}</b><span class="chip mono">'
-              f'{m["code"]}</span></div><div class="mono" style="font-size:19px;font-weight:600;margin-top:6px">'
-              f'{tr(m["value"], m["dec"])}</div><div style="display:flex;justify-content:space-between;'
-              f'align-items:flex-end"><span class="mono" style="color:{cc};font-size:12px;font-weight:600">'
-              f'{pct(m["change_pct"])}</span>{svg_spark(m["series"], cc, 70, 26)}</div></div></a>')
+            H(pui.index_card(link(fx=m.get("pair") or FX, f="fx"), m["name"], m["code"], tr(m["value"], m["dec"]),
+                             pct(m["change_pct"]), cc, m["series"], on=on, title=f'Open the {m["name"]} chart', small=True))
     H(f'<div style="margin-top:6px;display:flex;align-items:center;gap:10px">'
       f'{src_chip(strip[0]["src"] if strip else "none")}'
       f'<span class="muted small">click a card or a pair on the right → the chart opens below</span></div>')

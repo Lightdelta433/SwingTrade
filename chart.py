@@ -30,7 +30,7 @@ import streamlit.components.v1 as components
 import engine as en
 import mock_data as md
 
-CHART_VERSION = "5.75"
+CHART_VERSION = "6.0"
 _DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pulse_chart")
 _INDEX = os.path.join(_DIR, "index.html")
 
@@ -480,7 +480,7 @@ def data_token(sym, tf, lb=None):
 # ----------------------------------------------------------------------
 # Bileşen
 # ----------------------------------------------------------------------
-UI_VERSION = "5.75"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
+UI_VERSION = "6.0"     # pulse_chart/index.html içindeki <meta name="pulse-ui"> ile aynı olmalı
 
 
 def frontend_version():
@@ -2701,9 +2701,27 @@ svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
 """
 
 
+# v6.0 (Besitzer): Schrift der Oberfläche (Archivo, Ziffern gleich breit) auch in den eingebetteten Charts — einmal hier statt
+#   in jeder Vorlage; lädt sie nicht, gilt die bisherige Schrift
+_UI_FACE = ("<style>@font-face{font-family:'Archivo Variable';font-style:normal;font-display:swap;font-weight:100 900;"
+            "font-stretch:62% 125%;src:url(https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.3.1/files/"
+            "archivo-latin-standard-normal.woff2) format('woff2')}</style>")
+_UI_FONTED = {}
+
+
+def _ui_font(tpl):
+    k = hash(tpl)
+    if k not in _UI_FONTED:
+        h = tpl.replace("<style>", _UI_FACE + "\n<style>", 1)
+        h = h.replace('"Source Sans 3","Source Sans Pro"', '"Archivo Variable","Source Sans 3","Source Sans Pro"')
+        h = h.replace("ui-monospace,", '"Archivo Variable",ui-monospace,')
+        _UI_FONTED[k] = h
+    return _UI_FONTED[k]
+
+
 def _lt_fill(tpl, data):
     js = json.dumps(data, separators=(",", ":"), default=str).replace("</", "<\\/")
-    return tpl.replace("/*__DATA__*/null", js, 1)
+    return _ui_font(tpl).replace("/*__DATA__*/null", js, 1)
 
 
 def semis_html(data):
