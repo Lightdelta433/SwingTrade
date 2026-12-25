@@ -26,6 +26,7 @@ FILES = [
     ("btlab/strategies.py", "Backtest Lab: Signale 1:1 aus engine.py (Gen.at), Pattern breakout (AIGen)"),
     ("btlab/paper.py", "Backtest Lab v1.8: Studien-Strategien (VIX ETN, ORB-Retest, VP-MACD, KAMA) — PaperGen"),
     ("btlab/public.py", "Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …) — PubGen"),
+    ("btlab/traders.py", "Backtest Lab v2.0: Qullamaggie / Martin Luk — Scan am Vorabend, Setup, Auslöser — TraderGen"),
     ("btlab/exits.py", "Backtest Lab: Ausstiegsmotor (Strategie-Standard + Stop / Ziel / Trailing / Zeit)"),
     ("btlab/filters.py", "Backtest Lab: Marktregime (nur Vergangenheitsdaten) und Einstiegsfilter"),
     ("btlab/sim.py", "Backtest Lab: ein Lauf (Universum → Daten → Signale → Filter → Ausstieg → Kennzahlen → Regime)"),

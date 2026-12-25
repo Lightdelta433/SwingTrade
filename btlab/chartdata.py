@@ -236,6 +236,9 @@ def _indicators(key, G, P, W, fl):
     elif key == "sector_trend":
         line("st_u", "Upper band (entry)", G.b_up, COL["sky"], 1.5)
         line("st_d", "Lower band (stop input)", G.b_dn, COL["amber"], 1.5)
+    elif key in stg.TRADERS:                        # v2.0
+        for id_, nm, arr, col in G.chart_lines():
+            line(id_, nm, arr, col, 1.5)
     elif key == "ai":
         line("ema21", "EMA21", G.ma("ema", 21), COL["sky"], 1)
         line("ema50", "EMA50", G.ma("ema", 50), COL["amber"], 1)
@@ -291,6 +294,14 @@ def _shapes(key, G, P, i, W, tid):
                             "p2": float(G.h[g["p"]]), "color": COL["sky"], "width": 2})
                 out.append({"pane": "price", "type": "box", "i1": W.li(g["p"]), "i2": W.li(g["e"]), "lo": g["base_lo"],
                             "hi": g["base_hi"], "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
+        elif key in stg.TRADERS:
+            b = G.chart_base(i)
+            if b:
+                q, p, e, lo_, hi_ = b
+                out.append({"pane": "price", "type": "line", "i1": W.li(q), "p1": float(G.l[q]), "i2": W.li(p),
+                            "p2": float(G.h[p]), "color": COL["sky"], "width": 2})
+                out.append({"pane": "price", "type": "box", "i1": W.li(p), "i2": W.li(e), "lo": lo_, "hi": hi_,
+                            "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
     except Exception:
         pass
     for s_ in out:
@@ -319,7 +330,7 @@ def build(rec, sym, trades, source, intraday=None):
     start = end - pd.DateOffset(years=int(cfg["years"]))
     warm = start - pd.Timedelta(days=sim.warm_days(key))
     idx_sym = "BTC-USD" if crypto else (uni.get("index") or "SPY")
-    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
+    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or key in stg.TRADERS else []) + \
         (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])
     data = source.load(list(dict.fromkeys([sym] + extra)), warm, end)
     df = data.get(sym)
@@ -332,8 +343,13 @@ def build(rec, sym, trades, source, intraday=None):
         isrc = intraday if intraday is not None else D.IntradaySource()
         wb = sim.warm_bars(key, P)
         iwarm = (start - pd.Timedelta(seconds=D.TF_SEC[tf] * wb * 1.2)).normalize()
-        df = isrc.load([sym], iwarm, end, tf).get(sym)
-        if df is None or len(df) < wb + 50:
+        if key in stg.TRADERS:              # v2.0: 4 Stunden = Sitzungshälften, Fenster wie im Lauf
+            from . import traders
+            iw = iwarm if crypto else max(iwarm, end - pd.Timedelta(days=D.YH_DAYS.get(tf, 59) + 4))
+            df = traders.load_intraday(isrc, [sym], iw, end, tf).get(sym)
+        else:
+            df = isrc.load([sym], iwarm, end, tf).get(sym)
+        if df is None or len(df) < (20 if key in stg.TRADERS else wb + 50):
             raise ValueError(f"No {D.TF_LABEL[tf]} candles for {sym}")
     idx_df = data.get(idx_sym)
     if idx_df is None:
@@ -348,6 +364,11 @@ def build(rec, sym, trades, source, intraday=None):
         vxc, vx_tag = paper.vix_ctx(data)
         ctx.update(vxc)
         ctx_tag += vx_tag
+    if key in stg.TRADERS:                  # v2.0: Rang-Schwellen des Laufs, Tageskerzen für Scan und Setup
+        from . import traders
+        ctx.update(scan=traders.unpack((rec.get("scan") or {}).get("thr"), idx_df if crypto else data.get("QQQ")),
+                   daily=data if intr else None)
+        ctx_tag += "chart-" + str(rec.get("run_id", ""))
     i0 = int(df.index.searchsorted(start))
     hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
     cap = int(df.index.searchsorted(hold_start)) - 1
@@ -498,6 +519,8 @@ def build(rec, sym, trades, source, intraday=None):
     elif key == "cloud_bo":
         tag = (f" · {stg.tv_tag(P)} · {stg.TF_NAME.get(tf, tf)} candles"
                + (f" · stage 1 {P['stage1']} %" if int(P.get("stage1", 0)) > 0 else ""))
+    elif key in stg.TRADERS:
+        tag = f" · {stg.TF_NAME.get(tf, tf)} candles"
     payload = {
         "sym": sym, "title": C.strat_label(key) + tag, "key": key, "prec": nd, "times": W.times, "tlab": W.tlab,
         "bpy": int(365 * 86400 / D.TF_SEC[tf]) if intr else 252,

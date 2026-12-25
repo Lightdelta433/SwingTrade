@@ -9,6 +9,17 @@ import hashlib
 import json
 
 STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
+    # v2.0 — aus den Video-Notizen des Besitzers, je Trader getrennt (btlab/traders.py)
+    "qm_breakout": ("Qullamaggie · Breakout", ("long",)),
+    "qm_ep": ("Qullamaggie · Earnings gap (EP)", ("long",)),
+    "qm_bounce": ("Qullamaggie · Washout bounce", ("long",)),
+    "qm_parabolic": ("Qullamaggie · Parabolic short", ("short",)),
+    "qm_lostmo": ("Qullamaggie · Lost-momentum short", ("short",)),
+    "ml_pullback": ("Martin Luk · Pullback long", ("long",)),
+    "ml_bounce": ("Martin Luk · Gap-down bounce (ETFs)", ("long",)),
+    "ml_parabolic": ("Martin Luk · Parabolic short", ("short",)),
+    "ml_pullshort": ("Martin Luk · Pullback short", ("short",)),
+    "ml_fakeout": ("Martin Luk · Fakeout short", ("short",)),
     "ai": ("Pattern breakout", ("long",)),
     "donchian2": ("Double Donchian", ("long", "short")),
     "donch_atr": ("Donchian breakout · ATR regime (Poluri)", ("long", "short")),
@@ -31,7 +42,9 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "sector_trend": ("Sector trend channels (Zarattini 2024)", ("long",)),
     "ath_trend": ("All-time-high trend (Zarattini 2025)", ("long",)),
 }
-STRAT_ORDER = ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
+TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",
+           "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
+STRAT_ORDER = TRADERS + ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
                "vix_etn", "orb_retest", "vp_macd", "kama",
                "rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
@@ -39,7 +52,10 @@ STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "lo
              "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
              "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both",
              "rsi2": "long", "double7": "long", "ibs": "long", "turn_month": "long", "sector_trend": "long",
-             "ath_trend": "long"}
+             "ath_trend": "long",
+             "qm_breakout": "long", "qm_ep": "long", "qm_bounce": "long", "qm_parabolic": "short", "qm_lostmo": "short",
+             "ml_pullback": "long", "ml_bounce": "long", "ml_parabolic": "short", "ml_pullshort": "short",
+             "ml_fakeout": "short"}
 
 UNIVERSES = {
     "sp500": "S&P 500",
@@ -311,6 +327,175 @@ PARAM_SPEC = {
         _n("min_px", "Min. price ($)", 0.0, 1000.0, 1.0, 10.0),
     ],
 }
+
+# ---------------------------------------------------------------- v2.0: Qullamaggie / Martin Luk (btlab/traders.py)
+TRD_TF = {"1d": "1 day — signal at the close, entry at the next open", "4h": "4 hours — 9:30–13:30 and 13:30–16:00 New York",
+          "1h": "1 hour", "30m": "30 minutes", "15m": "15 minutes", "5m": "5 minutes"}
+TRD_SMALL = ("4h", "1h", "30m", "15m", "5m")
+TRD_WIN = {"any": "Best of 1, 3 and 6 months", "all": "In all three windows", "1m": "1 month", "3m": "3 months",
+           "6m": "6 months"}
+TRD_MKT = {"off": "Off", "up": "Only while the Nasdaq 10-day average is above the 20-day and both rise",
+           "half": "Full size then, half size when mixed, none when both fall",
+           "not_down": "Only blocked while the 10-day is below the 20-day and both fall"}
+TRD_STOP = {"day": "Low / high of the entry day so far", "candle": "Low / high of the signal candle",
+            "adr": "X × ADR from the entry"}
+TRD_MA = {"none": "None", "sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
+          "ema21": "21-day EMA", "ema50": "50-day EMA", "wema9": "9-week EMA"}
+TRD_PART = {"off": "Off", "days": "After N trading days, if in profit", "r": "At a profit of X R",
+            "ma": "When the close reaches an average"}
+
+
+def _sec(name, *fields):
+    """Felder mit Zwischenüberschrift fürs Formular."""
+    for f in fields:
+        f["sec"] = name
+    return list(fields)
+
+
+def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=False, stop="day", base=False, x_ma=None,
+         tgt=None, part="off", part_ma="sma10", part_pct=33.0, part_be="on", part_n=4, part_r=3.0, max_days=0, short=False,
+         or_min=0, or_help="", vol=None):
+    """Gemeinsamer Aufbau: Chart → Scan → Setup → Einstieg → Stop → Ausstieg."""
+    word = "weakest" if weak else "strongest"
+    out = _sec("Chart view", _c("tf", "Entry candles", TRD_TF, tf,
+               help="Scan and setup always use daily candles; this chooses the candles for entry and stop. Smaller stock "
+                    "candles come from Yahoo: 1 hour and 4 hours about 2 years, 5 to 30 minutes about 60 days — the test "
+                    "period is shortened to that. Crypto has many years. A signal of the second 4-hour candle enters the next morning."))
+    scan = [_n("rank_top", f"Growth rank: only the {word} X % of the universe (0 = off)", 0.0, 100.0, 1.0, rank,
+               help="Growth = close ÷ lowest low of 1, 3 or 6 months, ranked every day against all stocks of the universe. "
+                    "Qullamaggie: top 1–2 % (website), 3 % (2017), 7 % (2020), out of all US stocks. Inside the S&P 500 a "
+                    "wider limit is needed. Ignored with fewer than 10 stocks."),
+            _c("rank_win", "Growth window", TRD_WIN, "any", show=[("rank_top", "nonzero")]),
+            _n("adr_min", "Min. ADR % (average daily range, 20 days)", 0.0, 30.0, 0.1, adr,
+               help="Qullamaggie: 2.4 (2017 / 2020 scans), 4 for himself, 5–6 for small accounts. Luk: no minimum."),
+            _n("dv_min", "Min. dollar volume a day ($ million, 20-day average)", 0.0, 5000.0, 5.0, dv,
+               help="Qullamaggie: 3.5 (2017), 60 (2020), or 50–100 × the account. Luk: 100 and more."),
+            _n("px_min", "Min. price ($)", 0.0, 1000.0, 1.0, 1.0),
+            _n("ti_min", "Min. Trend Intensity (0 = off)", 0.0, 200.0, 1.0, 0.0,
+               help="100 × 7-day average ÷ 65-day average. His scans: above 90 and above 108.")]
+    out += _sec("Scan (evening before)", *scan)
+    if not short:
+        out += _sec("Market", _c("mkt", "Market filter (Nasdaq 100, QQQ)", TRD_MKT, mkt,
+                                 help="Qullamaggie trades breakouts only in the first state and none in the last. The mixed "
+                                      "state is not defined in the notes; half size is a suggestion."))
+    out += _sec("Setup", *setup)
+    ent = list(entry)
+    if or_min is not None:
+        ent.append(_i("or_min", "Opening range (minutes, 0 = none)", 0, 240, 5, or_min, show=[("tf", TRD_SMALL)],
+                      help=or_help or "The candle must also close beyond the range of the first X minutes, rounded up to whole "
+                                      "candles. Qullamaggie uses the first 1, 5 or 60 minutes."))
+    if vol is not None:
+        ent.append(_n("vol_x", "Volume ≥ X × the 50-day average (0 = off)", 0.0, 50.0, 0.1, vol,
+                      help="Daily candles: the whole day. Smaller candles: volume so far, scaled to the time of day. The "
+                           "number is a suggestion."))
+    if ent:
+        out += _sec("Entry", *ent)
+    so = dict(TRD_STOP, base="Low of the base") if base else TRD_STOP
+    out += _sec("Stop", _c("stop", "Stop-loss (strategy default)", so, stop,
+                           help="With 1-day candles the first two are the same: low (short: high) of the signal day."),
+                _n("stop_k", "Stop distance (× ADR)", 0.1, 10.0, 0.1, 1.0, show=[("stop", ("adr",))]),
+                _n("stop_max", "Skip the trade if the stop is wider than X × ADR (0 = off)", 0.0, 10.0, 0.25, 0.0,
+                   help="Qullamaggie: 1 × ADR. On daily candles that removes more than half of the breakouts, so it starts "
+                        "switched off."))
+    ex = []
+    if x_ma is not None:
+        ex.append(_c("x_ma", "Exit on the first close " + ("above" if short else "below"), TRD_MA, x_ma,
+                     help="Checked at the daily close, sold at the next open."))
+    if tgt is not None:
+        ex.append(_c("tgt_ma", "Target: first close that reaches", TRD_MA, tgt,
+                     help="Checked at the daily close, closed at the next open. No trade if it is already reached."))
+    ex += [_c("part", "Partial sale" if not short else "Partial cover", TRD_PART, part),
+           _i("part_n", "Partial after (trading days)", 1, 60, 1, part_n, show=[("part", ("days",))],
+              help="Qullamaggie: 3–5 days."),
+           _n("part_r", "Partial at (R)", 0.5, 30.0, 0.5, part_r, show=[("part", ("r",))],
+              help="Luk sells about 15 % 'into strength'; 3 R is a suggestion."),
+           _c("part_ma", "Partial at this average", {k: v for k, v in TRD_MA.items() if k != "none"}, part_ma,
+              show=[("part", ("ma",))]),
+           _n("part_pct", "Part sold (%)", 5.0, 95.0, 5.0, part_pct, show=[("part", ("days", "r", "ma"))],
+              help="Qullamaggie: 33–50 %. Luk: about 15 %."),
+           _c("part_be", "Then move the stop to the entry", ONOFF, part_be, show=[("part", ("days", "r", "ma"))]),
+           _i("max_days", "Close after N trading days (0 = off)", 0, 250, 1, max_days)]
+    return out + _sec("Exit", *ex)
+
+
+def _base_fields(bmin, bmax, move, depth, move_n=63):
+    return [_n("move_min", "Prior move (%)", 0.0, 1000.0, 5.0, move, help="Top of the base ÷ lowest low before it. "
+               "Qullamaggie: 30–100 % and more within 1–3 months."),
+            _i("move_n", "Prior move within (days)", 5, 252, 1, move_n),
+            _i("base_min", "Sideways phase, min. days", 1, 120, 1, bmin, help="Trading days since the highest high. "
+               "Qullamaggie: two weeks to two months."),
+            _i("base_max", "Sideways phase, max. days", 5, 250, 1, bmax),
+            _n("depth_max", "Max. depth below the top (%)", 1.0, 90.0, 1.0, depth, help="Suggestion.")]
+
+
+_CHASE = (lambda: _n("chase", "Skip if the entry is more than X × ADR beyond the level (0 = off)", 0.0, 10.0, 0.25, 0.0))
+_GAPUP = (lambda: _c("gap_up", "The day must open with a gap up", ONOFF, "on",
+                     help="Luk shorts gap-ups; for Qullamaggie a gap is common but not required."))
+
+PARAM_SPEC.update({
+    "qm_breakout": _trd(
+        _base_fields(10, 40, 30.0, 25.0) + [
+            _c("hl", "Higher lows in the base", ONOFF, "off",
+               help="On: lowest low of the second half above the lowest low of the first half."),
+            _n("tight_max", "Tight: 5-day width ≤ X × ADR (0 = off)", 0.0, 10.0, 0.1, 2.5,
+               help="Suggestion. A typical S&P 500 stock has 2.3; test 1.5 and 2.0."),
+            _c("near_ma", "Rides the averages", {"1020": "10 or 20-day", "102050": "10, 20 or 50-day"}, "1020"),
+            _n("near_max", "Near: close ≤ X × ADR from one of them (0 = off)", 0.0, 10.0, 0.1, 1.5, help="Suggestion.")],
+        entry=[_n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
+                  help="His alert during the day: 0.55."), _CHASE()],
+        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=0.0),
+    "qm_ep": _trd(
+        [_n("gap_min", "Gap up at the open (%)", 1.0, 100.0, 0.5, 10.0, help="Qullamaggie: 10 % and more."),
+         _i("out_n", "Opens above the high of the last N days (0 = off)", 0, 250, 5, 60, help="Suggestion for 'gaps out of "
+            "a long range'."),
+         _n("prior_max", "Max. rise above the 6-month low before the gap (%, 0 = off)", 0.0, 1000.0, 5.0, 0.0,
+            help="Qullamaggie prefers stocks that did not rally in the 3–6 months before."),
+         _i("gap_prior", "Skip after N such gaps within a year (0 = off)", 0, 20, 1, 2,
+            help="A third gap in a row rarely follows through."),
+         _n("close_pos", "Close in the upper part of the day (0 = off)", 0.0, 1.0, 0.05, 0.5, show=[("tf", ("1d",))],
+            help="0.5 = upper half. Suggestion for daily candles, replaces the opening-range high.")],
+        entry=[], adr=0.0, x_ma="sma20", vol=3.0, or_min=5),
+    "qm_bounce": _trd(
+        [_n("drop_min", "Drop from the high (%)", 5.0, 95.0, 1.0, 40.0, help="Notes: 40–60 % and more. Website: 50–60 %."),
+         _i("drop_n", "Drop within (days)", 2, 60, 1, 10, help="'A few days' — 10 is a suggestion.")],
+        or_min=None, tgt="sma20", part="ma", part_pct=50.0, max_days=5),
+    "qm_parabolic": _trd(
+        [_n("run_min", "Rise from the low (%)", 10.0, 2000.0, 5.0, 50.0,
+            help="Qullamaggie: large caps 50–100 % and more, small caps 300–1000 %."),
+         _i("run_n", "Rise within (days)", 3, 120, 1, 15, help="'A few days or weeks' — 15 is a suggestion."),
+         _i("up_days", "Higher closes in a row", 0, 20, 1, 3, help="Qullamaggie: 3–5 and more.")],
+        short=True, tgt="sma20", part="ma", part_pct=50.0, or_min=5,
+        or_help="Entry when a candle closes below the low of the first X minutes, rounded up to whole candles."),
+    "qm_lostmo": _trd(_base_fields(15, 40, 50.0, 25.0, 126), short=True, tgt="sma50", or_min=None),
+    "ml_pullback": _trd(
+        [_n("clu_max", "EMA 9 / 21 / 50 within X × ADR (0 = off)", 0.0, 20.0, 0.1, 1.0, help="Suggestion; 'close together' "
+            "in the notes. The order 9 > 21 > 50 and a rising 21 EMA are always required."),
+         _n("lb_max", "Big base: range of the year before ≤ X % (0 = off)", 0.0, 1000.0, 10.0, 0.0,
+            help="Luk wants a base of 1 to 1.5 years. High ÷ low of the 250 days that end 20 days ago. Suggestion."),
+         _c("pull_ma", "Dips below and takes back", {"any": "9 or 21 EMA", "ema9": "9 EMA", "ema21": "21 EMA"}, "any")],
+        rank=20.0, dv=100.0, adr=0.0, stop="candle", or_min=None, x_ma="ema9", part="r", part_pct=15.0, part_be="off"),
+    "ml_bounce": _trd(
+        [_n("gap_min", "Gap down at the open (%)", 0.5, 50.0, 0.5, 3.0, help="His examples: QQQ about 3 %, semiconductors "
+            "about 8 %."),
+         _i("trend_n", "Uptrend: close above the N-day average (0 = off)", 0, 400, 10, 200, help="Suggestion."),
+         _c("reclaim", "Must close back above yesterday's low", ONOFF, "off")],
+        dv=100.0, adr=0.0, stop="candle", or_min=None, tgt="ema21", part_be="off"),
+    "ml_parabolic": _trd(
+        [_n("ext_min", "Distance above the 9-week EMA (× ADR)", 1.0, 50.0, 0.5, 10.0, help="Gold in January: about 10."),
+         _i("trend_n", "Long uptrend: close above the N-day average (0 = off)", 0, 400, 10, 200, help="Suggestion."),
+         _GAPUP()],
+        dv=100.0, adr=0.0, short=True, or_min=None, tgt="ema21", max_days=3, part_be="off"),
+    "ml_pullshort": _trd(
+        [_c("res_ma", "Rally into this falling average", {"ema9": "9 EMA", "ema21": "21 EMA", "ema50": "50 EMA"}, "ema21"),
+         _GAPUP()],
+        rank=20.0, dv=100.0, adr=0.0, weak=True, short=True, x_ma="none", max_days=3, part_be="off", or_min=5,
+        or_help="Entry when a candle closes below the low of the first X minutes (Luk: the first 5-minute candle)."),
+    "ml_fakeout": _trd(
+        [_n("run_min", "Earlier run (%)", 20.0, 5000.0, 10.0, 100.0, help="Within 126 days. Suggestion."),
+         _n("drop_min", "Drop after the peak (%)", 5.0, 95.0, 5.0, 30.0, help="SanDisk fell more than 50 %. Suggestion."),
+         _n("near_pk", "New base within X % of the old peak", 1.0, 90.0, 1.0, 20.0, help="Suggestion.")],
+        dv=100.0, adr=0.0, short=True, or_min=None, tgt="ema21", max_days=3, part_be="off"),
+})
 
 # ---------------------------------------------------------------- filtreler
 VOLX = "VIX (crypto: 30-day realized volatility, % p.a.)"
@@ -657,7 +842,8 @@ def normalize(cfg):
     c["years"] = int(c["years"]) if _num(c["years"]) in YEARS else DEFAULTS["years"]
     c["holdout"] = int(c["holdout"]) if _num(c["holdout"]) in HOLDOUT else DEFAULTS["holdout"]
     sides = STRATEGIES[c["strategy"]][1]
-    if c["direction"] not in DIRECTIONS or (c["direction"] != "long" and "short" not in sides):
+    if c["direction"] not in DIRECTIONS or (c["direction"] != "long" and "short" not in sides) or \
+            (c["direction"] != "short" and "long" not in sides):
         c["direction"] = STRAT_DIR[c["strategy"]]
     c["tickers"] = clean_tickers(cfg.get("tickers") or []) if c["universe"] == "custom" else []
     crypto = is_crypto(c)

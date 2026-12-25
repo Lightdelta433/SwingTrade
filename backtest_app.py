@@ -20,7 +20,8 @@ import streamlit.components.v1 as components
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
 _BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.checks", "btlab.sim",
+               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
+               "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
 
 
@@ -53,6 +54,7 @@ from btlab import data as D
 from btlab import public as pub
 from btlab import sim
 from btlab import store as S
+from btlab import traders as trd
 
 st.set_page_config(page_title="Pulse Backtest Lab", page_icon="🧪", layout="wide")
 ss = st.session_state
@@ -281,11 +283,11 @@ def badge(ok, text, warn=False):
 
 
 # ---------------------------------------------------------------- Formular
-def _opt(label, options, labels, cur, key):
+def _opt(label, options, labels, cur, key, help=None):
     keys = list(options)
     idx = keys.index(cur) if cur in keys else 0
     return st.selectbox(label, keys, index=idx, format_func=lambda k: labels.get(k, str(k)) if isinstance(labels, dict)
-                        else str(k), key=key)
+                        else str(k), key=key, help=help or None)
 
 
 def _decimals(step):
@@ -296,15 +298,18 @@ def _decimals(step):
 def group_inputs(spec, cur, crypto, prefix, fv):
     """Bir ayar grubunun alanları: seçimler tıklamalı liste, sayılar serbest giriş (sınırlar içinde). Bir alan yalnız
     etkiliyken görünür (ör. VIX eşiği yalnız VIX filtresi açıkken)."""
-    vals = {}
+    vals, sec = {}, None
     for f in spec:
         if not C.visible(f, vals, crypto):
             vals[f["key"]] = f["default"]
             continue
+        if f.get("sec") and f["sec"] != sec:             # v2.0: Zwischenüberschriften (Chart view, Scan, Setup, …)
+            sec = f["sec"]
+            st.markdown(f"**{sec}**")
         v = cur.get(f["key"], f["default"])
         key = f"w_{prefix}_{f['key']}_{fv}"
         if f["type"] == "choice":
-            vals[f["key"]] = _opt(f["label"], list(f["opts"]), f["opts"], v, key)
+            vals[f["key"]] = _opt(f["label"], list(f["opts"]), f["opts"], v, key, f.get("help"))
         elif f["type"] == "int":
             vals[f["key"]] = int(st.number_input(f["label"], min_value=int(f["min"]), max_value=int(f["max"]),
                                                  value=int(min(max(int(v), f["min"]), f["max"])), step=int(f["step"]),
@@ -358,7 +363,7 @@ def form(ledger):
             d_ = cur["direction"] if cur["strategy"] == c["strategy"] else C.STRAT_DIR[c["strategy"]]
             c["direction"] = _opt("Direction", C.DIRECTIONS, C.DIRECTIONS, d_, f"w_dir_{c['strategy']}_{fv}")
         else:
-            c["direction"] = "long"
+            c["direction"] = sides[0]                    # v2.0: Qullamaggie / Luk haben auch reine Short-Strategien
         crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
         with st.expander("Strategy parameters", expanded=False):
@@ -413,6 +418,8 @@ def form(ledger):
                            "candidate. 'Trend' mode is the classic KAMA crossover for comparison.")
             if c["strategy"] in pub.NOTES:          # v1.9: öffentlich getestete Strategien
                 st.caption(pub.NOTES[c["strategy"]])
+            if c["strategy"] in trd.NOTES:          # v2.0: Qullamaggie / Martin Luk
+                st.caption(trd.NOTES[c["strategy"]] + " " + trd.SRC)
             c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv)
         f_spec = [f for f in C.FILTER_SPEC if not (c["direction"] == "long" and f["key"] in ("trend_short", "panic"))]
         with st.expander("Filters (regime and entry)", expanded=False):
@@ -732,6 +739,20 @@ def model_note(c, ex):
             "in it, which makes drawdowns large (try the risk-based model).")
 
 
+def scan_card(rec):
+    """v2.0: Scan-Trichter der Trader-Strategien — wie viele Aktien je Tag bleiben nach jeder Stufe übrig."""
+    sc = rec.get("scan") or {}
+    if not sc.get("steps"):
+        return
+    row = " → ".join(f'<b>{fmt(s["per_day"], "{:.0f}" if s["per_day"] >= 10 else "{:.1f}")}</b> '
+                     f'<span class="bt-mut">{s["step"][0].lower() + s["step"][1:]}</span>' for s in sc["steps"])
+    st.markdown(f'<div class="bt-card"><div class="bt-k">Evening scan — stocks per day (average, development period)</div>'
+                f'<div style="margin:6px 0">{row}</div><div class="bt-mut">{sc.get("signals", 0):,} entry signals = '
+                f'{fmt(sc.get("signals_per_year"), "{:.0f}")} a year. Too few signals: loosen the scan step with the '
+                'biggest drop. The scan runs every day with the data of that evening only.</div></div>',
+                unsafe_allow_html=True)
+
+
 def show_result(res):
     rec, tr, eq = res["rec"], res["trades"], res["equity"]
     if len(tr) and "period" in tr.columns:            # nur Entwicklungszeitraum (Hold-out bleibt verschlossen)
@@ -785,6 +806,7 @@ def show_result(res):
             f'avg {fmt(ex.get("avg_open"), "{:.1f}")} open</div><div class="bt-mut">Invested on '
             f'{fmt(ex.get("days_invested"), "{:.0f}")} % of the days. {model_note(c, ex)} P/L $ at '
             f'{fmt(m.get("pnl_per_trade_amount"), "{:,.0f}")} $ per trade.</div></div>', unsafe_allow_html=True)
+    scan_card(rec)
     if eq is not None and len(eq):
         st.plotly_chart(equity_chart(eq, "Equity — development period"), width="stretch")
         st.plotly_chart(dd_chart(eq), width="stretch")

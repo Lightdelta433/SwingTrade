@@ -1,4 +1,43 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v1.9
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.0
+
+## Neu in Backtest Lab v2.0 (Deutsch) — Qullamaggie und Martin Luk, je Trader getrennt, mit Scan am Vorabend
+
+**Dateien:** `btlab/traders.py` (neu), `btlab/config.py`, `strategies.py`, `exits.py`, `sim.py`, `chartdata.py`, `__init__.py`,
+`btlab/assets/trade_chart.html`, `backtest_app.py`, `tools/codemap.py`.
+
+- **Zehn Strategien** aus den Video-Notizen, im Feld „Strategy“ mit dem Namen des Traders davor. Qullamaggie: Breakout,
+  Earnings gap (EP), Washout bounce, Parabolic short, Lost-momentum short. Martin Luk: Pullback long, Gap-down bounce
+  (ETFs), Parabolic short, Pullback short, Fakeout short.
+- **Scan:** läuft im Backtest an jedem Abend über das ganze Universum, nur mit Daten bis zu diesem Abend: Preis,
+  Dollar-Volumen, ADR, Trend Intensity, Wachstums-Rang über 1 / 3 / 6 Monate, danach Marktfilter (QQQ 10 / 20 Tage) und
+  Setup. Der Einstieg folgt am nächsten Tag. Neue Karte „Evening scan“ im Ergebnis: Aktien je Tag nach jeder Stufe.
+- **Chart view:** Einstieg wahlweise auf 1-Tages-, 4-Stunden-, 1-Stunden-, 30-, 15- oder 5-Minuten-Kerzen; Scan und Setup
+  bleiben täglich. Aktien-Kerzen kommen von Yahoo (1 / 4 Stunden rund 2 Jahre, 5–30 Minuten rund 60 Tage), der
+  Testzeitraum wird dann gekürzt. 4 Stunden = 9:30–13:30 und 13:30–16:00 New York.
+- **Neu im Ausstieg:** Teilverkauf nach N Tagen, bei X R oder an einem Durchschnitt, danach Stop auf Einstieg; Ziel-
+  Durchschnitt; Höchsthaltedauer.
+- **Formular:** Zwischenüberschriften (Chart view, Scan, Market, Setup, Entry, Stop, Exit) und Hilfetexte mit der Quelle.
+  Werte, die nicht von den Tradern stammen, heißen dort „suggestion“.
+
+Startversionen, je ein Lauf ohne Anpassung: S&P 500, Dez. 2016 – Dez. 2024 (Hold-out ab Dez. 2024 versiegelt),
+Tageskerzen, 0,15 % Kosten je Seite, Ergebnis je Trade nach Kosten:
+
+| Strategie | Trades | Trefferquote | Profit-Faktor | Ø je Trade (R) | Ø je Trade (%) |
+|---|---|---|---|---|---|
+| Qullamaggie · Breakout | 260 | 24 % | 0,89 | −0,05 R | −0,33 % |
+| Qullamaggie · Earnings gap (EP) | 88 | 24 % | 0,54 | −0,42 R | −1,47 % |
+| Qullamaggie · Washout bounce | 285 | 52 % | 2,04 | +0,12 R | +4,22 % |
+| Qullamaggie · Parabolic short | 121 | 51 % | 1,70 | +0,29 R | +1,73 % |
+| Qullamaggie · Lost-momentum short | 399 | 33 % | 0,72 | −0,43 R | −0,48 % |
+| Martin Luk · Pullback long | 2.633 | 26 % | 0,94 | −0,30 R | −0,08 % |
+| Martin Luk · Parabolic short | 37 | 38 % | 0,32 | −0,32 R | −1,21 % |
+| Martin Luk · Pullback short | 3.363 | 34 % | 0,72 | −0,38 R | −0,30 % |
+| Martin Luk · Fakeout short | 137 | 37 % | 0,67 | −0,31 R | −0,57 % |
+
+Keine Startversion ist belastbar profitabel. Washout bounce und Parabolic short sind nur wegen März–Juni 2020 im Plus
+(247 von 285 bzw. 89 von 121 Trades); ohne diese Monate liegt der Profit-Faktor bei 1,09 bzw. 0,33. Gap-down bounce ist
+nicht getestet (keine Sektor-ETF-Kurse in den Testdaten). Grenzen: große US-Aktien statt kleiner Momentum-Werte, keine
+Gewinntermine, keine Leihkosten, Einstieg erst am nächsten Morgen statt im Tagesverlauf, 140 frühere Mitglieder ohne Kurse.
 
 ## Neu in v5.75 (Deutsch) — Großansicht stabil, Stock-Brief-Chart lesbar, alle Bereiche ziehbar, Assistent ohne Lücke
 

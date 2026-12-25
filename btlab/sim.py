@@ -138,6 +138,8 @@ def warm_bars(key, P):
     """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
     if key == "cloud_bo":
         return int(P.get("senkou", 52)) + int(P.get("lag", 26)) + 250
+    if key in stg.TRADERS:               # v2.0: Scan und Setup kommen aus Tageskerzen, hier zählt nur der laufende Tag
+        return 30
     if key == "orb_retest":              # v1.8: nur der laufende Tag zählt; ATR / SMA200 brauchen ein paar Tage
         return 300
     return 460
@@ -145,8 +147,8 @@ def warm_bars(key, P):
 
 def warm_days(key):
     """v1.9: Aufwärmphase in Kalendertagen — das Allzeithoch braucht mehr Historie."""
-    from . import public
-    return public.WARM.get(key, WARMUP_DAYS)
+    from . import public, traders
+    return traders.WARM if key in traders.KEYS else public.WARM.get(key, WARMUP_DAYS)
 
 
 def mday(ts):
@@ -184,8 +186,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     crypto = bool(tickers) and all(t.endswith("-USD") for t in tickers)
     idx_sym = "BTC-USD" if crypto else uni["index"]
     fl = cfg["filters"]
+    trd_on = key in stg.TRADERS                                 # v2.0: Qullamaggie / Martin Luk (Scan am Vorabend)
     need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime" or key == "vix_etn") and not crypto
-    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" else []) + \
+    extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or trd_on else []) + \
         (["^VIX3M"] if need3m else [])
     warm = start - pd.Timedelta(days=warm_days(key))
     tf = stg.timeframe(key, cfg["params"])                       # v1.6: Cloud breakout gün içi mumlarla
@@ -199,7 +202,23 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     qqq_df = data.get("QQQ") if key == "ai" else None
     have = [t for t in tickers if t in data and len(data[t]) > 60]
     intra, isrc, no_intra = None, None, []
-    if tf != "1d" and have:
+    have_all, scan, funnel = list(have), None, {}
+    members = uni.get("members")
+    if trd_on and have:
+        from . import traders as trd
+        prog(0.24 if tf != "1d" else 0.40, f"Scan: growth rank of {len(have)} stocks for every day")
+        scan = trd.scan_ctx(data, have, members, cfg["params"], idx_df if crypto else data.get("QQQ"),
+                            weak=key == "ml_pullshort")
+    if trd_on and tf != "1d" and have:                           # nur Aktien laden, die im Scan ein Setup hatten
+        isrc = intraday if intraday is not None else IntradaySource()
+        intra, no_intra, start, funnel = _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypto,
+                                                         members, prog)
+        have = [t for t in have if t in intra]
+        if not have:
+            raise RuntimeError(f"No {TF_LABEL[tf]} candles from {', '.join(no_intra[:6])} — no data source answered" if no_intra
+                               else f"No stock had a setup while {TF_LABEL[tf]} candles exist (since {start.date()}) — use "
+                               "1-day candles, 1-hour candles or looser scan and market rules")
+    elif tf != "1d" and have:
         isrc = intraday if intraday is not None else IntradaySource()
         wb = warm_bars(key, stg.strat_params(key, have[0], cfg["params"]))
         iwarm = (start - pd.Timedelta(seconds=TF_SEC[tf] * wb * 1.2)).normalize()
@@ -210,13 +229,16 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         if not have:
             raise RuntimeError(f"No {TF_LABEL[tf]} candles for {', '.join(no_intra[:6])} — no data source answered")
     closes = None
-    if len(have) >= 20:
-        closes = pd.DataFrame({t: data[t]["Close"] for t in have}).reindex(idx_df.index).ffill(limit=5)
+    if len(have_all) >= 20 and (trd_on or len(have) >= 20):
+        closes = pd.DataFrame({t: data[t]["Close"] for t in (have_all if trd_on else have)}).reindex(idx_df.index).ffill(limit=5)
     vix3m_df = data.get("^VIX3M") if need3m else None
     market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None, p=fl, vix3m_df=vix3m_df)
     ctx = {"ai_regime": market.ai_regime}
     span = end - start
     vx_tag = ""
+    if scan is not None:                 # v2.0
+        ctx.update(scan=scan, daily=data if intra is not None else None)
+        vx_tag = scan["tag"]
     if key == "vix_etn":                 # v1.8: VIX / VIX3M / SPY für eVRP und Terminstruktur
         from . import paper as pap
         vxc, vx_tag = pap.vix_ctx(data)
@@ -234,7 +256,6 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     phases, xp_all = rg.expost_phases(ic[ic.index >= warm])
     phases_dev, xp_dev = (phases, xp_all) if not cfg["holdout"] else \
         rg.expost_phases(ic[(ic.index >= warm) & (ic.index <= dev_end)])
-    members = uni.get("members")
     ctx_tag = ("" if market.ai_regime is None else f"{len(market.ai_regime)}-{int(market.ai_regime.sum())}") + vx_tag
     blocked, h_blocked, nodata, n_eval = {}, {}, {}, 0
     trades = []
@@ -269,6 +290,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                 G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
             except Exception:
                 continue
+            if trd_on and intra is None:                       # v2.0: wie viele Aktien bleiben je Scan-Stufe übrig
+                for nm, k_ in G.funnel(start, dev_end, _member_mask(members, sym, G.F.idx)):
+                    funnel[nm] = funnel.get(nm, 0) + k_
             i = i0
             while i < G.n - 1:
                 sg = G.at(i)
@@ -419,7 +443,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                  "intraday_sources": dict(getattr(isrc, "used", {}) or {}) if intra is not None else {}},
         "metrics": {"dev": res_dev}, "holdout_viewed": False, "holdout_sealed": hold_out is not None,
         "signals": n_sig, "blocked": blocked, "regime": reg, "suggestions": sugg, "checks": checks,
-        "warnings": _warnings(nodata, n_eval, cfg, crypto) + _intra_warn(tf, isrc, intra, no_intra, start),
+        "warnings": _warnings(nodata, n_eval, cfg, crypto) + _intra_warn(tf, isrc, intra, no_intra, start)
+        + (_trader_warn(cfg, scan, intra, start) if trd_on else []),
+        "scan": _scan_rec(scan, funnel, cal_dev, n_sig - blocked.get("not_in_index", 0), dev_end) if trd_on else None,
         "timing": {"total_s": round(time.time() - t_start, 1), "signals_s": round(t_sig, 1)},
     }
     rec["verdict"] = verdict(rec, parent)
@@ -430,6 +456,74 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     return out
 
 
+def _member_mask(members, sym, idx):
+    """v2.0: Indexmitglied an jedem Tag? None = alle Tage zählen."""
+    if members is None:
+        return None
+    w = np.zeros(len(idx), bool)
+    for a, b in members.get(sym, ()):
+        w |= np.asarray((idx >= a) if a is not None else np.ones(len(idx), bool)) & \
+            np.asarray((idx < b) if b is not None else np.ones(len(idx), bool))
+    return w
+
+
+def _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypto, members, prog):
+    """v2.0: kleinere Kerzen für die Trader-Strategien — zuerst Scan und Setup auf Tageskerzen, dann nur die Aktien
+    laden, bei denen der Auslöser im verfügbaren Zeitraum möglich war. Der Testzeitraum beginnt mit der ersten Kerze
+    (Yahoo: 5–30 Minuten rund 60 Tage, 1 / 4 Stunden rund 2 Jahre) → (intra, fehlend, start, Scan-Zählung)."""
+    from .data import YH_DAYS
+    s0 = start if crypto else max(start, end - pd.Timedelta(days=YH_DAYS.get(tf, 59)))
+    want, gens = [], {}
+    for k, t in enumerate(have):
+        if k % 25 == 0:
+            prog(0.25, f"Scan {k} / {len(have)}")
+        P = dict(stg.strat_params(key, t, cfg["params"]), tf="1d")
+        try:
+            G = stg.make(key, data[t], t, P, cfg["direction"], {"scan": scan}, 0)
+        except Exception:
+            continue
+        gens[t] = G
+        mk = _member_mask(members, t, G.F.idx)
+        if any(G.F.idx[i] >= s0 and (mk is None or mk[i - 1]) for i in G.days_needed()):
+            want.append(t)
+    prog(0.27, f"{TF_LABEL[tf].capitalize()} candles for {len(want)} stocks with a setup")
+    raw = trd.load_intraday(isrc, want, s0 - pd.Timedelta(days=4), end, tf,
+                            lambda f, s_: prog(0.27 + 0.13 * f, s_)) if want else {}
+    intra = {t: df for t, df in raw.items() if df is not None and len(df) > 20}
+    missing = [t for t in want if t not in intra]
+    if intra:
+        start = max(start, min(df.index[0] for df in intra.values()).normalize())
+    else:
+        start = s0
+    funnel = {}
+    hold = float(cfg["holdout"] or 0) / 100.0
+    dev_end = end - (end - start) * hold if hold else end
+    for t, G in gens.items():
+        for nm, k_ in G.funnel(start, dev_end, _member_mask(members, t, G.F.idx)):
+            funnel[nm] = funnel.get(nm, 0) + k_
+    return intra, missing, start, funnel
+
+
+def _trader_warn(cfg, scan, intra, start):
+    out = []
+    if float(cfg["params"].get("rank_top", 0) or 0) > 0 and not (scan or {}).get("thr"):
+        out.append("Growth rank not used: a ranking needs at least 10 stocks in the universe")
+    if intra is not None:
+        out.append(f"Test period starts on {start.date()} — earlier small candles are not available, so the lookback "
+                   "setting is shortened")
+    return out
+
+
+def _scan_rec(scan, funnel, cal_dev, n_sig, dev_end):
+    """v2.0: Scan-Trichter (Aktien je Tag, nur Entwicklungsphase) + Rang-Schwellen für den Trade-Chart."""
+    from . import traders as trd
+    n = max(1, len(cal_dev))
+    yrs = max(1e-9, (cal_dev[-1] - cal_dev[0]).days / 365.25) if len(cal_dev) > 1 else 1.0
+    return {"steps": [{"step": nm, "per_day": round(v / n, 2)} for nm, v in funnel.items()], "signals": int(n_sig),
+            "signals_per_year": round(n_sig / yrs, 1), "rank_used": bool((scan or {}).get("thr")),
+            "thr": trd.pack(scan, dev_end)}
+
+
 def _intra_warn(tf, isrc, intra, missing, start):
     """v1.6: gün içi veri uyarıları — eksik semboller, Yahoo'nun kısa geçmişi, geç başlayan veri."""
     if intra is None:
@@ -438,6 +532,11 @@ def _intra_warn(tf, isrc, intra, missing, start):
     if missing:
         out.append(f"No {TF_LABEL[tf]} candles for {', '.join(missing[:8])} — left out of this run")
     yh = sorted(t for t, s_ in (getattr(isrc, "used", {}) or {}).items() if s_ == "Yahoo")
+    st_ = [t for t in yh if not str(t).endswith("-USD")]
+    if st_:                                      # v2.0: Aktien gibt es nur bei Yahoo
+        out.append(f"Stock candles ({TF_LABEL[tf]}) come only from Yahoo — about 60 days of 5 / 15 / 30-minute and about "
+                   "2 years of 1-hour candles")
+        yh = [t for t in yh if t not in st_]
     if yh:
         out.append(f"{', '.join(yh[:6])}: {TF_LABEL[tf]} candles only from Yahoo (Bitstamp and Binance did not answer) "
                    "— Yahoo keeps about 60 days of 15 / 30-minute and about 2 years of 1-hour candles")
@@ -543,7 +642,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         xp_sum += q * px
         q_sum += q
         w = ext.why_text(G.key, why, cfg["exits"], G.P, lng)
-        if why in ("TP1",) and len(parts) > 1:
+        if why in ("TP1", "Part") and len(parts) > 1:
             txt.append(f"{w} {q * 100:.0f} % @ {px:.2f} ({_when(d[j], intr)})")
         else:
             txt.append(w + (" — gap through the stop, filled at the open" if gap else ""))

@@ -1,0 +1,886 @@
+"""Backtest Lab v2.0 — Strategien zweier Trader aus den Video-Notizen des Besitzers, je Trader getrennt (nur im Lab).
+
+  Qullamaggie (qm_…)                                     Martin Luk (ml_…)
+  qm_breakout   enge Basis nach starkem Anstieg          ml_pullback   Rücklauf an die steigende 9 / 21 EMA
+  qm_ep         Kurslücke auf hohem Volumen (EP)         ml_bounce     Gap nach unten im Aufwärtstrend (Index / Sektor)
+  qm_bounce     erste grüne Kerze nach Absturz           ml_parabolic  Klimax weit über der 9-Wochen-EMA
+  qm_parabolic  erster Rücksetzer nach Steilanstieg      ml_pullshort  Gap in den Widerstand einer fallenden EMA
+  qm_lostmo     Seitwärtsphase verliert den 20-Tage      ml_fakeout    neue Basis nach Klimax verliert die 9 EMA
+
+Ablauf je Aktie und Tag — immer nur mit Daten, die dann bekannt sind:
+  1. Scan am Vorabend (Tag e): Preis, Dollar-Volumen, ADR, Trend Intensity, Wachstums-Rang im ganzen Universum
+  2. Marktfilter am Vorabend (Nasdaq 10 / 20 Tage) und Setup am Vorabend (Basis, EMA-Lage, Überdehnung …)
+  3. Auslöser am Tag i = e + 1: Tageskerzen → Schluss von i, Kauf zur Eröffnung von i + 1; kleinere Kerzen (Parameter
+     "tf") → Schluss der ersten passenden Kerze des Tages, Kauf zur Eröffnung der nächsten Kerze
+     (4 Stunden: nur zwei Kerzen je Tag, ein Signal der zweiten kauft am nächsten Morgen)
+Rang: scan_ctx rechnet je Tag nur die Schwelle "beste X %" über alle Aktien des Universums (Mitgliedschaft an diesem
+Tag) aus; sie wird im Lauf gespeichert (pack / unpack), damit der Trade-Chart eine Aktie allein nachrechnen kann.
+Zahlen ohne Quelle in den Notizen stehen in den Hilfetexten (config.py) als "suggestion"."""
+import base64
+import zlib
+
+import numpy as np
+import pandas as pd
+
+from . import strategies as stg
+
+QM = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo")
+ML = ("ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
+KEYS = QM + ML
+SHORT = ("qm_parabolic", "qm_lostmo", "ml_parabolic", "ml_pullshort", "ml_fakeout")
+EVENING = ("qm_breakout", "qm_parabolic", "qm_lostmo", "ml_pullback", "ml_pullshort", "ml_fakeout")   # Setup am Vorabend
+WARM = 700                                 # Kalendertage vor dem Start (1 Jahr Rückblick + 126 Tage Anstieg)
+NY = "America/New_York"
+TFS = ("1d", "4h", "1h", "30m", "15m", "5m")
+WINS = {"any": (22, 66, 126), "all": (22, 66, 126), "1m": (22,), "3m": (66,), "6m": (126,)}
+MIN_RANK = 10                              # weniger Aktien → ein Rang ist bedeutungslos
+MA_NAME = {"sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
+           "ema21": "21-day EMA", "ema50": "50-day EMA", "wema9": "9-week EMA"}
+
+
+def params(key, p):
+    out = {}
+    for k_, v in (p or {}).items():
+        out[k_] = v if isinstance(v, (str, int)) and not isinstance(v, bool) else float(v)
+    out["tf"] = out.get("tf") if out.get("tf") in TFS else "1d"
+    return out
+
+
+# ---------------------------------------------------------------- Scan: Rang im Universum + Marktfilter
+def market_code(df):
+    """Nasdaq (QQQ), Schluss je Tag: 2 = 10-Tage über 20-Tage und beide steigen, 0 = darunter und beide fallen, sonst 1."""
+    if df is None or not len(df):
+        return None
+    c = df["Close"].astype(float)
+    a, b = c.rolling(10, min_periods=10).mean(), c.rolling(20, min_periods=20).mean()
+    ua, ub = a - a.shift(5), b - b.shift(5)
+    s = pd.Series(1.0, index=c.index)
+    s[(a > b) & (ua > 0) & (ub > 0)] = 2.0
+    s[(a < b) & (ua < 0) & (ub < 0)] = 0.0
+    return s.where(ub.notna())
+
+
+def growth(c, l, n):
+    """Kurswachstum wie in seinem Scan: Schluss ÷ tiefstes Tief der letzten n Tage."""
+    return c / pd.Series(l).rolling(n, min_periods=n).min().to_numpy(float)
+
+
+def scan_ctx(data, have, members, P, mkt_df, weak=False):
+    """→ {"mkt": Series, "thr": {n: Series float32} | None, "tag": str}. thr = Wachstum, ab dem eine Aktie an diesem Tag
+    zu den besten (weak: schlechtesten) rank_top % gehört. Nur Schlusskurse bis zu diesem Tag."""
+    out = {"mkt": market_code(mkt_df), "thr": None, "tag": "", "weak": weak}
+    x = float(P.get("rank_top", 0) or 0)
+    if x > 0 and len(have) >= MIN_RANK:
+        thr = {}
+        for n in WINS.get(str(P.get("rank_win", "any")), WINS["any"]):
+            cols = {}
+            for t in have:
+                df = data[t]
+                g = pd.Series(growth(df["Close"].to_numpy(float), df["Low"].to_numpy(float), n), index=df.index)
+                if members is not None:
+                    ok = np.zeros(len(g), bool)
+                    for a, b in members.get(t, ()):
+                        ok |= np.asarray((g.index >= a) if a is not None else np.ones(len(g), bool)) & \
+                            np.asarray((g.index < b) if b is not None else np.ones(len(g), bool))
+                    g = g.where(ok)
+                cols[t] = g
+            m = pd.DataFrame(cols).sort_index()
+            q = m.quantile(x / 100.0 if weak else 1.0 - x / 100.0, axis=1)
+            thr[n] = q.where(m.notna().sum(axis=1) >= MIN_RANK).astype("float32")
+        out["thr"] = thr
+        v = np.concatenate([np.nan_to_num(s.to_numpy("float32")) for s in thr.values()])
+        out["tag"] = f"r{x:g}-{zlib.crc32(v.tobytes()):x}"
+    mk = out["mkt"]
+    if mk is not None:
+        out["tag"] += f"-m{len(mk)}-{int(np.nansum(mk.to_numpy(float)))}"
+    return out
+
+
+def pack(scan, end):
+    """Schwellen bis zum Ende der Entwicklungsphase kompakt für run.json (danach bleibt der Hold-out verschlossen)."""
+    thr = (scan or {}).get("thr")
+    if not thr:
+        return None
+    df = pd.DataFrame(thr)
+    df = df[df.index <= end]
+    days = ((df.index - pd.Timestamp("1970-01-01")) // pd.Timedelta(days=1)).to_numpy("int32")
+    b = (lambda a: base64.b64encode(zlib.compress(a.tobytes(), 9)).decode("ascii"))
+    return {"n": [int(k) for k in df.columns], "days": b(days), "thr": b(df.to_numpy("float32")), "weak": scan["weak"]}
+
+
+def unpack(d, mkt_df):
+    out = {"mkt": market_code(mkt_df), "thr": None, "tag": "chart", "weak": bool((d or {}).get("weak"))}
+    if d:
+        r = (lambda s, t: np.frombuffer(zlib.decompress(base64.b64decode(s)), dtype=t))
+        idx = pd.Timestamp("1970-01-01") + pd.to_timedelta(r(d["days"], "int32"), unit="D")
+        a = r(d["thr"], "float32").reshape(len(idx), len(d["n"]))
+        out["thr"] = {int(n): pd.Series(a[:, k], index=pd.DatetimeIndex(idx)) for k, n in enumerate(d["n"])}
+    return out
+
+
+# ---------------------------------------------------------------- kleinere Kerzen
+def load_intraday(isrc, tickers, start, end, tf, progress=None):
+    """Wie IntradaySource.load; 4 Stunden für Aktien aus 1-Stunden-Kerzen ab 9:30 New York (9:30–13:30, 13:30–16:00)."""
+    if tf != "4h":
+        return isrc.load(tickers, start, end, tf, progress)
+    raw = isrc.load(tickers, start, end, "1h", progress)
+    return {t: (_four(df, str(t).endswith("-USD"))) for t, df in raw.items()}
+
+
+def _four(df, crypto):
+    if crypto:
+        g = df.index.floor("4h")
+    else:
+        ny = df.index.tz_localize("UTC").tz_convert(NY)
+        mins = ny.hour * 60 + ny.minute
+        keep = (mins >= 570) & (mins < 960)
+        df, ny, mins = df[keep], ny[keep], mins[keep]
+        g = pd.DatetimeIndex((ny.normalize() + pd.to_timedelta(570 + (mins - 570) // 240 * 240, unit="min"))
+                             .tz_convert("UTC").tz_localize(None))
+    return df.groupby(g).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+
+
+# ---------------------------------------------------------------- Tageswerte einer Aktie
+def _prev(a, k=1):
+    return np.r_[np.full(k, np.nan), a[:-k]] if len(a) > k else np.full(len(a), np.nan)
+
+
+class Daily:
+    def __init__(self, df):
+        self.idx = df.index
+        self.n = len(df)
+        self.o, self.h, self.l, self.c = (df[k].to_numpy(float) for k in ("Open", "High", "Low", "Close"))
+        self.v = pd.to_numeric(df["Volume"], errors="coerce").fillna(0.0).to_numpy(float)
+        self._m = {}
+        with np.errstate(divide="ignore", invalid="ignore"):
+            self.adr = 100.0 * (self.roll(self.h / self.l, 20, "mean") - 1.0)
+        self.dv = self.roll(self.c * self.v, 20, "mean")
+        self.av50 = self.roll(self.v, 50, "mean")
+        self.ti = 100.0 * self.roll(self.c, 7, "mean") / self.roll(self.c, 65, "mean")
+
+    @staticmethod
+    def roll(a, n, how):
+        return getattr(pd.Series(a).rolling(int(n), min_periods=int(n)), how)().to_numpy(float)
+
+    def ma(self, k):
+        if k not in self._m:
+            if k == "wema9":
+                self._m[k] = self._weekly(9)
+            elif k.startswith("ema"):
+                n = int(k[3:])
+                self._m[k] = pd.Series(self.c).ewm(span=n, adjust=False, min_periods=n).mean().to_numpy(float)
+            else:
+                self._m[k] = self.roll(self.c, int(k[3:]), "mean")
+        return self._m[k]
+
+    def _weekly(self, n):
+        """Wochen-EMA, wie sie an jedem Tag im Chart steht: fertige Wochen + laufende Woche mit dem heutigen Schluss."""
+        wk = self.idx.to_period("W").asi8
+        a, base, cur, out, seen = 2.0 / (n + 1.0), None, None, np.full(self.n, np.nan), 0
+        for i in range(self.n):
+            if i and wk[i] != wk[i - 1]:
+                base, seen = cur, seen + 1
+            cur = self.c[i] if base is None else a * self.c[i] + (1 - a) * base
+            if seen >= n:
+                out[i] = cur
+        return out
+
+    def rising(self, k, days=5):
+        m = self.ma(k)
+        return m > _prev(m, days)
+
+
+# ---------------------------------------------------------------- Generator
+class TraderGen(stg._Base):
+    def __init__(self, df, key, P, direction="both", sym="", ctx=None):
+        self._arrays(df)
+        self.key, self.P, self.sym = key, P, sym
+        self.lng = key not in SHORT
+        self.can_short = not self.lng
+        self.side_long = self.lng and direction in ("both", "long")
+        self.side_short = (not self.lng) and direction in ("both", "short")
+        self.ichi = self.sess_last = None
+        self.tf = str(P.get("tf", "1d"))
+        self.crypto = str(sym).endswith("-USD")
+        ctx = ctx or {}
+        self.sig, self._sc = {}, {}
+        if self.tf == "1d":
+            self.F = Daily(df)
+            self.dk = np.arange(self.n)
+            self.ek = self.dk - 1
+            self.eod = np.ones(self.n, bool)
+            self.nxt_ok = None
+        else:
+            self._sessions((ctx.get("daily") or {}).get(sym))
+        self._masks(ctx.get("scan") or {})
+        self._day_daily() if self.tf == "1d" else self._day_intra()
+        self._slim()
+
+    def _slim(self):
+        """Nach dem Signalbau nur behalten, was Ausstieg, Trichter und Chart brauchen (bis zu 630 Aktien im Speicher)."""
+        f = self.F
+        self.valid = np.isfinite(f.adr)
+        f._m = {}
+        if self.tf == "1d":
+            f.o, f.h, f.l, f.c, f.v = self.o, self.h, self.l, self.c, self.v
+        f.adr = f.adr.astype("float32")
+        f.dv = f.ti = None
+
+    # ------------------------------------------------------------------ Sitzungen (kleinere Kerzen)
+    def _sessions(self, dfd):
+        """dk = Tageszeile des Tages, ek = letzte fertige Tageszeile davor, eod = letzte Kerze der Sitzung.
+        Tageskurse werden auf das gekürzt, was mit der letzten Kerze bekannt ist (Lookahead-Test)."""
+        ts = pd.DatetimeIndex(self.dates)
+        loc = ts if self.crypto else ts.tz_localize("UTC").tz_convert(NY).tz_localize(None)
+        self.mins = (loc.hour * 60 + loc.minute).to_numpy(int)
+        day = loc.normalize()
+        self.op, self.cl = (0, 1440) if self.crypto else (570, 960)
+        self.bar = max(1, int(round(stg_sec(self.tf) / 60)))
+        rth = (self.mins >= self.op) & (self.mins < self.cl)
+        d64 = day.to_numpy("datetime64[D]")
+        full = self.mins + self.bar >= self.cl
+        self.eod = rth & (full | np.r_[d64[1:] != d64[:-1], False])
+        if dfd is None or not len(dfd):
+            dfd = pd.DataFrame({k: pd.Series(dtype=float) for k in ("Open", "High", "Low", "Close", "Volume")},
+                               index=pd.DatetimeIndex([]))
+        lim = day[-1] if self.eod[-1] else day[-1] - pd.Timedelta(days=1)
+        self.F = Daily(dfd[dfd.index <= lim])
+        di = self.F.idx.to_numpy("datetime64[D]")
+        pos = np.searchsorted(di, d64)
+        hit = (pos < len(di)) & (np.r_[di, np.datetime64("2262-01-01")][np.minimum(pos, len(di))] == d64)
+        self.dk = np.where(hit, pos, -1)
+        self.ek = pos - 1
+        ks = np.flatnonzero(rth)
+        cuts = np.flatnonzero(d64[ks][1:] != d64[ks][:-1]) + 1 if len(ks) else []
+        self.groups = [g for g in np.split(ks, cuts) if len(g)] if len(ks) else []
+
+    # ------------------------------------------------------------------ Scan + Markt + Vorfilter am Vorabend
+    def _masks(self, scan):
+        P, f = self.P, self.F
+        g = (lambda k, d=0.0: float(P.get(k, d) or 0.0))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            m1 = (f.c >= g("px_min")) & (f.dv >= g("dv_min") * 1e6) & (f.adr >= g("adr_min"))
+            m2 = m1.copy()
+            if g("ti_min") > 0:
+                m2 &= f.ti >= g("ti_min")
+            thr = scan.get("thr")
+            if g("rank_top") > 0 and thr:
+                hits = []
+                for n in WINS.get(str(P.get("rank_win", "any")), WINS["any"]):
+                    if n not in thr:
+                        continue
+                    t = thr[n].reindex(f.idx).to_numpy(float)
+                    gr = growth(f.c, f.l, n)
+                    hits.append((gr <= t) if scan.get("weak") else (gr >= t))
+                if hits:
+                    m2 &= np.logical_and.reduce(hits) if P.get("rank_win") == "all" else np.logical_or.reduce(hits)
+            self.half = np.zeros(f.n, bool)
+            mode, mk = str(P.get("mkt", "off")), scan.get("mkt")
+            m3 = m2.copy()
+            if mode != "off" and mk is not None and len(mk) and f.n:
+                code = mk.reindex(mk.index.union(f.idx)).ffill(limit=5).reindex(f.idx).to_numpy(float)
+                m3 &= (code >= 2) if mode == "up" else (code >= 1)
+                self.half = (mode == "half") & (code == 1)
+            pre = m3 & np.asarray(getattr(self, "_pre_" + self.key)(), bool)
+        self.steps = [("Price, dollar volume, ADR", m1), ("Growth rank, Trend Intensity", m2), ("Market filter", m3)]
+        self.pre = pre
+
+    def _set(self, e):
+        """Setup am Vorabend e → dict oder None (zwischengespeichert)."""
+        if e not in self._sc:
+            fn = getattr(self, "_setup_" + self.key, None)
+            self._sc[e] = ({} if fn is None else fn(e)) if (0 <= e < self.F.n and self.pre[e]) else None
+        return self._sc[e]
+
+    def funnel(self, d0, d1, member=None):
+        """Tage × Aktien je Scan-Stufe im Zeitraum d0 … d1 → Liste (Name, Anzahl)."""
+        f = self.F
+        w = np.asarray((f.idx >= d0) & (f.idx <= d1))
+        if member is not None:
+            w &= member
+        out = [("Stocks in the universe", int((w & self.valid).sum()))]
+        out += [(nm, int((m & w).sum())) for nm, m in self.steps]
+        if self.key in EVENING:
+            out.append(("Setup ready (watchlist)", sum(1 for e in np.flatnonzero(self.pre & w) if self._set(int(e)) is not None)))
+        return out
+
+    def days_needed(self):                                       # vor _slim aufgerufen und danach gespeichert
+        if getattr(self, "_days", None) is None:
+            self._days = self._days_needed()
+        return self._days
+
+    def _days_needed(self):
+        """Tage, an denen der Auslöser laut Tageskerze überhaupt möglich war (nur zur Auswahl der Downloads)."""
+        with np.errstate(divide="ignore", invalid="ignore"):
+            need = np.asarray(getattr(self, "_need_" + self.key)(), bool)
+        ks = np.flatnonzero(need[1:] & self.pre[:-1]) + 1
+        return [int(i) for i in ks if self._set(int(i) - 1) is not None]
+
+    # ------------------------------------------------------------------ Signale sammeln
+    def _day_daily(self):
+        for i in self.days_needed():
+            s = self._set(i - 1)
+            t = getattr(self, "_trig_" + self.key)(i, s)
+            if t:
+                self._add(i, i - 1, s, t, self.l[i], self.h[i])
+
+    def _day_intra(self):
+        for grp in self.groups:
+            e = int(self.ek[grp[0]])
+            if self.mins[grp[0]] != self.op or e < 0:          # Tag ohne Eröffnungskerze → übersprungen
+                continue
+            s = self._set(e)
+            if s is None:
+                continue
+            f, o0 = self.F, self.o[grp[0]]
+            if not self._open_ok(e, o0):
+                continue
+            hi, lo = np.maximum.accumulate(self.h[grp]), np.minimum.accumulate(self.l[grp])
+            tp = (self.h[grp] + self.l[grp] + self.c[grp]) / 3.0 * self.v[grp]
+            cv = np.cumsum(self.v[grp])
+            vw = np.cumsum(tp) / np.where(cv > 0, cv, np.nan)
+            om = int(self.P.get("or_min", 0) or 0)
+            nb = max(1, int(np.ceil(om / self.bar))) if om > 0 else 0
+            for q, j in enumerate(grp):
+                if q < nb or (self.eod[j] and self.tf != "4h"):  # Kauf in der nächsten Kerze derselben Sitzung
+                    continue
+                x = {"q": q, "j": int(j), "o0": o0, "hi": hi[q], "lo": lo[q], "vw": vw[q],
+                     "orh": hi[nb - 1] if nb else np.nan, "orl": lo[nb - 1] if nb else np.nan,
+                     "vx": cv[q] / max(1e-9, (self.mins[j] + self.bar - self.op) / (self.cl - self.op)) / f.av50[e]
+                     if f.av50[e] > 0 else np.nan}
+                t = getattr(self, "_itrig_" + self.key)(int(j), e, s, x)
+                if t:
+                    self._add(int(j), e, s, t, lo[q], hi[q])
+                    break
+
+    def _add(self, i, e, s, t, day_lo, day_hi):
+        P, f, lng = self.P, self.F, self.lng
+        px, adr = self.c[i], f.adr[e]
+        mode = str(P.get("stop", "day"))
+        k = i if self.tf == "1d" else e                          # Tageswerte, die am Signal bekannt sind
+        stop, risk = None, float(P.get("stop_k", 1.0)) * adr / 100.0 * px
+        if mode == "day":
+            stop = float(day_lo if lng else day_hi)
+        elif mode == "candle":
+            stop = float(self.l[i] if lng else self.h[i])
+        elif mode == "base":
+            stop = float(s.get("lo", day_lo) if lng else s.get("hi", day_hi))
+        tg = str(P.get("tgt_ma", "none"))
+        if tg != "none":                                         # Ziel schon erreicht → kein Trade
+            m = f.ma(tg)[k]
+            if not (m == m and ((px < m) if lng else (px > m))):
+                return
+        kind, why = t
+        self.sig[int(i)] = {"long": lng, "stop": stop, "risk": risk, "adr": float(adr), "lvl": s.get("lvl"),
+                            "size": 0.5 if self.half[e] else 1.0, "kind": kind,
+                            "reason": why + self._scan_txt(e) + (" · half size (mixed market)" if self.half[e] else "")}
+
+    def _scan_txt(self, e):
+        f = self.F
+        return (f" · evening scan {f.idx[e].date()}: ADR {f.adr[e]:.1f} %, ${f.dv[e] / 1e6:,.0f}M a day, 3-month growth "
+                f"{(growth_at(f, e, 66) - 1) * 100:+.0f} %")
+
+    def at(self, i):
+        sg = self.sig.get(int(i))
+        if not sg or not (self.side_long if sg["long"] else self.side_short):
+            return None
+        return dict(sg, tp1=None, tp2=None)
+
+    def plan(self, sg, px):
+        sgn = 1.0 if sg["long"] else -1.0
+        sd = float(sg["risk"]) if sg["stop"] is None else (px - sg["stop"]) * sgn
+        adr = sg["adr"] / 100.0 * px
+        if not (sd > 0 and px > 0 and adr > 0):
+            return 0.0, None, None
+        mx, ch = float(self.P.get("stop_max", 0) or 0), float(self.P.get("chase", 0) or 0)
+        if mx > 0 and sd > mx * adr + 1e-12:
+            return 0.0, None, None
+        if ch > 0 and sg.get("lvl") and (px - sg["lvl"]) * sgn > ch * adr:
+            return 0.0, None, None
+        return sd, None, None
+
+    # ------------------------------------------------------------------ Geometrie: Hoch → Seitwärtsphase
+    def _geom(self, e, bmin, bmax, move_n, move_min, depth_max):
+        """p = Tag des Hochs in den letzten bmax Tagen, q = tiefster Tag der move_n Tage davor (Anstieg)."""
+        h, l = self.F.h, self.F.l
+        lo = e - int(bmax)
+        if lo < 1:
+            return None
+        p = lo + int(np.argmax(h[lo:e + 1]))
+        n = e - p
+        if n < int(bmin) or p == lo:                             # Hoch am Rand → Basis länger als erlaubt
+            return None
+        q0 = max(0, p - int(move_n))
+        q = q0 + int(np.argmin(l[q0:p + 1]))
+        mv = (h[p] / l[q] - 1.0) * 100.0
+        blo = float(np.min(l[p + 1:e + 1]))
+        dp = (1.0 - blo / h[p]) * 100.0
+        if mv < float(move_min) or dp > float(depth_max):
+            return None
+        return {"lvl": float(h[p]), "lo": blo, "hi": float(h[p]), "p": p, "q": q, "n": n, "move": mv, "depth": dp}
+
+    def _near(self, keys, lim):
+        f = self.F
+        if not lim > 0:
+            return np.ones(f.n, bool)
+        d = np.min([np.abs(f.c / f.ma(k) - 1.0) * 100.0 / f.adr for k in keys], axis=0)
+        return d <= lim
+
+    def _tight(self, lim):
+        f = self.F
+        return np.ones(f.n, bool) if not lim > 0 else \
+            100.0 * (f.roll(f.h, 5, "max") - f.roll(f.l, 5, "min")) / f.c / f.adr <= lim
+
+    def _open_ok(self, e, o0):
+        """Bedingung an die Eröffnung des Tages (Gap) — am Beginn der Sitzung bekannt."""
+        P, c = self.P, self.F.c[e]
+        if self.key == "qm_ep":
+            hh = self._outhi()[e]
+            return o0 >= c * (1 + float(P["gap_min"]) / 100.0) and (not hh == hh or o0 > hh)
+        if self.key == "ml_bounce":
+            return o0 <= c * (1 - float(P["gap_min"]) / 100.0)
+        if self.key in ("ml_parabolic", "ml_pullshort") and str(P.get("gap_up", "on")) == "on":
+            return o0 > c
+        return True
+
+    # ================================================================== Qullamaggie
+    # ---- Breakout
+    def _pre_qm_breakout(self):
+        P = self.P
+        ks = ("sma10", "sma20", "sma50") if str(P.get("near_ma")) == "102050" else ("sma10", "sma20")
+        return self.F.rising("sma20") & self._near(ks, float(P["near_max"])) & self._tight(float(P["tight_max"]))
+
+    def _setup_qm_breakout(self, e):
+        P = self.P
+        s = self._geom(e, P["base_min"], P["base_max"], P["move_n"], P["move_min"], P["depth_max"])
+        if s and str(P.get("hl", "off")) == "on":
+            b = self.F.l[s["p"] + 1:e + 1]
+            k = len(b) // 2
+            if not b[k:].min() > b[:k].min():
+                return None
+        return s
+
+    def _need_qm_breakout(self):
+        return self.F.h > _prev(self.F.h)
+
+    def _bo_txt(self, s):
+        return (f"close above the base top {s['lvl']:.2f} (+{s['move']:.0f} % before, {s['n']} days sideways, "
+                f"{s['depth']:.0f} % deep)")
+
+    def _trig_qm_breakout(self, i, s):
+        f, P = self.F, self.P
+        if not f.c[i] > s["lvl"]:
+            return None
+        if float(P["vol_x"]) > 0 and not f.v[i] >= float(P["vol_x"]) * f.av50[i - 1]:
+            return None
+        if float(P["rng_adr"]) > 0 and not (f.h[i] / f.l[i] - 1) * 100 >= float(P["rng_adr"]) * f.adr[i - 1]:
+            return None
+        return "Breakout", "Daily " + self._bo_txt(s)
+
+    def _itrig_qm_breakout(self, j, e, s, x):
+        f, P = self.F, self.P
+        if not self.c[j] > s["lvl"] or (x["orh"] == x["orh"] and not self.c[j] > x["orh"]):
+            return None
+        if float(P["vol_x"]) > 0 and not x["vx"] >= float(P["vol_x"]):
+            return None
+        if float(P["rng_adr"]) > 0 and not (x["hi"] / x["lo"] - 1) * 100 >= float(P["rng_adr"]) * f.adr[e]:
+            return None
+        return "Breakout", f"{stg.TF_NAME[self.tf].capitalize()} " + self._bo_txt(s)
+
+    # ---- Kurslücke (EP)
+    def _outhi(self):
+        n = int(self.P.get("out_n", 0) or 0)
+        return self.F.roll(self.F.h, n, "max") if n > 0 else np.full(self.F.n, np.nan)
+
+    def _gapup(self):
+        f = self.F
+        return f.o / _prev(f.c) - 1.0 >= float(self.P["gap_min"]) / 100.0
+
+    def _pre_qm_ep(self):
+        f, P = self.F, self.P
+        ok = np.ones(f.n, bool)
+        if float(P["prior_max"]) > 0:
+            ok &= (growth(f.c, f.l, 126) - 1) * 100 <= float(P["prior_max"])
+        if int(P["gap_prior"]) > 0:
+            k = pd.Series(self._gapup().astype(float)).rolling(252, min_periods=1).sum().to_numpy(float)
+            ok &= k < int(P["gap_prior"])
+        return ok
+
+    def _need_qm_ep(self):
+        hh = _prev(self._outhi())
+        return self._gapup() & (np.isnan(hh) | (self.F.o > hh))
+
+    def _trig_qm_ep(self, i, s):
+        f, P = self.F, self.P
+        rg = f.h[i] - f.l[i]
+        if float(P["vol_x"]) > 0 and not f.v[i] >= float(P["vol_x"]) * f.av50[i - 1]:
+            return None
+        if not (rg > 0 and (f.c[i] - f.l[i]) / rg >= float(P["close_pos"])):
+            return None
+        return "Earnings gap (EP)", self._ep_txt(f.o[i], i - 1, f.v[i] / f.av50[i - 1] if f.av50[i - 1] > 0 else 0.0)
+
+    def _ep_txt(self, o0, e, vx):
+        return f"Gap {(o0 / self.F.c[e] - 1) * 100:+.1f} % on {vx:.1f}× the average volume"
+
+    def _itrig_qm_ep(self, j, e, s, x):
+        if x["orh"] == x["orh"] and not self.c[j] > x["orh"]:
+            return None
+        if float(self.P["vol_x"]) > 0 and not x["vx"] >= float(self.P["vol_x"]):
+            return None
+        return "Earnings gap (EP)", self._ep_txt(x["o0"], e, x["vx"]) + f", close above the opening range {x['orh']:.2f}"
+
+    # ---- Absturz-Erholung
+    def _pre_qm_bounce(self):
+        return self.F.c < self.F.o                               # Vortag noch rot → "erste grüne Kerze"
+
+    def _drop(self, e, low):
+        n = int(self.P["drop_n"])
+        hi = float(np.max(self.F.h[max(0, e - n + 1):e + 1]))
+        return (1.0 - min(low, self.F.l[e]) / hi) * 100.0
+
+    def _need_qm_bounce(self):
+        f = self.F
+        hi = _prev(f.roll(f.h, int(self.P["drop_n"]), "max"))
+        return (1.0 - np.minimum(f.l, _prev(f.l)) / hi) * 100.0 >= float(self.P["drop_min"])
+
+    def _trig_qm_bounce(self, i, s):
+        f = self.F
+        d = self._drop(i - 1, f.l[i])
+        if not (f.c[i] > f.o[i] and d >= float(self.P["drop_min"])):
+            return None
+        return "Washout bounce", f"First green day after −{d:.0f} % within {int(self.P['drop_n'])} days"
+
+    def _itrig_qm_bounce(self, j, e, s, x):
+        d = self._drop(e, x["lo"])
+        if not (self.c[j] > self.o[j] and d >= float(self.P["drop_min"])):
+            return None
+        return "Washout bounce", f"First green {stg.TF_NAME[self.tf]} candle after −{d:.0f} %"
+
+    # ---- parabolischer Short
+    def _pre_qm_parabolic(self):
+        f, P = self.F, self.P
+        up = f.c > _prev(f.c)
+        ok = (growth(f.c, f.l, int(P["run_n"])) - 1) * 100 >= float(P["run_min"])
+        for k in range(int(P["up_days"])):
+            ok &= np.r_[np.zeros(k, bool), up[:f.n - k]] if k else up
+        return ok
+
+    def _setup_qm_parabolic(self, e):
+        n = int(self.P["run_n"])
+        return {"hi": float(np.max(self.F.h[max(0, e - n + 1):e + 1])), "run": (growth_at(self.F, e, n) - 1) * 100}
+
+    def _need_qm_parabolic(self):
+        return self.F.l < self.F.o
+
+    def _trig_qm_parabolic(self, i, s):
+        f = self.F
+        if not (f.c[i] < f.c[i - 1] and f.c[i] < f.o[i]):
+            return None
+        return "Parabolic short", (f"First red day after +{s['run']:.0f} % in {int(self.P['run_n'])} days and at least "
+                                   f"{int(self.P['up_days'])} higher closes in a row")
+
+    def _itrig_qm_parabolic(self, j, e, s, x):
+        if not self.c[j] < x["orl"]:
+            return None
+        return "Parabolic short", f"Break of the opening-range low {x['orl']:.2f} after +{s['run']:.0f} % in " \
+                                  f"{int(self.P['run_n'])} days"
+
+    # ---- Momentum verloren
+    def _pre_qm_lostmo(self):
+        return self.F.rising("sma20") & (self.F.c >= self.F.ma("sma20"))
+
+    def _setup_qm_lostmo(self, e):
+        P = self.P
+        return self._geom(e, P["base_min"], P["base_max"], P["move_n"], P["move_min"], P["depth_max"])
+
+    def _need_qm_lostmo(self):
+        return self.F.l < np.fmax(self.F.ma("sma20"), _prev(self.F.ma("sma20")))
+
+    def _lm_txt(self, s, m):
+        return f"loses the rising 20-day average {m:.2f} after +{s['move']:.0f} % and {s['n']} days sideways"
+
+    def _trig_qm_lostmo(self, i, s):
+        m = self.F.ma("sma20")[i]
+        return ("Lost momentum", "Close " + self._lm_txt(s, m)) if self.F.c[i] < m else None
+
+    def _itrig_qm_lostmo(self, j, e, s, x):
+        m = self.F.ma("sma20")[e]
+        return ("Lost momentum", "Candle " + self._lm_txt(s, m)) if self.c[j] < m else None
+
+    # ================================================================== Martin Luk
+    # ---- Pullback long
+    def _pull_keys(self):
+        k = str(self.P.get("pull_ma", "any"))
+        return ("ema9", "ema21") if k == "any" else (k,)
+
+    def _pre_ml_pullback(self):
+        f, P = self.F, self.P
+        a, b, d = f.ma("ema9"), f.ma("ema21"), f.ma("ema50")
+        ok = (a > b) & (b > d) & f.rising("ema21")
+        if float(P["clu_max"]) > 0:
+            ok &= 100.0 * (np.maximum(np.maximum(a, b), d) - np.minimum(np.minimum(a, b), d)) / f.c / f.adr \
+                <= float(P["clu_max"])
+        if float(P["lb_max"]) > 0:                               # große Basis: Spanne des Jahres vor den letzten 20 Tagen
+            hh, ll = _prev(f.roll(f.h, 250, "max"), 20), _prev(f.roll(f.l, 250, "min"), 20)
+            ok &= (hh / ll - 1.0) * 100.0 <= float(P["lb_max"])
+        return ok & np.logical_or.reduce([f.c > f.ma(k) for k in self._pull_keys()])
+
+    def _need_ml_pullback(self):
+        f = self.F
+        return np.logical_or.reduce([(f.l < np.fmax(f.ma(k), _prev(f.ma(k)))) & (f.h > np.fmin(f.ma(k), _prev(f.ma(k))))
+                                     for k in self._pull_keys()])
+
+    def _trig_ml_pullback(self, i, s):
+        f = self.F
+        for k in self._pull_keys():
+            m = f.ma(k)[i]
+            if f.c[i - 1] > f.ma(k)[i - 1] and f.l[i] < m < f.c[i]:
+                return f"Pullback to the {k[3:]} EMA", f"Undercut and reclaim of the rising {MA_NAME[k]} {m:.2f}"
+        return None
+
+    def _itrig_ml_pullback(self, j, e, s, x):
+        f = self.F
+        if x["q"] < 1 or not self.c[j] > self.h[j - 1]:          # Ausbruch über die vorige Kerze
+            return None
+        for k in self._pull_keys():
+            m = f.ma(k)[e]
+            if f.c[e] > m and x["lo"] < m < self.c[j]:
+                return (f"Pullback to the {k[3:]} EMA",
+                        f"Undercut and reclaim of the rising {MA_NAME[k]} {m:.2f}, {stg.TF_NAME[self.tf]} breakout")
+        return None
+
+    # ---- Bounce nach Gap nach unten
+    def _pre_ml_bounce(self):
+        n = int(self.P["trend_n"])
+        return self.F.c > self.F.roll(self.F.c, n, "mean") if n > 0 else np.ones(self.F.n, bool)
+
+    def _need_ml_bounce(self):
+        f = self.F
+        return f.o / _prev(f.c) - 1.0 <= -float(self.P["gap_min"]) / 100.0
+
+    def _trig_ml_bounce(self, i, s):
+        f = self.F
+        if not f.c[i] > f.o[i] or (str(self.P["reclaim"]) == "on" and not f.c[i] > f.l[i - 1]):
+            return None
+        return "Gap-down bounce", f"Gap {(f.o[i] / f.c[i - 1] - 1) * 100:+.1f} % and a close above the open"
+
+    def _itrig_ml_bounce(self, j, e, s, x):
+        if x["q"] < 1 or not self.c[j] > self.h[j - 1] or \
+                (str(self.P["reclaim"]) == "on" and not self.c[j] > self.F.l[e]):
+            return None
+        return "Gap-down bounce", (f"Gap {(x['o0'] / self.F.c[e] - 1) * 100:+.1f} %, {stg.TF_NAME[self.tf]} candle closes above "
+                                   "the high of the candle before")
+
+    # ---- Klimax-Short
+    def _pre_ml_parabolic(self):
+        n = int(self.P["trend_n"])
+        return self.F.c > self.F.roll(self.F.c, n, "mean") if n > 0 else np.ones(self.F.n, bool)
+
+    def _ext(self, hi, e):
+        m = self.F.ma("wema9")[e]
+        return (hi / m - 1.0) * 100.0 / self.F.adr[e] if m == m and self.F.adr[e] > 0 else 0.0
+
+    def _need_ml_parabolic(self):
+        f = self.F
+        ok = (f.h / _prev(f.ma("wema9")) - 1.0) * 100.0 / _prev(f.adr) >= float(self.P["ext_min"])
+        return ok & (f.o > _prev(f.c)) if str(self.P.get("gap_up", "on")) == "on" else ok
+
+    def _trig_ml_parabolic(self, i, s):
+        f = self.F
+        if not (f.c[i] < f.o[i] and (str(self.P.get("gap_up", "on")) == "on" or f.c[i] < f.c[i - 1])):
+            return None
+        return "Climax short", f"High {self._ext(f.h[i], i - 1):.1f} × ADR above the 9-week EMA, day closes below its open"
+
+    def _itrig_ml_parabolic(self, j, e, s, x):
+        x_ = self._ext(x["hi"], e)
+        if x["q"] < 1 or x_ < float(self.P["ext_min"]) or not (self.c[j] < x["vw"] and self.c[j] < self.l[j - 1]):
+            return None
+        return "Climax short", f"{x_:.1f} × ADR above the 9-week EMA, close below the VWAP {x['vw']:.2f} and the candle before"
+
+    # ---- Pullback short
+    def _pre_ml_pullshort(self):
+        f = self.F
+        return (f.c < f.ma("ema50")) & (f.ma("ema9") < f.ma("ema21")) & (f.ma("ema9") < _prev(f.ma("ema9"), 5))
+
+    def _need_ml_pullshort(self):
+        f = self.F
+        ok = f.h >= _prev(f.ma(str(self.P["res_ma"])))
+        return ok & (f.o > _prev(f.c)) if str(self.P.get("gap_up", "on")) == "on" else ok
+
+    def _trig_ml_pullshort(self, i, s):
+        f, k = self.F, str(self.P["res_ma"])
+        m = f.ma(k)[i - 1]
+        if not (f.c[i] < m and f.c[i] < f.o[i]):
+            return None
+        return "Pullback short", f"Rally into the {MA_NAME[k]} {m:.2f} rejected, close below it and below the open"
+
+    def _itrig_ml_pullshort(self, j, e, s, x):
+        k = str(self.P["res_ma"])
+        m = self.F.ma(k)[e]
+        if not (x["hi"] >= m and self.c[j] < m and self.c[j] < x["orl"]):
+            return None
+        return "Pullback short", f"Rally into the {MA_NAME[k]} {m:.2f} rejected, break of the opening-range low {x['orl']:.2f}"
+
+    # ---- Fakeout-Short
+    def _pre_ml_fakeout(self):
+        f = self.F
+        return (f.c >= f.ma("ema9")) & (f.c > f.ma("ema21")) & (f.c > f.ma("ema50"))
+
+    def _setup_ml_fakeout(self, e):
+        """Hoch der letzten 252 Tage (mind. 10 Tage her), davor +run_min %, danach −drop_min %, jetzt wieder nahe am Hoch."""
+        f, P = self.F, self.P
+        a = max(0, e - 251)
+        if e - 10 <= a:
+            return None
+        p = a + int(np.argmax(f.h[a:e - 9]))
+        q0 = max(0, p - 126)
+        run = (f.h[p] / np.min(f.l[q0:p + 1]) - 1.0) * 100.0
+        lo = float(np.min(f.l[p:e + 1]))
+        drop, rec = (1.0 - lo / f.h[p]) * 100.0, float(np.max(f.h[e - 9:e + 1]))
+        if run < float(P["run_min"]) or drop < float(P["drop_min"]) or rec < f.h[p] * (1 - float(P["near_pk"]) / 100.0):
+            return None
+        return {"hi": rec, "p": p, "run": run, "drop": drop, "pk": float(f.h[p])}
+
+    def _need_ml_fakeout(self):
+        return self.F.l < np.fmax(self.F.ma("ema9"), _prev(self.F.ma("ema9")))
+
+    def _fk_txt(self, s, m):
+        return (f"loses the 9-day EMA {m:.2f}; earlier +{s['run']:.0f} % run to {s['pk']:.2f}, then −{s['drop']:.0f} % and back "
+                "near the high")
+
+    def _trig_ml_fakeout(self, i, s):
+        m = self.F.ma("ema9")[i]
+        return ("Fakeout short", "Close " + self._fk_txt(s, m)) if self.F.c[i] < m else None
+
+    def _itrig_ml_fakeout(self, j, e, s, x):
+        m = self.F.ma("ema9")[e]
+        return ("Fakeout short", "Candle " + self._fk_txt(s, m)) if self.c[j] < m else None
+
+    # ------------------------------------------------------------------ Ausstiege (Entscheidung am Schluss j)
+    def _held(self, j, i):
+        """Handelstage seit dem Einstieg (Einstiegstag = 1)."""
+        a, b = self.dk[min(i + 1, self.n - 1)], self.dk[j]
+        return int(b - a) + 1 if a >= 0 and b >= 0 else 0
+
+    def close_exit(self, j, lng, i, sg):
+        if not self.eod[j] or self.dk[j] < 0:                    # Tagesregeln nur am Ende der Sitzung
+            return None
+        f, k, P = self.F, int(self.dk[j]), self.P
+        if k >= f.n:
+            return None
+        md = int(P.get("max_days", 0) or 0)
+        if md > 0 and self._held(j, i) >= md:
+            return "MaxDays"
+        tr, tg, c = str(P.get("x_ma", "none")), str(P.get("tgt_ma", "none")), f.c[k]
+        if tr != "none":
+            m = f.ma(tr)[k]
+            if m == m:
+                out = c < m if lng else c > m
+                if not out:
+                    sg["_arm"] = True                            # erst scharf, wenn der Kurs einmal auf der richtigen Seite war
+                elif sg.get("_arm") or self._armed(i, tr, lng):
+                    return "Rule"
+        if tg != "none":
+            m = f.ma(tg)[k]
+            if m == m and ((c >= m) if lng else (c <= m)):
+                return "Rule"
+        return None
+
+    def _armed(self, i, tr, lng):
+        k = int(self.dk[i]) if self.tf == "1d" else int(self.ek[i])
+        m = self.F.ma(tr)[k] if k >= 0 else np.nan
+        return m == m and ((self.F.c[k] > m) if lng else (self.F.c[k] < m))
+
+    def part_exit(self, j, lng, i, sg, entry, sd):
+        """→ Anteil, der zur nächsten Eröffnung verkauft wird (einmal je Trade), sonst None."""
+        P, sgn = self.P, 1.0 if lng else -1.0
+        mode = str(P.get("part", "off"))
+        if mode == "off":
+            return None
+        ok = False
+        if mode == "r":
+            ok = (self.c[j] - entry) * sgn >= float(P["part_r"]) * sd
+        elif self.eod[j] and 0 <= self.dk[j] < self.F.n:
+            if mode == "days":
+                ok = self._held(j, i) >= int(P["part_n"]) and (self.c[j] - entry) * sgn > 0
+            else:
+                m = self.F.ma(str(P["part_ma"]))[int(self.dk[j])]
+                ok = m == m and ((self.F.c[self.dk[j]] >= m) if lng else (self.F.c[self.dk[j]] <= m))
+        return float(P["part_pct"]) / 100.0 if ok else None
+
+    # ------------------------------------------------------------------ Trade-Chart
+    def chart_lines(self):
+        """[(id, name, Werte je Kerze, Farbe)] — Durchschnitte, die diese Strategie benutzt (auf kleineren Kerzen: der Wert
+        des Vorabends)."""
+        want = {"qm_breakout": ["sma10", "sma20"], "qm_ep": [], "qm_bounce": [], "qm_parabolic": [], "qm_lostmo": ["sma20"],
+                "ml_pullback": ["ema9", "ema21", "ema50"], "ml_bounce": [], "ml_parabolic": ["wema9"],
+                "ml_pullshort": ["ema9", "ema50"], "ml_fakeout": ["ema9", "ema21", "ema50"]}[self.key]
+        P = self.P
+        for k in (str(P.get(x, "none")) for x in ("x_ma", "tgt_ma", "res_ma")):
+            if k != "none" and k not in want:
+                want.append(k)
+        if str(P.get("part", "off")) == "ma" and str(P.get("part_ma")) not in want:
+            want.append(str(P.get("part_ma")))
+        if str(P.get("near_ma")) == "102050" and "sma50" not in want:
+            want.append("sma50")
+        col = {"sma10": "#4FC3F7", "sma20": "#F5B544", "sma50": "#FF8A65", "ema9": "#4FC3F7", "ema21": "#F5B544",
+               "ema50": "#FF8A65", "wema9": "#A78BFA"}
+        out = []
+        for k in want:
+            m = self.F.ma(k)
+            if self.tf != "1d":
+                m = np.where(self.ek >= 0, np.r_[m, np.nan][np.minimum(np.maximum(self.ek, 0), len(m))], np.nan)
+            out.append((k, MA_NAME[k], m, col[k]))
+        return out
+
+    def chart_base(self, i):
+        """Basis / Anstieg des Signals i als Tagesindizes (nur Tageskerzen) → (q, p, e, tief, hoch) oder None."""
+        s = self._set(i - 1) if self.tf == "1d" and self.key in ("qm_breakout", "qm_lostmo") else None
+        return (s["q"], s["p"], i - 1, s["lo"], s["hi"]) if s else None
+
+
+def growth_at(f, e, n):
+    lo = np.min(f.l[max(0, e - n + 1):e + 1]) if e >= 0 else np.nan
+    return f.c[e] / lo if lo > 0 else np.nan
+
+
+def stg_sec(tf):
+    from .data import TF_SEC
+    return TF_SEC.get(tf, 86400)
+
+
+def why(key, P, long_=True):
+    """Text für den Ausstiegsgrund "Rule"."""
+    P = P or {}
+    tr, tg = str(P.get("x_ma", "none")), str(P.get("tgt_ma", "none"))
+    if tr != "none":
+        return f"Close {'below' if long_ else 'above'} the {MA_NAME.get(tr, tr)} — closed at the next open"
+    return f"Target reached: close {'at or above' if long_ else 'at or below'} the {MA_NAME.get(tg, tg)} — closed at the next open"
+
+
+SRC = "Sources: your video notes and qullamaggie.com. Values marked 'suggestion' in the help texts are not from the traders."
+NOTES = {
+    "qm_breakout": "Qullamaggie: a strong stock moves up, rests in a tight base on its rising 10 / 20-day average and closes "
+                   "above the top of the base. Stop: low of the breakout day. Exit: first close below the 20-day average. "
+                   "He enters during the day (opening-range high); daily candles enter at the next open.",
+    "qm_ep": "Qullamaggie, episodic pivot: gap of 10 % or more on very high volume, out of a quiet stock. The lab has no "
+             "earnings dates, so every gap with these numbers counts, also takeovers and other news.",
+    "qm_bounce": "Qullamaggie, parabolic long: after a crash of 40–60 % in a few days, buy the first green candle. Rare in "
+                 "large caps — mostly March 2020.",
+    "qm_parabolic": "Qullamaggie, parabolic short: large caps up 50–100 % (small caps 300 % and more) in a few days or weeks "
+                    "with 3–5 higher closes in a row, then the first weakness. The lab has no borrow costs and no list of "
+                    "stocks that can be shorted.",
+    "qm_lostmo": "Qullamaggie: a former runner goes sideways for about a month and then loses its rising 20-day average. "
+                 "Target: the 50-day average.",
+    "ml_pullback": "Martin Luk's main long setup: 9 / 21 / 50 EMA close together and in order, price dips below the rising 9 "
+                   "or 21 EMA and takes it back. He buys the 15-minute breakout with the stop at the low of that candle; "
+                   "daily candles use the day's low. Exit: close below the 9 EMA.",
+    "ml_bounce": "Martin Luk: an index or sector ETF in an uptrend gaps down hard into support and turns. Use the universe "
+                 "'Sector ETFs' or 'Index ETFs'. 'Support' itself is judged by eye and is not coded. Target: 21 EMA.",
+    "ml_parabolic": "Martin Luk: after a long uptrend the price is about 10 × ADR above its 9-week EMA and a gap up fails. "
+                    "He uses 1-minute candles, which the lab does not have. Covers after 2–3 days.",
+    "ml_pullshort": "Martin Luk: a weak stock below its 50 EMA gaps up into the falling 21 EMA and is rejected. Stop: high of "
+                    "the day. Covers after 2–3 days.",
+    "ml_fakeout": "Martin Luk: after a parabolic run and a deep drop, a new base near the old high looks bullish but loses the "
+                  "9 EMA. Covers after 2–3 days or at the 21 EMA.",
+}

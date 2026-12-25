@@ -122,6 +122,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     hm_ = int(sg.get("hold_min") or 0)           # v1.8: ORB — Haltedauer ab Einstieg (Kerzenbeginn ≥ → Open)
     t_hold = dates[ei] + pd.Timedelta(minutes=hm_) if hm_ > 0 else None
     sess = getattr(G, "sess_last", None)         # v1.8: ORB — Sitzungsende (16:00 New York) → Schlusskurs
+    pe = getattr(G, "part_exit", None) if tmode == "strategy" else None     # v2.0: Teilverkauf (Schluss j → nächstes Open)
+    p_frac = None
     cl = None                                    # v1.6: Cloud breakout — aşama 1 / ekleme / bulut çıkışları
     if key == "cloud_bo" and getattr(G, "cl_lo", None) is not None:
         st1 = int(sg.get("stage", 2)) == 1
@@ -149,6 +151,13 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if pending is not None:                  # karar önceki kapanışta → bu açılışta çık
             parts.append((j, o[j], qty, pending, False, None))
             return parts, j, stop0, sd
+        if p_frac is not None:                   # v2.0: Teilverkauf am letzten Schluss entschieden
+            parts.append((j, o[j], qty * p_frac, "Part", False, None))
+            qty, p_frac, pe = qty * (1.0 - p_frac), None, None
+            if be == "tp1" or (be == "strategy" and str(P.get("part_be", "off")) == "on"):
+                if (o[j] - entry) * sgn > 0:     # nur im Gewinn, sonst läge der Stop schon über dem Kurs
+                    stop = better(stop, entry)
+                    be_done = True
         if cl is not None and cl["add_at"] == j:   # aşama 2: kırılım kapanışından sonraki açılışta kalan pay
             parts.append((j, o[j], -cl["add"], "Add", False, None))
             qty += cl["add"]
@@ -274,6 +283,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
                 pending = "TrendStop"
         if cx is not None and struct and pending is None and j < end_j:
             pending = cx(j, lng, i, sg) or None
+        if pe is not None and pending is None and j < end_j:
+            p_frac = pe(j, lng, i, sg, entry, sd)
         if cl is not None and pending is None and j < end_j:
             lo_j, hi_j = G.cl_lo[j], G.cl_hi[j]
             if lo_j == lo_j and hi_j == hi_j:
@@ -360,10 +371,14 @@ WHY_TEXT = {
     "Resize": "Target size changed — closed and reopened at the new size at the next open",
     "Cross": "Crossed back — closed at the next open",
     "Z": "z-score back at the exit level — closed at the next open",
+    # v2.0
+    "Part": "Partial sale at the open",
+    "MaxDays": "Maximum holding time reached — closed at the next open",
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
-RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule")      # v1.9: + Rule
+RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
+          "MaxDays")                              # v1.9: + Rule · v2.0: + MaxDays
 
 
 def _g(x):
@@ -442,8 +457,10 @@ def why_text(key, why, ex, P=None, long_=True):
     if why == "Cross" and key == "kama":
         return f"Close back {'below' if long_ else 'above'} KAMA — closed at the next open"
     if why == "Rule":                            # v1.9: public.py
-        from . import public
-        return public.why(key, P, long_)
+        from . import public, traders
+        return traders.why(key, P, long_) if key in traders.KEYS else public.why(key, P, long_)
+    if why == "MaxDays":                         # v2.0: traders.py
+        return f"Held {int(P.get('max_days', 0))} trading days — closed at the next open"
     if why == "MA":
         return (f"Close {'below' if long_ else 'above'} the {str(ex.get('ma_kind', 'ema')).upper()}{ex.get('ma_n')} "
                 "— exit at the next open")

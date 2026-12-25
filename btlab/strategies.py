@@ -16,6 +16,8 @@ import engine as en  # noqa: E402
 
 AI_WIN = 252
 PUBLIC = ("rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")     # v1.9: btlab/public.py
+TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",       # v2.0: btlab/traders.py
+           "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
 ICHI_PRESETS = {"9/26/52": (9, 26, 52), "10/30/60": (10, 30, 60), "20/60/120": (20, 60, 120)}
 
 
@@ -33,6 +35,9 @@ def timeframe(key, cfg_params):
     if key == "orb_retest":           # v1.8: Opening-Range-Retest nur gün içi
         tf = str((cfg_params or {}).get("tf", "5m"))
         return tf if tf in ("5m", "15m", "30m", "1h") else "5m"
+    if key in TRADERS:                # v2.0: Scan / Setup täglich, Einstieg wahlweise auf kleineren Kerzen
+        tf = str((cfg_params or {}).get("tf", "1d"))
+        return tf if tf in TF_NAME else "1d"
     return "1d"
 
 
@@ -60,6 +65,9 @@ def strat_params(key, sym, cfg_params):
     if key in PUBLIC:                 # v1.9: öffentlich getestete Strategien (btlab/public.py)
         from . import public
         return public.params(key, p)
+    if key in TRADERS:                # v2.0: Qullamaggie / Martin Luk (btlab/traders.py)
+        from . import traders
+        return traders.params(key, p)
     if key == "crypto_trend":         # yalnız lab'de; n = tek generator için (ensemble'da variants() n'i değiştirir)
         lb = str(p.get("lookbacks", "paper"))
         return {"lookbacks": lb, "n": 20 if lb == "paper" else int(lb)}
@@ -97,6 +105,9 @@ def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key in PUBLIC:
         from . import public
         return public.PubGen(df, key, P, direction, sym)
+    if key in TRADERS:
+        from . import traders
+        return traders.TraderGen(df, key, P, direction, sym, ctx)
     return Gen(df, key, P, direction, sym)
 
 

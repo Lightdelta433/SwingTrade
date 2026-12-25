@@ -512,7 +512,20 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v1.9)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.0)
+- v2.0 (owner — strategies from his video notes, separated by trader): `btlab/traders.py` `TraderGen` (keys
+  `strategies.TRADERS` / `config.TRADERS`): `qm_breakout`, `qm_ep`, `qm_bounce`, `qm_parabolic`, `qm_lostmo` (Qullamaggie),
+  `ml_pullback`, `ml_bounce`, `ml_parabolic`, `ml_pullshort`, `ml_fakeout` (Martin Luk). Order per stock and day: evening
+  scan (day e) → market filter → setup → trigger on day e + 1; `_pre_*` (vector mask), `_setup_*` (geometry), `_need_*`
+  (superset from daily bars, also picks which intraday candles to load), `_trig_*` (daily), `_itrig_*` (small candles).
+  Growth rank = `scan_ctx`: only the daily threshold of the best / weakest X % across the universe (members of that day);
+  packed into `rec["scan"]["thr"]` so the trade chart can rebuild one symbol. Param `tf` 1d (default) … 5m; 4h = session
+  halves built from 1h (`_four`), a signal of its second candle enters the next morning. With small candles
+  `sim._trader_candles` loads only stocks with a setup and moves the start to the first candle. New exit hooks in
+  `exits.simulate`: `G.part_exit` (reason `Part`, once per trade, decision at the close) and reason `MaxDays`; `x_ma` =
+  trailing average (armed after a close on the right side), `tgt_ma` = target average. Form fields may carry `sec`
+  (sub-heading). Numbers without a source are marked "suggestion" in the help texts — keep that. Start versions were run
+  once and not tuned (README table).
 - v1.9 (owner — "find published, already backtested strategies"): `btlab/public.py` `PubGen` (keys `strategies.PUBLIC`):
   `rsi2`, `double7`, `ibs` (rule band / plain), `turn_month` (NYSE calendar from `month_pos`, no price look-ahead),
   `sector_trend` (close-only Donchian / Keltner, stop = max lower band since entry), `ath_trend` (high − 10 × ATR42;
