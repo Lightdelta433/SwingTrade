@@ -33,6 +33,7 @@ WARM = 700                                 # Kalendertage vor dem Start (1 Jahr 
 NY = "America/New_York"
 TFS = ("1d", "4h", "1h", "30m", "15m", "5m")
 WINS = {"any": (22, 66, 126), "all": (22, 66, 126), "1m": (22,), "3m": (66,), "6m": (126,)}
+FORM_TXT = {"triangle": "triangle", "contract": "contraction", "flag": "flag"}
 MIN_RANK = 10                              # weniger Aktien → ein Rang ist bedeutungslos
 MA_NAME = {"sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
            "ema21": "21-day EMA", "ema50": "50-day EMA", "wema9": "9-week EMA"}
@@ -362,7 +363,16 @@ class TraderGen(stg._Base):
         for i in self.days_needed():
             s = self._set(i - 1)
             t = getattr(self, "_trig_" + self.key)(i, s)
-            if t:
+            cn = int(self.P.get("conf_n", 0) or 0) if t else 0
+            if cn > 0:                                           # v2.3: Bestätigung — Signal erst am letzten Bestätigungstag
+                j = i + cn
+                if j >= self.n or not all(self.c[k] > s["lvl"] and self.c[k] > self.o[k] for k in range(i + 1, j + 1)):
+                    continue
+                self._add(j, i - 1, s, (t[0], t[1] + f" · confirmed by {cn} green day{'s' if cn > 1 else ''} above the top"),
+                          self.l[i:j + 1].min(), self.h[i:j + 1].max())
+                if j in self.sig:
+                    self.sig[j]["conf"] = cn
+            elif t:
                 self._add(i, i - 1, s, t, self.l[i], self.h[i])
 
     def _day_intra(self):
@@ -412,7 +422,7 @@ class TraderGen(stg._Base):
             if not (m == m and ((px < m) if lng else (px > m))):
                 return
         kind, why = t
-        self.sig[int(i)] = {"long": lng, "stop": stop, "risk": risk, "adr": float(adr), "lvl": s.get("lvl"),
+        self.sig[int(i)] = {"long": lng, "stop": stop, "risk": risk, "adr": float(adr), "lvl": s.get("lvl"), "e": int(e),
                             "size": 0.5 if self.half[e] else 1.0, "kind": kind,
                             "reason": why + self._scan_txt(e) + (" · half size (mixed market)" if self.half[e] else "")}
 
@@ -432,6 +442,8 @@ class TraderGen(stg._Base):
         sd = float(sg["risk"]) if sg["stop"] is None else (px - sg["stop"]) * sgn
         adr = sg["adr"] / 100.0 * px
         if not (sd > 0 and px > 0 and adr > 0):
+            return 0.0, None, None
+        if sg.get("conf") and not (px - sg["lvl"]) * sgn > 0:    # v2.3: bestätigt, aber Eröffnung wieder in der Basis
             return 0.0, None, None
         k = float(self.P.get("stop_adr", 0) or 0)                # v2.1: Mindestabstand in Tagesspannen
         if k > 0 and sg["stop"] is not None and sd < k * adr:
@@ -506,14 +518,47 @@ class TraderGen(stg._Base):
             k = len(b) // 2
             if not b[k:].min() > b[:k].min():
                 return None
+        fm = str(P.get("form", "any"))
+        if s and fm != "any":                                    # v2.3
+            got = self._forms(s, e)
+            if not (got if fm == "one" else fm in got):
+                return None
+            s["form"] = " / ".join(FORM_TXT[k] for k in got)
         return s
+
+    def _forms(self, s, e):
+        """v2.3: Formationen der Basis (Tag nach dem Hoch … e) → Liste aus triangle / contract / flag."""
+        f, a, out = self.F, s["p"] + 1, []
+        h, l = f.h[a:e + 1], f.l[a:e + 1]
+        k = len(h) // 2
+        if k < 2:
+            return out
+        near = s["lvl"] * (1.0 - 0.5 * f.adr[e] / 100.0) if f.adr[e] == f.adr[e] else s["lvl"]
+        if l[k:].min() > l[:k].min() and int((h >= near).sum()) >= 2:
+            out.append("triangle")
+        if h[k:].max() - l[k:].min() <= 0.7 * (h[:k].max() - l[:k].min()):
+            out.append("contract")
+        if s["lvl"] - s["lo"] <= (s["lvl"] - f.l[s["q"]]) / 3.0:
+            out.append("flag")
+        return out
+
+    def _solid(self, o, h, l, c, prev, lvl, adr):
+        """v2.3: Filter gegen Fehlausbrüche an der Ausbruchskerze (alles an ihrem Schluss bekannt)."""
+        P = self.P
+        if str(P.get("green", "off")) == "on" and not (c > o and c > prev):
+            return False
+        x = float(P.get("bo_pos", 0) or 0)
+        if x > 0 and not (h > l and (c - l) / (h - l) >= x):
+            return False
+        x = float(P.get("brk_adr", 0) or 0)
+        return not (x > 0 and not c >= lvl * (1.0 + x * adr / 100.0))
 
     def _need_qm_breakout(self):
         return self.F.h > _prev(self.F.h)
 
     def _bo_txt(self, s):
         return (f"close above the base top {s['lvl']:.2f} (+{s['move']:.0f} % before, {s['n']} days sideways, "
-                f"{s['depth']:.0f} % deep)")
+                f"{s['depth']:.0f} % deep{', ' + s['form'] if s.get('form') else ''})")
 
     def _trig_qm_breakout(self, i, s):
         f, P = self.F, self.P
@@ -522,6 +567,8 @@ class TraderGen(stg._Base):
         if float(P["vol_x"]) > 0 and not f.v[i] >= float(P["vol_x"]) * f.av50[i - 1]:
             return None
         if float(P["rng_adr"]) > 0 and not (f.h[i] / f.l[i] - 1) * 100 >= float(P["rng_adr"]) * f.adr[i - 1]:
+            return None
+        if not self._solid(f.o[i], f.h[i], f.l[i], f.c[i], f.c[i - 1], s["lvl"], f.adr[i - 1]):
             return None
         return "Breakout", "Daily " + self._bo_txt(s)
 
@@ -532,6 +579,8 @@ class TraderGen(stg._Base):
         if float(P["vol_x"]) > 0 and not x["vx"] >= float(P["vol_x"]):
             return None
         if float(P["rng_adr"]) > 0 and not (x["hi"] / x["lo"] - 1) * 100 >= float(P["rng_adr"]) * f.adr[e]:
+            return None
+        if not self._solid(self.o[j], self.h[j], self.l[j], self.c[j], self.c[j - 1], s["lvl"], f.adr[e]):
             return None
         return "Breakout", f"{stg.TF_NAME[self.tf].capitalize()} " + self._bo_txt(s)
 
@@ -820,6 +869,16 @@ class TraderGen(stg._Base):
         if md > 0 and self._held(j, i) >= md:
             return "MaxDays"
         tr, tg, c = str(P.get("x_ma", "none")), str(P.get("tgt_ma", "none")), f.c[k]
+        fn, sn = int(P.get("fake_n", 0) or 0), int(P.get("stall_n", 0) or 0)
+        if fn > 0 and sg.get("lvl") and self._held(j, i) <= fn and ((c < sg["lvl"]) if lng else (c > sg["lvl"])):
+            return "Fakeout"                                     # v2.3: zurück in der Basis
+        if sn > 0 and k > 0:                                     # v2.3: kein neues Hoch seit sn Tagen → erster schwächerer Schluss
+            a = int(self.dk[min(i + 1, self.n - 1)])
+            w = (f.h if lng else -f.l)[a:k + 1] if 0 <= a <= k else ()
+            px, x = float(self.o[min(i + 1, self.n - 1)]), float(P.get("stall_adr", 0) or 0)
+            if len(w) and len(w) - 1 - int(np.argmax(w)) >= sn and ((c < f.c[k - 1]) if lng else (c > f.c[k - 1])) and \
+                    (float(np.max(w)) - (px if lng else -px)) >= x * sg["adr"] / 100.0 * px:
+                return "Stall"
         if tr != "none":
             m = f.ma(tr)[k]
             if m == m:
@@ -888,11 +947,12 @@ class TraderGen(stg._Base):
         kleineren Kerzen (q / p = erste Kerze des Tages; q = None, wenn der Anstieg vor der ersten Kerze liegt)."""
         if self.key not in ("qm_breakout", "qm_lostmo"):
             return None
-        s = self._set(i - 1 if self.tf == "1d" else int(self.ek[i]))
+        e = (self.sig.get(int(i)) or {}).get("e", i - 1 if self.tf == "1d" else int(self.ek[i]))     # v2.3: mit Bestätigung früher
+        s = self._set(int(e))
         if not s:
             return None
         if self.tf == "1d":
-            return s["q"], s["p"], i - 1, s["lo"], s["hi"], float(self.l[s["q"]])
+            return s["q"], s["p"], int(e), s["lo"], s["hi"], float(self.l[s["q"]])
         first = (lambda k: int(np.searchsorted(self.dk, k)) if (self.dk == k).any() else None)
         q, p = first(s["q"]), first(s["p"])
         return q, (p if p is not None else 0), i, s["lo"], s["hi"], float(self.F.l[s["q"]])

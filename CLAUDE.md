@@ -512,7 +512,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.2)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.3)
+- v2.3 (owner — "no red candles, fewer fake breakouts, sell when a top holds for 3 days"): `qm_breakout` params `form`
+  (`TraderGen._forms`: triangle / contract / flag), `green`, `bo_pos`, `brk_adr` (`_solid`), `conf_n` (daily only: signal moves to
+  the last confirming day; `sig["conf"]` → `plan` skips an open back inside the base; `sig["e"]` = evening of the base for the
+  chart). Exits in `close_exit`: `stall_n` + `stall_adr` (reason `Stall`, all trader strategies), `fake_n` (`Fakeout`, needs `lvl`).
+  Never filter on the colour of the entry day itself — it is unknown at the open. New fields are in `_V21` (hash unchanged).
 - v2.2 (owner — "scan the whole US market"): universe `us_all` (`btlab/usmarket.py`), only for `C.TRADERS`. Stock list = Nasdaq
   Trader `nasdaqtraded.txt` (`parse_traded`: common stocks + ADRs on NYSE / Nasdaq / NYSE American) + former index members;
   prices = pack on branch `btlab-us` (`us_meta.json`, `us_NN.npz` < 50 MB), written only by `.github/workflows/btlab-us.yml` /

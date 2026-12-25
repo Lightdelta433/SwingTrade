@@ -1,4 +1,32 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.2
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.3
+
+## Neu in Backtest Lab v2.3 (Deutsch) — Filter gegen Fehlausbrüche, Formationen, Verkauf ohne neues Hoch
+
+**Dateien:** `btlab/config.py`, `traders.py`, `exits.py`, `sim.py`, `__init__.py`, `btlab/assets/trade_chart.html`.
+
+Neue Felder bei „Qullamaggie · Breakout“, alle stehen auf „aus“ (ältere Läufe bleiben gleich):
+
+- **Breakout candle must close green**, **Close in the upper part of the breakout candle**, **Close at least X × ADR above the
+  base top** — alles am Schluss der Ausbruchskerze bekannt.
+- **Confirmation: the next N days close green above the top** — kauft einen Tag später. Eine rote Folgekerze oder eine
+  Eröffnung zurück in der Basis sagt den Kauf ab. Ob der Kauftag selbst rot schließt, weiß man bei der Eröffnung nicht.
+- **Formation:** Dreieck, Kontraktion, Flagge oder eine davon (Definition steht im Hilfetext, Zahlen sind Vorschläge).
+- **No new high for N days** (alle Trader-Strategien): verkauft nach dem ersten schwächeren Schluss, wenn der Kurs vorher
+  mindestens X × ADR im Gewinn war. **Fake breakout:** verkauft, wenn der Kurs in N Tagen wieder unter dem Basis-Hoch schließt.
+
+**Test** (Einstellungen aus dem Lauf 20261225-191640, 10 Jahre bis 24.12.2026, alle Signale, Trades / Profit Factor):
+
+| Regeln | S&P 500 | ganzer US-Markt |
+|---|---|---|
+| ohne neue Regeln | 40 / 1,73 | 430 / 0,83 |
+| grün + 0,25 ADR + 1 Tag Bestätigung | 13 / 4,02 | 130 / 0,91 |
+| … und Marktfilter (Nasdaq 10 > 20 Tage) | 11 / 3,76 | 87 / 1,08 |
+| … und mindestens 100 Mio. $ Umsatz am Tag | 12 / 3,55 | 39 / 1,24 |
+| nur: 3 Tage kein neues Hoch (ab 1 ADR Gewinn) | 40 / 1,59 | 431 / 0,77 |
+| nur: Volumen ≥ 1,5 × | 12 / 2,74 | 134 / 0,82 |
+
+Die Bestätigung hilft am meisten, der Verkauf ohne neues Hoch kostet im Schnitt Gewinn. 11 bis 40 Trades in 10 Jahren sind zu
+wenig für ein sicheres Urteil.
 
 ## Neu in Backtest Lab v2.2 (Deutsch) — ganzer US-Aktienmarkt als Universum, weniger Arbeitsspeicher
 

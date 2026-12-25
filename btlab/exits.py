@@ -390,7 +390,7 @@ WHY_TEXT = {
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
 RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
-          "MaxDays")                              # v1.9: + Rule · v2.0: + MaxDays
+          "MaxDays", "Stall", "Fakeout")          # v1.9: + Rule · v2.0: + MaxDays · v2.3: + Stall, Fakeout
 
 
 def _g(x):
@@ -471,6 +471,11 @@ def why_text(key, why, ex, P=None, long_=True):
     if why == "Rule":                            # v1.9: public.py
         from . import public, traders
         return traders.why(key, P, long_) if key in traders.KEYS else public.why(key, P, long_)
+    if why == "Stall":                           # v2.3: traders.py
+        return (f"No new {'high' if long_ else 'low'} for {int(P.get('stall_n', 0))} days, then a {'lower' if long_ else 'higher'} close "
+                "— closed at the next open")
+    if why == "Fakeout":
+        return f"Fake breakout: close back {'below' if long_ else 'above'} the base top — closed at the next open"
     if why == "MaxDays":                         # v2.0: traders.py
         return f"Held {int(P.get('max_days', 0))} trading days — closed at the next open"
     if why == "MA":

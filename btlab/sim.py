@@ -10,6 +10,7 @@ Her sinyal işlem görür (pozisyon sayısı sınırı yok); aynı sembolde aç�
 Hold-out kilidi: geliştirme dönemi işlemleri en geç dönemin son kapanışında kapanır; eğri, rejim tabloları, ex-post fazlar
 ve sinyal sayıları yalnız geliştirme verisiyle hesaplanır. Hold-out sonuçları ayrı ("holdout") döner ve ayrı dosyada
 (holdout.json.gz) saklanır — kullanıcı açana kadar ne arayüzde ne run.json / ledger'da görünür."""
+import sys
 import time
 
 import numpy as np
@@ -462,7 +463,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         n_changes = len(C.primary(parent["cfg"], cfg, dd))
         change = [{"key": k, "old": o, "new": n, "text": C.describe(k, o, n, cfg["strategy"])} for k, o, n in dd]
     rec = {
-        "run_id": rid, "created": created, "source": source_tag, "btlab_version": BTLAB_VERSION,
+        "run_id": rid, "created": created, "source": source_tag,
+        "btlab_version": getattr(sys.modules.get("btlab"), "BTLAB_VERSION", BTLAB_VERSION),      # nach Hot-Reload aktuell
         "engine_version": getattr(stg.en, "ENGINE_VERSION", ""), "cfg": cfg, "summary": C.summary(cfg),
         "parent": parent["run_id"] if parent is not None else "", "change": change, "n_changes": n_changes,
         "universe": {k: v for k, v in uni.items() if k not in ("members", "tickers")},

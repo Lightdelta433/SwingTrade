@@ -354,9 +354,13 @@ def _sec(name, *fields):
     return list(fields)
 
 
+TRD_FORM = {"any": "Any base", "triangle": "Triangle: higher lows below a flat top", "contract": "Contraction: the range gets narrower",
+            "flag": "Flag: small pullback after a strong rise", "one": "Triangle, contraction or flag"}
+
+
 def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=False, stop="day", base=False, x_ma=None,
          tgt=None, part="off", part_ma="sma10", part_pct=33.0, part_be="on", part_n=4, part_r=3.0, max_days=0, short=False,
-         or_min=0, or_help="", vol=None):
+         or_min=0, or_help="", vol=None, fake=False):
     """Gemeinsamer Aufbau: Chart → Scan → Setup → Einstieg → Stop → Ausstieg."""
     word = "weakest" if weak else "strongest"
     out = _sec("Chart view", _c("tf", "Entry candles", TRD_TF, tf,
@@ -409,6 +413,16 @@ def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=F
     if tgt is not None:
         ex.append(_c("tgt_ma", "Target: first close that reaches", TRD_MA, tgt,
                      help="Checked at the daily close, closed at the next open. No trade if it is already reached."))
+    ex.append(_i("stall_n", f"No new {'low' if short else 'high'} for N days: sell after the first day "
+                 f"that closes {'higher' if short else 'lower'} (0 = off)", 0, 60, 1, 0,
+                 help="v2.3: the price made a top and could not get above it for N trading days since the entry. Checked at "
+                      "the daily close, sold at the next open."))
+    ex.append(_n("stall_adr", "… only after the price was at least X × ADR in profit (0 = always)", 0.0, 20.0, 0.25, 1.0,
+                 show=[("stall_n", "nonzero")], help="v2.3: a top needs a rise before it. Distance from the entry to the best "
+                                                     "price so far, in average daily ranges. Suggestion."))
+    if fake:
+        ex.append(_i("fake_n", "Fake breakout: sell if it closes back below the base top within N days (0 = off)", 0, 60, 1, 0,
+                     help="v2.3: trading days since the entry. Checked at the daily close, sold at the next open."))
     ex += [_c("part", "Partial sale" if not short else "Partial cover", TRD_PART, part),
            _i("part_n", "Partial after (trading days)", 1, 60, 1, part_n, show=[("part", ("days",))],
               help="Qullamaggie: 3–5 days."),
@@ -446,13 +460,27 @@ PARAM_SPEC.update({
         _base_fields(10, 40, 30.0, 25.0) + [
             _c("hl", "Higher lows in the base", ONOFF, "off",
                help="On: lowest low of the second half above the lowest low of the first half."),
+            _c("form", "Formation", TRD_FORM, "any",
+               help="v2.3. Triangle: higher lows and at least 2 days near the top (within 0.5 × ADR). Contraction: the second "
+                    "half of the base is at most 70 % as wide as the first. Flag: the base gives back at most a third of the "
+                    "rise. The numbers are suggestions."),
             _n("tight_max", "Tight: 5-day width ≤ X × ADR (0 = off)", 0.0, 10.0, 0.1, 2.5,
                help="Suggestion. A typical S&P 500 stock has 2.3; test 1.5 and 2.0."),
             _c("near_ma", "Rides the averages", {"1020": "10 or 20-day", "102050": "10, 20 or 50-day"}, "1020"),
             _n("near_max", "Near: close ≤ X × ADR from one of them (0 = off)", 0.0, 10.0, 0.1, 1.5, help="Suggestion.")],
         entry=[_n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
-                  help="His alert during the day: 0.55."), _CHASE()],
-        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=0.0),
+                  help="His alert during the day: 0.55."), _CHASE(),
+               _c("green", "Breakout candle must close green", ONOFF, "off",
+                  help="v2.3: close above its open and above the previous close."),
+               _n("bo_pos", "Close in the upper part of the breakout candle (0 = off)", 0.0, 1.0, 0.05, 0.0,
+                  help="v2.3: 0.7 = in the top 30 % of its range. Long upper wicks are typical for fake breakouts. Suggestion."),
+               _n("brk_adr", "Close at least X × ADR above the base top (0 = off)", 0.0, 5.0, 0.05, 0.0,
+                  help="v2.3: a breakout of a few cents does not count. Suggestion: 0.25."),
+               _i("conf_n", "Confirmation: the next N days close green above the top (0 = off)", 0, 5, 1, 0, show=[("tf", ("1d",))],
+                  help="v2.3: buys later, at the open after the last confirming day. A red candle on such a day or an "
+                       "open back inside the base cancels the trade. Nobody can know at the open that the same day "
+                       "will close red — this is the version that can be traded.")],
+        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=0.0, fake=True),
     "qm_ep": _trd(
         [_n("gap_min", "Gap up at the open (%)", 1.0, 100.0, 0.5, 10.0, help="Qullamaggie: 10 % and more."),
          _i("out_n", "Opens above the high of the last N days (0 = off)", 0, 250, 5, 60, help="Suggestion for 'gaps out of "
@@ -963,13 +991,14 @@ def nice_val(key, v, strategy=None):
     return fmt_num(v)
 
 
-_V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr")}
+_V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr",
+        "form", "green", "bo_pos", "brk_adr", "conf_n", "stall_n", "stall_adr", "fake_n")}      # die zweite Zeile: v2.3
 
 
 def cfg_hash(cfg):
     n = normalize(cfg)
     dfl = {"filters": DEFAULTS["filters"], "exits": DEFAULTS["exits"], "params": PARAM_DEFAULTS.get(n["strategy"], {})}
-    for grp, keys in _V21.items():     # v2.1: neue Felder auf Standard zählen nicht → alte Läufe werden wiedererkannt
+    for grp, keys in _V21.items():     # v2.1 / v2.3: neue Felder auf Standard zählen nicht → alte Läufe werden wiedererkannt
         n[grp] = {k: v for k, v in n[grp].items() if not (k in keys and v == dfl[grp].get(k))}
     s = json.dumps(n, sort_keys=True, default=str)
     return hashlib.sha1(s.encode("utf-8")).hexdigest()[:6]
