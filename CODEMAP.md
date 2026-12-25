@@ -160,13 +160,13 @@ Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L360 Formular: _opt():361 · _decimals():368 · group_inputs():373 · _tmpl():401 · form():409 · _load_rec_cached():574 · load_rec():579 · ledger_df():585
 - L593 Ergebnisse: metrics_table():594 · equity_chart():621 · dd_chart():633 · regime_tables():647 · trade_log():697 · hold_tab():718 · _chart_payload():772 · chart_tab():776 · model_note():804 · scan_card():838 · show_result():852 · run_now():950 · intro():967 · history_view():986 · run_picker():1004 · main():1031
 
-## btlab/config.py — 1.064 Zeilen
+## btlab/config.py — 1.071 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():80 · _n():85 · _i():90
 - L94 strateji parametreleri (engine sınırlarıyla aynı)
 - L332 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _sec():350 · _trd():365 · _base_fields():456
-- L549 filtreler
-- L617 çıkışlar: strat_label():758 · spec_of():762 · field():766 · is_crypto():776 · visible():784 · _cast():803 · _num():819 · norm_group():827 · strong_bo():851 · _compat():861 · default_cfg():895 · normalize():905 · clean_tickers():930 · flatten():939 · diff():952 · primary():963 · describe():983 · nice_key():991 · fmt_num():997 · nice_val():1004 · cfg_hash():1027 · _active():1037 · summary():1050
+- L552 filtreler
+- L620 çıkışlar: strat_label():761 · spec_of():765 · field():769 · is_crypto():779 · visible():787 · _cast():806 · _num():822 · norm_group():830 · strong_bo():854 · _compat():864 · default_cfg():900 · normalize():910 · clean_tickers():935 · flatten():944 · diff():957 · primary():968 · describe():988 · nice_key():996 · fmt_num():1002 · nice_val():1009 · cfg_hash():1032 · _active():1044 · summary():1057
 
 ## btlab/universe.py — 258 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
@@ -190,13 +190,13 @@ Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …)
 - L1 Anfang: params():26
 - L33 Börsenkalender (NYSE-Regelfeiertage): _holidays():34 · month_pos():48 · PubGen [class]:63 · why():232
 
-## btlab/traders.py — 1.088 Zeilen
+## btlab/traders.py — 1.100 Zeilen
 Backtest Lab v2.0: Qullamaggie / Martin Luk — Scan am Vorabend, Setup, Auslöser — TraderGen
 - L1 Anfang: params():42
 - L50 Scan: Rang im Universum + Marktfilter: market_code():51 · growth():64 · _thr_market():69 · scan_ctx():97 · pack():131 · unpack():143
 - L153 kleinere Kerzen: load_intraday():154 · _four():162
 - L175 Tageswerte einer Aktie: _prev():176 · Daily [class]:180
-- L225 Generator: TraderGen [class]:226 · growth_at():1043 · stg_sec():1048 · why():1053
+- L225 Generator: TraderGen [class]:226 · growth_at():1055 · stg_sec():1060 · why():1065
 
 ## btlab/usmarket.py — 249 Zeilen
 Backtest Lab v2.2: ganzer US-Markt — Aktienliste (Nasdaq Trader), Kurspaket (Branch btlab-us), PackSource

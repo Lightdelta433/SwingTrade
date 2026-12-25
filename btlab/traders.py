@@ -359,14 +359,26 @@ class TraderGen(stg._Base):
         return [int(i) for i in ks if self._set(int(i) - 1) is not None]
 
     # ------------------------------------------------------------------ Signale sammeln
+    def _confirm(self, j, lvl, cn):
+        """v2.6: ab der Ausbruchskerze j auf cn grüne Kerzen warten, die über dem Basis-Hoch schließen. Rote Kerzen darüber zählen
+        nicht, brechen aber nichts ab; ein Schluss zurück in der Basis beendet das Warten. → Kerze der letzten Bestätigung oder None."""
+        got = 0
+        for m in range(j + 1, min(j + max(cn, int(self.P.get("conf_wait", 1) or 1)), self.n - 1) + 1):
+            if not self.c[m] > lvl:
+                return None
+            got += self.c[m] > self.o[m]
+            if got >= cn:
+                return m
+        return None
+
     def _day_daily(self):
         for i in self.days_needed():
             s = self._set(i - 1)
             t = getattr(self, "_trig_" + self.key)(i, s)
             cn = int(self.P.get("conf_n", 0) or 0) if t else 0
             if cn > 0:                                           # v2.3: Bestätigung — Signal erst am letzten Bestätigungstag
-                j = i + cn
-                if j >= self.n or not all(self.c[k] > s["lvl"] and self.c[k] > self.o[k] for k in range(i + 1, j + 1)):
+                j = self._confirm(i, s["lvl"], cn)
+                if j is None:
                     continue
                 self._add(j, i - 1, s, (t[0], t[1] + f" · confirmed by {cn} green day{'s' if cn > 1 else ''} above the top"),
                           self.l[i:j + 1].min(), self.h[i:j + 1].max())
@@ -393,6 +405,7 @@ class TraderGen(stg._Base):
         return out
 
     def _day_intra(self):
+        cn = int(self.P.get("conf_n", 0) or 0) if self.key == "qm_breakout" else 0
         sv = self._slot_vol() if self.key == "qm_breakout" and float(self.P.get("vol_x", 0) or 0) > 0 else None
         for grp in self.groups:
             e = int(self.ek[grp[0]])
@@ -411,8 +424,8 @@ class TraderGen(stg._Base):
             om = int(self.P.get("or_min", 0) or 0)
             nb = max(1, int(np.ceil(om / self.bar))) if om > 0 else 0
             for q, j in enumerate(grp):
-                if q < nb or (self.eod[j] and self.tf != "4h"):  # Kauf in der nächsten Kerze derselben Sitzung
-                    continue
+                if q < nb or (self.eod[j] and self.tf != "4h" and cn <= 0):      # Kauf in der nächsten Kerze derselben Sitzung
+                    continue                                     # (mit Bestätigung darf sie am nächsten Tag kommen)
                 x = {"q": q, "j": int(j), "o0": o0, "hi": hi[q], "lo": lo[q], "vw": vw[q],
                      "orh": hi[nb - 1] if nb else np.nan, "orl": lo[nb - 1] if nb else np.nan,
                      "vx": cv[q] / max(1e-9, (self.mins[j] + self.bar - self.op) / (self.cl - self.op)) / f.av50[e]
@@ -422,12 +435,11 @@ class TraderGen(stg._Base):
                 t = getattr(self, "_itrig_" + self.key)(int(j), e, s, x)
                 if not t:
                     continue
-                cn = int(self.P.get("conf_n", 0) or 0)
                 if cn <= 0:
                     self._add(int(j), e, s, t, lo[q], hi[q])
                     break
-                k = int(j) + cn                                  # v2.5: Bestätigung auch mit kleinen Kerzen
-                if k < self.n and all(self.c[m] > s["lvl"] and self.c[m] > self.o[m] for m in range(int(j) + 1, k + 1)):
+                k = self._confirm(int(j), s["lvl"], cn)          # v2.5: Bestätigung auch mit kleinen Kerzen
+                if k is not None:
                     self._add(k, e, s, (t[0], t[1] + f" · confirmed by {cn} green candle{'s' if cn > 1 else ''} above the top"),
                               min(lo[q], self.l[j:k + 1].min()), max(hi[q], self.h[j:k + 1].max()))
                     if k in self.sig:

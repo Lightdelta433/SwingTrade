@@ -512,7 +512,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.5.1)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.6)
+- v2.6 (owner — "wait for the green candle"): `conf_wait` (5) = candles to wait for the `conf_n` green ones (`TraderGen._confirm`: red
+  candles above the base top neither count nor cancel, a close back inside the base does). With a confirmation the breakout may come
+  in the last candle of the session. Records without the field = 1 (`_compat`).
 - v2.5 (owner — "wait for a strong breakout and a green candle, no red candles"): defaults of `qm_breakout` = `green` on,
   `brk_adr` 0.25, `conf_n` 1, `vol_x` 1.0, `form` one. `conf_n` works for every candle size (`_day_intra`; signal moves to the last
   confirming candle, may be the next session). Intraday volume of `qm_breakout` = volume so far ÷ mean of the last 20 sessions up to the same

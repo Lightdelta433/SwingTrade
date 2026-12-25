@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.5.1
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.6
+
+## Neu in Backtest Lab v2.6 (Deutsch) — auf die grüne Kerze warten statt aufgeben
+
+**Dateien:** `btlab/config.py`, `traders.py`, `__init__.py`.
+
+Mit 1-Stunden-Kerzen blieb von 9 Trades keiner übrig: PLTR und GEN scheiterten an einer roten Kerze von 1 bis 3 Cent, ON und MCHP daran,
+dass der Ausbruch in der letzten Stunde kam.
+
+- **… wait at most X candles for it** (5): Eine rote Kerze wird nie gekauft, aber das Warten geht weiter, solange der Kurs über dem
+  Basis-Hoch schließt. Ein Schluss zurück in der Basis beendet es. 1 = wie bisher nur die direkt folgende Kerze.
+- Ein Ausbruch in der letzten Stunde zählt, die Bestätigung kommt dann am nächsten Morgen.
+
+| Standard, Tageskerzen, 10 Jahre (Trades / Profit Factor) | S&P 500 | ganzer US-Markt |
+|---|---|---|
+| nur die nächste Kerze | 8 / 9,30 | 70 / 0,91 |
+| bis zu 5 Kerzen warten | 11 / 6,68 | 102 / 1,07 |
+| bis zu 5 Kerzen warten, ohne Formation | 13 / 8,49 | 138 / 1,13 |
 
 ## Neu in Backtest Lab v2.5 (Deutsch) — starker Ausbruch ist jetzt Standard, auch mit 1- und 4-Stunden-Kerzen
 

@@ -488,10 +488,13 @@ PARAM_SPEC.update({
                   help="v2.3: 0.7 = in the top 30 % of its range. Long upper wicks are typical for fake breakouts. Suggestion."),
                _n("brk_adr", "Close at least X × ADR above the base top (0 = off)", 0.0, 5.0, 0.05, 0.25,
                   help="v2.3: a breakout of a few cents does not count. Suggestion: 0.25."),
-               _i("conf_n", "Confirmation: the next N candles close green above the top (0 = off)", 0, 5, 1, 1,
-                  help="v2.3, since v2.5 for all candle sizes: waits for N more green candles (days, 4-hour or 1-hour candles) and "
-                       "buys at the next open. A red candle or an open back inside the base cancels the trade. Nobody can "
-                       "know at the open how the bought candle will close — this is the version that can be traded.")],
+               _i("conf_n", "Confirmation: wait for N more green candles above the top (0 = off)", 0, 5, 1, 1,
+                  help="v2.3, since v2.5 for all candle sizes (days, 4 hours, 1 hour …): buys at the open after the Nth green candle "
+                       "that closes above the base top. Nobody can know at the open how the bought candle will close — this is "
+                       "the version that can be traded."),
+               _i("conf_wait", "… wait at most X candles for it", 1, 30, 1, 5, show=[("conf_n", "nonzero")],
+                  help="v2.6: a red candle is never bought, but the wait goes on while the price stays above the base top. A close "
+                       "back inside the base cancels the trade. 1 = only the very next candle. Suggestion.")],
         rank=20.0, mkt="up", base=True, x_ma="sma20", vol=1.0, fake=True),
     "qm_ep": _trd(
         [_n("gap_min", "Gap up at the open (%)", 1.0, 100.0, 0.5, 10.0, help="Qullamaggie: 10 % and more."),
@@ -845,7 +848,7 @@ _OLD_FILTER = {
 
 
 # v2.5: starker Ausbruch ist Standard bei qm_breakout; ältere Läufe (ohne diese Felder oder mit "aus") bleiben, wie sie waren
-BO_OLD = {"form": "any", "green": "off", "bo_pos": 0.0, "brk_adr": 0.0, "conf_n": 0}
+BO_OLD = {"form": "any", "green": "off", "bo_pos": 0.0, "brk_adr": 0.0, "conf_n": 0, "conf_wait": 1}
 
 
 def strong_bo(cfg):
@@ -888,6 +891,8 @@ def _compat(cfg):
         p["stop_line"] = "off"                           # v1.6 kaydı: bulut stopu yoktu
     if cfg.get("strategy") == "qm_breakout" and "green" not in p and all(k in p for k in ("tf", "rank_win", "near_ma", "tight_max")):
         p.update(BO_OLD)                                 # Lauf vor v2.3
+    if cfg.get("strategy") == "qm_breakout" and "conf_wait" not in p and all(k in p for k in ("conf_n", "rank_win", "near_ma")):
+        p["conf_wait"] = max(1, int(_num(p["conf_n"]) or 0))     # Lauf vor v2.6: nur die direkt folgenden Kerzen
     cfg["params"] = p
     return cfg
 
@@ -1020,7 +1025,7 @@ def nice_val(key, v, strategy=None):
 
 
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr",
-        "form", "green", "bo_pos", "brk_adr", "conf_n", "fake_n", "top", "top_sig", "top_adr", "top_sw",
+        "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n", "top", "top_sig", "top_adr", "top_sw",
         "top_days")}                                             # ab "form": v2.3 / v2.4
 
 
@@ -1028,6 +1033,8 @@ def cfg_hash(cfg):
     n = normalize(cfg)
     dfl = {"filters": DEFAULTS["filters"], "exits": DEFAULTS["exits"],
            "params": dict(PARAM_DEFAULTS.get(n["strategy"], {}), **(BO_OLD if n["strategy"] == "qm_breakout" else {}))}
+    if not n["params"].get("conf_n"):                 # ohne Bestätigung ohne Wirkung
+        n["params"].pop("conf_wait", None)
     for grp, keys in _V21.items():     # v2.1 / v2.3: neue Felder auf Standard zählen nicht → alte Läufe werden wiedererkannt
         n[grp] = {k: v for k, v in n[grp].items() if not (k in keys and v == dfl[grp].get(k))}
     s = json.dumps(n, sort_keys=True, default=str)
