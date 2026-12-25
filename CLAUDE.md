@@ -512,11 +512,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.3)
-- v2.3 (owner — "no red candles, fewer fake breakouts, sell when a top holds for 3 days"): `qm_breakout` params `form`
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.4)
+- v2.4 (owner — "not 3 days without a new high: sell when a top forms, e.g. double top, or when it turns down from
+  one level on three days"): the `stall_*` fields of v2.3 are
+  gone — do not bring them back. `top` (off / level / double / hs / any), `top_days` 3 (level: days
+  whose high is within 0.5 × ADR of the highest high since the entry), `top_sig` (early = first red close after the last high,
+  neck = close below the neckline), `top_adr` 1.0, `top_sw` 0.75 for all long trader strategies (`TraderGen._topped`,
+  swings from daily high / low since the entry; reasons `LevelTop`, `DoubleTop`, `TripleTop`, `HeadShoulders`, texts `exits.TOPS`).
+  State lives in `sg["_zz"]` and restarts when the same signal is simulated again. Off by default.
+- v2.3 (owner — "no red candles, fewer fake breakouts"): `qm_breakout` params `form`
   (`TraderGen._forms`: triangle / contract / flag), `green`, `bo_pos`, `brk_adr` (`_solid`), `conf_n` (daily only: signal moves to
   the last confirming day; `sig["conf"]` → `plan` skips an open back inside the base; `sig["e"]` = evening of the base for the
-  chart). Exits in `close_exit`: `stall_n` + `stall_adr` (reason `Stall`, all trader strategies), `fake_n` (`Fakeout`, needs `lvl`).
+  chart). Exits in `close_exit`: `fake_n` (`Fakeout`, needs `lvl`).
   Never filter on the colour of the entry day itself — it is unknown at the open. New fields are in `_V21` (hash unchanged).
 - v2.2 (owner — "scan the whole US market"): universe `us_all` (`btlab/usmarket.py`), only for `C.TRADERS`. Stock list = Nasdaq
   Trader `nasdaqtraded.txt` (`parse_traded`: common stocks + ADRs on NYSE / Nasdaq / NYSE American) + former index members;

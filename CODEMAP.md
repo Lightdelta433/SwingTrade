@@ -160,13 +160,13 @@ Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L360 Formular: _opt():361 · _decimals():368 · group_inputs():373 · form():401 · _load_rec_cached():562 · load_rec():567 · ledger_df():573
 - L581 Ergebnisse: metrics_table():582 · equity_chart():609 · dd_chart():621 · regime_tables():635 · trade_log():685 · hold_tab():706 · _chart_payload():760 · chart_tab():764 · model_note():792 · scan_card():826 · show_result():840 · run_now():937 · intro():954 · history_view():973 · run_picker():991 · main():1018
 
-## btlab/config.py — 1.034 Zeilen
+## btlab/config.py — 1.047 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():80 · _n():85 · _i():90
 - L94 strateji parametreleri (engine sınırlarıyla aynı)
-- L332 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _sec():350 · _trd():361 · _base_fields():444
-- L537 filtreler
-- L605 çıkışlar: strat_label():746 · spec_of():750 · field():754 · is_crypto():764 · visible():772 · _cast():791 · _num():807 · norm_group():815 · _compat():835 · default_cfg():867 · normalize():877 · clean_tickers():902 · flatten():911 · diff():924 · primary():935 · describe():955 · nice_key():963 · fmt_num():969 · nice_val():976 · cfg_hash():998 · _active():1007 · summary():1020
+- L332 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _sec():350 · _trd():365 · _base_fields():456
+- L549 filtreler
+- L617 çıkışlar: strat_label():758 · spec_of():762 · field():766 · is_crypto():776 · visible():784 · _cast():803 · _num():819 · norm_group():827 · _compat():847 · default_cfg():879 · normalize():889 · clean_tickers():914 · flatten():923 · diff():936 · primary():947 · describe():967 · nice_key():975 · fmt_num():981 · nice_val():988 · cfg_hash():1011 · _active():1020 · summary():1033
 
 ## btlab/universe.py — 258 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
@@ -190,13 +190,13 @@ Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …)
 - L1 Anfang: params():26
 - L33 Börsenkalender (NYSE-Regelfeiertage): _holidays():34 · month_pos():48 · PubGen [class]:63 · why():232
 
-## btlab/traders.py — 1.006 Zeilen
+## btlab/traders.py — 1.058 Zeilen
 Backtest Lab v2.0: Qullamaggie / Martin Luk — Scan am Vorabend, Setup, Auslöser — TraderGen
 - L1 Anfang: params():42
 - L50 Scan: Rang im Universum + Marktfilter: market_code():51 · growth():64 · _thr_market():69 · scan_ctx():97 · pack():131 · unpack():143
 - L153 kleinere Kerzen: load_intraday():154 · _four():162
 - L175 Tageswerte einer Aktie: _prev():176 · Daily [class]:180
-- L225 Generator: TraderGen [class]:226 · growth_at():961 · stg_sec():966 · why():971
+- L225 Generator: TraderGen [class]:226 · growth_at():1013 · stg_sec():1018 · why():1023
 
 ## btlab/usmarket.py — 249 Zeilen
 Backtest Lab v2.2: ganzer US-Markt — Aktienliste (Nasdaq Trader), Kurspaket (Branch btlab-us), PackSource
@@ -206,9 +206,9 @@ Backtest Lab v2.2: ganzer US-Markt — Aktienliste (Nasdaq Trader), Kurspaket (B
 Backtest Lab v2.1: Bilanztermine (SEC 8-K 2.02, Ersatz Yahoo) — EarningsSource, attach
 - L1 Anfang: encode():23 · decode():32 · from_filings():36 · EarningsSource [class]:47 · FileEarnings [class]:109 · default_source():123 · active():128 · last_mask():132 · attach():143 · days_to():151
 
-## btlab/exits.py — 485 Zeilen
+## btlab/exits.py — 488 Zeilen
 Backtest Lab: Ausstiegsmotor (Strategie-Standard + Stop / Ziel / Trailing / Zeit)
-- L1 Anfang: _ok():29 · simulate():33 · _cloud_shown():338 · _cloud_stop_name():361 · _g():396 · _trail_name():403 · why_text():429
+- L1 Anfang: _ok():29 · simulate():33 · _cloud_shown():338 · _cloud_stop_name():361 · _g():396 · _trail_name():403 · why_text():433
 
 ## btlab/filters.py — 220 Zeilen
 Backtest Lab: Marktregime (nur Vergangenheitsdaten) und Einstiegsfilter

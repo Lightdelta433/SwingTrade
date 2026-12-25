@@ -390,7 +390,7 @@ WHY_TEXT = {
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
 RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
-          "MaxDays", "Stall", "Fakeout")          # v1.9: + Rule · v2.0: + MaxDays · v2.3: + Stall, Fakeout
+          "MaxDays", "Fakeout", "LevelTop", "DoubleTop", "TripleTop", "HeadShoulders")  # v2.3: + Fakeout · v2.4: + Topbildung
 
 
 def _g(x):
@@ -424,6 +424,10 @@ def _trail_name(key, ex, P):
             "psar": f"Parabolic SAR ({_g(ex.get('psar_step'))}, {_g(ex.get('psar_max'))})",
             "channel": f"Channel stop ({ex.get('ch_n')}-bar low)",
             "none": "Stop"}.get(tm, "Trailing stop")
+
+
+TOPS = {"LevelTop": "Turned down from the same level on several days: top",       # v2.4
+        "DoubleTop": "Double top", "TripleTop": "Triple top", "HeadShoulders": "Head and shoulders"}
 
 
 def why_text(key, why, ex, P=None, long_=True):
@@ -471,9 +475,8 @@ def why_text(key, why, ex, P=None, long_=True):
     if why == "Rule":                            # v1.9: public.py
         from . import public, traders
         return traders.why(key, P, long_) if key in traders.KEYS else public.why(key, P, long_)
-    if why == "Stall":                           # v2.3: traders.py
-        return (f"No new {'high' if long_ else 'low'} for {int(P.get('stall_n', 0))} days, then a {'lower' if long_ else 'higher'} close "
-                "— closed at the next open")
+    if why in TOPS:                              # v2.4: traders.py
+        return f"{TOPS[why]} formed — closed at the next open"
     if why == "Fakeout":
         return f"Fake breakout: close back {'below' if long_ else 'above'} the base top — closed at the next open"
     if why == "MaxDays":                         # v2.0: traders.py

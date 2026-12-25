@@ -354,6 +354,10 @@ def _sec(name, *fields):
     return list(fields)
 
 
+TRD_TOP = {"off": "Off", "level": "Turned down from the same level on N days", "double": "Double or triple top",
+           "hs": "Head and shoulders", "any": "Any of these"}
+_TOP_ON = ("level", "double", "hs", "any")
+TRD_TOPSIG = {"early": "First red close after the last high", "neck": "Close below the neckline (classic)"}
 TRD_FORM = {"any": "Any base", "triangle": "Triangle: higher lows below a flat top", "contract": "Contraction: the range gets narrower",
             "flag": "Flag: small pullback after a strong rise", "one": "Triangle, contraction or flag"}
 
@@ -413,13 +417,21 @@ def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=F
     if tgt is not None:
         ex.append(_c("tgt_ma", "Target: first close that reaches", TRD_MA, tgt,
                      help="Checked at the daily close, closed at the next open. No trade if it is already reached."))
-    ex.append(_i("stall_n", f"No new {'low' if short else 'high'} for N days: sell after the first day "
-                 f"that closes {'higher' if short else 'lower'} (0 = off)", 0, 60, 1, 0,
-                 help="v2.3: the price made a top and could not get above it for N trading days since the entry. Checked at "
-                      "the daily close, sold at the next open."))
-    ex.append(_n("stall_adr", "… only after the price was at least X × ADR in profit (0 = always)", 0.0, 20.0, 0.25, 1.0,
-                 show=[("stall_n", "nonzero")], help="v2.3: a top needs a rise before it. Distance from the entry to the best "
-                                                     "price so far, in average daily ranges. Suggestion."))
+    if not short:
+        ex += [_c("top", "Sell when a top forms", TRD_TOP, "off",
+                  help="v2.4. All since the entry. Same level: on N days the high came within 0.5 × ADR of the highest "
+                       "high and no day closed above it. Double / triple top: the last two swing highs are within 0.5 × ADR "
+                       "of each other. Head and shoulders: a higher high "
+                       "between two lower ones that are within 1 × ADR of each other. The numbers are suggestions."),
+               _c("top_sig", "… sold at", TRD_TOPSIG, "early", show=[("top", _TOP_ON)],
+                  help="v2.4: checked at the daily close, sold at the next open. The low between the highs is the neckline."),
+               _i("top_days", "… N days at the same level", 2, 20, 1, 3, show=[("top", ("level", "any"))],
+                  help="v2.4: the days need not be in a row."),
+               _n("top_adr", "… only if the top is at least X × ADR above the entry (0 = always)", 0.0, 20.0, 0.25, 1.0,
+                  show=[("top", _TOP_ON)], help="v2.4: a top needs a rise before it. Suggestion."),
+               _n("top_sw", "… a high counts after a fall of X × ADR", 0.25, 5.0, 0.25, 0.75,
+                  show=[("top", ("double", "hs", "any"))],
+                  help="v2.4: smaller = more and earlier tops, also in normal pullbacks. Suggestion.")]
     if fake:
         ex.append(_i("fake_n", "Fake breakout: sell if it closes back below the base top within N days (0 = off)", 0, 60, 1, 0,
                      help="v2.3: trading days since the entry. Checked at the daily close, sold at the next open."))
@@ -992,7 +1004,8 @@ def nice_val(key, v, strategy=None):
 
 
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr",
-        "form", "green", "bo_pos", "brk_adr", "conf_n", "stall_n", "stall_adr", "fake_n")}      # die zweite Zeile: v2.3
+        "form", "green", "bo_pos", "brk_adr", "conf_n", "fake_n", "top", "top_sig", "top_adr", "top_sw",
+        "top_days")}                                             # ab "form": v2.3 / v2.4
 
 
 def cfg_hash(cfg):

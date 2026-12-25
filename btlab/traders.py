@@ -869,16 +869,13 @@ class TraderGen(stg._Base):
         if md > 0 and self._held(j, i) >= md:
             return "MaxDays"
         tr, tg, c = str(P.get("x_ma", "none")), str(P.get("tgt_ma", "none")), f.c[k]
-        fn, sn = int(P.get("fake_n", 0) or 0), int(P.get("stall_n", 0) or 0)
+        fn = int(P.get("fake_n", 0) or 0)
         if fn > 0 and sg.get("lvl") and self._held(j, i) <= fn and ((c < sg["lvl"]) if lng else (c > sg["lvl"])):
             return "Fakeout"                                     # v2.3: zurück in der Basis
-        if sn > 0 and k > 0:                                     # v2.3: kein neues Hoch seit sn Tagen → erster schwächerer Schluss
-            a = int(self.dk[min(i + 1, self.n - 1)])
-            w = (f.h if lng else -f.l)[a:k + 1] if 0 <= a <= k else ()
-            px, x = float(self.o[min(i + 1, self.n - 1)]), float(P.get("stall_adr", 0) or 0)
-            if len(w) and len(w) - 1 - int(np.argmax(w)) >= sn and ((c < f.c[k - 1]) if lng else (c > f.c[k - 1])) and \
-                    (float(np.max(w)) - (px if lng else -px)) >= x * sg["adr"] / 100.0 * px:
-                return "Stall"
+        if lng and str(P.get("top", "off")) != "off":
+            nm = self._topped(k, i, sg)                          # v2.4: Topbildung
+            if nm:
+                return nm
         if tr != "none":
             m = f.ma(tr)[k]
             if m == m:
@@ -892,6 +889,61 @@ class TraderGen(stg._Base):
             if m == m and ((c >= m) if lng else (c <= m)):
                 return "Rule"
         return None
+
+    def _topped(self, k, i, sg):
+        """v2.4: Topbildung seit dem Einstieg, bis zum Schluss von Tag k: N Tage am selben Niveau oder
+        Schwung-Tops. Schwünge aus Hoch / Tief: ein Schwung dreht, wenn der
+        Kurs top_sw × ADR dagegen läuft (rote Kerze: erst Hoch, dann Tief; grüne umgekehrt). → Name der Formation oder None.
+        Zustand in sg (je Trade neu): dir, ext = laufendes Extrem, hi / lo = fertige Schwunghochs / -tiefs."""
+        f, a = self.F, int(self.dk[min(i + 1, self.n - 1)])
+        if a < 0 or k < a:
+            return None
+        px = float(self.o[min(i + 1, self.n - 1)])
+        u = sg["adr"] / 100.0 * px                               # 1 ADR in Kurspunkten
+        sw = float(self.P.get("top_sw", 0.75) or 0.75) * u       # Schwunggröße
+        z = sg.get("_zz")
+        if z is None or z["a"] != a or z["k"] >= k:              # neuer Durchlauf desselben Signals: von vorn
+            z = sg["_zz"] = {"a": a, "k": a - 1, "dir": 1, "ext": -np.inf, "hi": [], "lo": []}
+        for d in range(z["k"] + 1, k + 1):
+            for up in ((True, False) if f.c[d] < f.o[d] else (False, True)):
+                x = float(f.h[d] if up else f.l[d])
+                if z["dir"] > 0:
+                    if up:
+                        z["ext"] = max(z["ext"], x)
+                    elif z["ext"] - x >= sw:
+                        z["hi"].append(z["ext"])
+                        z["dir"], z["ext"] = -1, x
+                elif not up:
+                    z["ext"] = min(z["ext"], x)
+                elif x - z["ext"] >= sw:
+                    z["lo"].append(z["ext"])
+                    z["dir"], z["ext"] = 1, x
+            z["k"] = d
+        want, neck_on = str(self.P.get("top")), str(self.P.get("top_sig")) == "neck"
+        if want in ("level", "any"):                             # an N Tagen am selben Niveau abgeprallt
+            h = f.h[a:k + 1]
+            top = float(h.max())
+            t = np.flatnonzero(h >= top - 0.5 * u)
+            if len(t) >= int(self.P.get("top_days", 3) or 3) and top - px >= float(self.P.get("top_adr", 0) or 0) * u:
+                ref = float(f.l[a + t[0]:k].min()) if k > a + t[0] else -np.inf
+                if (f.c[k] < ref) if neck_on else (f.c[k] < f.o[k]):
+                    return "LevelTop"
+            if want == "level":
+                return None
+        hi, lo = z["hi"], z["lo"]
+        if z["dir"] > 0 or len(hi) < 2 or max(hi[-3:]) - px < float(self.P.get("top_adr", 0) or 0) * u:
+            return None                                          # letztes Hoch noch nicht bestätigt / kein Anstieg davor
+        nm = None
+        neck = lo[len(hi) - 2]                                   # Tief zwischen den letzten beiden Hochs
+        if want in ("double", "any") and abs(hi[-1] - hi[-2]) <= 0.5 * u and hi[-1] <= max(hi) and hi[-2] >= max(hi) - 0.5 * u:
+            nm = "TripleTop" if len(hi) > 2 and abs(hi[-3] - hi[-2]) <= 0.5 * u else "DoubleTop"
+        elif want in ("hs", "any") and len(hi) > 2 and hi[-2] >= max(hi) and min(hi[-2] - hi[-1], hi[-2] - hi[-3]) > 0.5 * u \
+                and abs(hi[-1] - hi[-3]) <= u:
+            nm = "HeadShoulders"
+        if nm is None:
+            return None
+        ok = f.c[k] < neck if neck_on else f.c[k] < f.o[k]
+        return nm if ok else None
 
     def _armed(self, i, tr, lng):
         k = int(self.dk[i]) if self.tf == "1d" else int(self.ek[i])

@@ -1,4 +1,34 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.3
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.4
+
+## Neu in Backtest Lab v2.4 (Deutsch) — Verkauf, wenn sich ein Top bildet
+
+**Dateien:** `btlab/config.py`, `traders.py`, `exits.py`, `__init__.py`, `btlab/assets/trade_chart.html`.
+
+Das Feld „No new high for N days“ aus v2.3 ist entfernt. An seiner Stelle steht (alle Long-Strategien der Trader, „aus“ als
+Vorgabe, ältere Läufe bleiben gleich):
+
+- **Sell when a top forms:** an N Tagen (3) am selben Niveau abgeprallt (Tageshoch höchstens 0,5 × ADR unter dem höchsten Hoch
+  seit dem Einstieg, kein Schluss darüber), Doppel- / Dreifachtop (die letzten Hochs liegen höchstens 0,5 × ADR auseinander),
+  Schulter-Kopf-Schulter (höheres Hoch zwischen zwei tieferen, die höchstens 1 × ADR auseinander liegen) oder alles davon.
+- **… sold at:** erster roter Schluss nach dem letzten Hoch (früh) oder Schluss unter der Nackenlinie (klassisch). Verkauft wird
+  zur nächsten Eröffnung.
+- **… only if the top is at least X × ADR above the entry** (1,0) und **… a high counts after a fall of X × ADR** (0,75).
+  Die Zahlen sind Vorschläge.
+
+**Test** (Einstellungen aus dem Lauf 20261225-191640, 10 Jahre, alle Signale, Trades / Profit Factor):
+
+| Verkauf | S&P 500 | ganzer US-Markt |
+|---|---|---|
+| nur festes Ziel 2,5 ADR | 40 / 1,73 | 430 / 0,83 |
+| Ziel + 3 Tage am selben Niveau, erster roter Schluss | 40 / 1,91 | 431 / 0,82 |
+| Ziel + 3 Tage am selben Niveau, Nackenlinie | 40 / 1,81 | 431 / 0,77 |
+| Ziel + Doppel- / Dreifachtop oder SKS, erster roter Schluss | 40 / 1,97 | 431 / 0,82 |
+| Ziel + alles, erster roter Schluss | 40 / 1,77 | 431 / 0,80 |
+| Filter v2.3 + Ziel | 13 / 4,02 | 130 / 0,91 |
+| Filter v2.3 + Ziel + 3 Tage am selben Niveau | 13 / 4,57 | 130 / 0,75 |
+
+Im S&P 500 hilft der frühe Verkauf etwas, im ganzen Markt nicht. Ohne festes Ziel hängt das Ergebnis an ein bis zwei sehr großen
+Trades. 13 bis 40 Trades in 10 Jahren sind zu wenig für ein sicheres Urteil.
 
 ## Neu in Backtest Lab v2.3 (Deutsch) — Filter gegen Fehlausbrüche, Formationen, Verkauf ohne neues Hoch
 
@@ -11,8 +41,8 @@ Neue Felder bei „Qullamaggie · Breakout“, alle stehen auf „aus“ (älter
 - **Confirmation: the next N days close green above the top** — kauft einen Tag später. Eine rote Folgekerze oder eine
   Eröffnung zurück in der Basis sagt den Kauf ab. Ob der Kauftag selbst rot schließt, weiß man bei der Eröffnung nicht.
 - **Formation:** Dreieck, Kontraktion, Flagge oder eine davon (Definition steht im Hilfetext, Zahlen sind Vorschläge).
-- **No new high for N days** (alle Trader-Strategien): verkauft nach dem ersten schwächeren Schluss, wenn der Kurs vorher
-  mindestens X × ADR im Gewinn war. **Fake breakout:** verkauft, wenn der Kurs in N Tagen wieder unter dem Basis-Hoch schließt.
+- **No new high for N days** (alle Trader-Strategien; in v2.4 durch „Sell when a top forms“ ersetzt).
+  **Fake breakout:** verkauft, wenn der Kurs in N Tagen wieder unter dem Basis-Hoch schließt.
 
 **Test** (Einstellungen aus dem Lauf 20261225-191640, 10 Jahre bis 24.12.2026, alle Signale, Trades / Profit Factor):
 
