@@ -396,8 +396,8 @@ def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=F
                                       "candles. Qullamaggie uses the first 1, 5 or 60 minutes."))
     if vol is not None:
         ent.append(_n("vol_x", "Volume ≥ X × the 50-day average (0 = off)", 0.0, 50.0, 0.1, vol,
-                      help="Daily candles: the whole day. Smaller candles: volume so far, scaled to the time of day. The "
-                           "number is a suggestion."))
+                      help="Daily candles: the whole day. Smaller candles: volume so far, compared with the same time of day "
+                           "(Breakout: average of the last 20 sessions). The number is a suggestion."))
     if ent:
         out += _sec("Entry", *ent)
     so = dict(TRD_STOP, base="Low of the base") if base else TRD_STOP

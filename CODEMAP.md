@@ -190,13 +190,13 @@ Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …)
 - L1 Anfang: params():26
 - L33 Börsenkalender (NYSE-Regelfeiertage): _holidays():34 · month_pos():48 · PubGen [class]:63 · why():232
 
-## btlab/traders.py — 1.068 Zeilen
+## btlab/traders.py — 1.088 Zeilen
 Backtest Lab v2.0: Qullamaggie / Martin Luk — Scan am Vorabend, Setup, Auslöser — TraderGen
 - L1 Anfang: params():42
 - L50 Scan: Rang im Universum + Marktfilter: market_code():51 · growth():64 · _thr_market():69 · scan_ctx():97 · pack():131 · unpack():143
 - L153 kleinere Kerzen: load_intraday():154 · _four():162
 - L175 Tageswerte einer Aktie: _prev():176 · Daily [class]:180
-- L225 Generator: TraderGen [class]:226 · growth_at():1023 · stg_sec():1028 · why():1033
+- L225 Generator: TraderGen [class]:226 · growth_at():1043 · stg_sec():1048 · why():1053
 
 ## btlab/usmarket.py — 249 Zeilen
 Backtest Lab v2.2: ganzer US-Markt — Aktienliste (Nasdaq Trader), Kurspaket (Branch btlab-us), PackSource

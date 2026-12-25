@@ -375,7 +375,25 @@ class TraderGen(stg._Base):
             elif t:
                 self._add(i, i - 1, s, t, self.l[i], self.h[i])
 
+    def _slot_vol(self):
+        """v2.5.1: Volumen des Tages bis zu dieser Kerze ÷ Schnitt der letzten 20 Sitzungen bis zur selben Uhrzeit (≥ 10 nötig, sonst
+        NaN). Yahoos Stundenkerzen enthalten nur 85–95 % des Tagesvolumens, und morgens wird mehr gehandelt als mittags."""
+        out, last = np.full(self.n, np.nan), {}
+        for grp in self.groups:
+            cv = np.cumsum(self.v[grp])
+            if self.mins[grp[0]] != self.op or not cv[-1] > 0:
+                continue
+            for q, j in enumerate(grp):
+                b = last.setdefault(int(self.mins[j]), [])
+                if len(b) >= 10:
+                    out[j] = cv[q] / max(1e-9, float(np.mean(b)))
+                b.append(float(cv[q]))
+                if len(b) > 20:
+                    b.pop(0)
+        return out
+
     def _day_intra(self):
+        sv = self._slot_vol() if self.key == "qm_breakout" and float(self.P.get("vol_x", 0) or 0) > 0 else None
         for grp in self.groups:
             e = int(self.ek[grp[0]])
             if self.mins[grp[0]] != self.op or e < 0:          # Tag ohne Eröffnungskerze → übersprungen
@@ -399,6 +417,8 @@ class TraderGen(stg._Base):
                      "orh": hi[nb - 1] if nb else np.nan, "orl": lo[nb - 1] if nb else np.nan,
                      "vx": cv[q] / max(1e-9, (self.mins[j] + self.bar - self.op) / (self.cl - self.op)) / f.av50[e]
                      if f.av50[e] > 0 else np.nan}
+                if sv is not None and sv[j] == sv[j]:
+                    x["vx"] = float(sv[j])
                 t = getattr(self, "_itrig_" + self.key)(int(j), e, s, x)
                 if not t:
                     continue

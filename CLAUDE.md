@@ -512,10 +512,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.5)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.5.1)
 - v2.5 (owner — "wait for a strong breakout and a green candle, no red candles"): defaults of `qm_breakout` = `green` on,
   `brk_adr` 0.25, `conf_n` 1, `vol_x` 1.0, `form` one. `conf_n` works for every candle size (`_day_intra`; signal moves to the last
-  confirming candle, may be the next session). Triangle = contraction + higher lows + 2 days near the top. Old records keep "off"
+  confirming candle, may be the next session). Intraday volume of `qm_breakout` = volume so far ÷ mean of the last 20 sessions up to the same
+  time (`_slot_vol`, v2.5.1). Triangle = contraction + higher lows + 2 days near the top. Old records keep "off"
   (`config.BO_OLD` in `_compat` and `cfg_hash`); the app switches the strong breakout on when a run before v2.5 is the
   template (`backtest_app._tmpl`, `config.strong_bo`).
 - v2.4 (owner — "not 3 days without a new high: sell when a top forms, e.g. double top, or when it turns down from

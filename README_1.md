@@ -1,4 +1,4 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.5
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.5.1
 
 ## Neu in Backtest Lab v2.5 (Deutsch) — starker Ausbruch ist jetzt Standard, auch mit 1- und 4-Stunden-Kerzen
 
@@ -10,6 +10,8 @@ Kerze rot). In diesen Läufen waren alle Filter aus, und die Bestätigung gab es
 - **Standard bei „Qullamaggie · Breakout“:** grüne Ausbruchskerze · Schluss mindestens 0,25 × ADR über dem Basis-Hoch · Volumen
   mindestens Durchschnitt · die nächste Kerze schließt auch grün und über dem Hoch, erst dann Kauf · nur aus einer Formation.
 - **Confirmation** gilt für jede Kerzengröße (Tag, 4 Stunden, 1 Stunde …). Öffnet die Kaufkerze wieder in der Basis, entfällt der Kauf.
+- **Volumen bei kleinen Kerzen** (v2.5.1): verglichen wird mit dem Schnitt der letzten 20 Sitzungen bis zur selben Uhrzeit. Vorher
+  war die Regel nachmittags zu streng und morgens zu locker (Yahoos Stundenkerzen enthalten nur 85–95 % des Tagesvolumens).
 - **Dreieck** strenger: Es muss auch enger werden (zweite Hälfte höchstens 70 % so breit wie die erste).
 - **Start from** mit einem Lauf vor v2.5: Der starke Ausbruch wird eingeschaltet, ein Hinweis steht in der Seitenleiste. Gespeicherte
   Läufe bleiben unverändert und reproduzierbar.
