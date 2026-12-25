@@ -1,0 +1,47 @@
+# Backtest Lab v2.2 — Kurse aller US-Aktien (NYSE, Nasdaq, NYSE American) für das Universum "Whole US market". Schreibt nur
+# den Branch "btlab-us" (ein Commit, Force-Push); main bleibt unberührt → kein Neustart der App.
+# Start: samstags automatisch (sobald die Datei auf main liegt), manuell oder per Push auf den Branch "btlab-us-fetch".
+name: btlab-us
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 7 * * 6"
+  push:
+    branches: [btlab-us-fetch]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btlab-us
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" lxml html5lib requests
+      - name: Fetch the US stock list and prices
+        run: python3 src/tools/fetch_us_market.py out 12
+      - name: Publish to branch "btlab-us"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b btlab-us
+          git add us_meta.json us_*.npz
+          git commit -q -m "US market prices $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" btlab-us
