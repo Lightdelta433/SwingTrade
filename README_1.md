@@ -1,4 +1,30 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.4
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.5
+
+## Neu in Backtest Lab v2.5 (Deutsch) — starker Ausbruch ist jetzt Standard, auch mit 1- und 4-Stunden-Kerzen
+
+**Dateien:** `btlab/config.py`, `traders.py`, `__init__.py`, `backtest_app.py`.
+
+Anlass: Käufe wie UAL (3 Cent über dem Basis-Hoch, 0,75 × Volumen, Tagesschluss wieder darunter) und VIST (8 Cent darüber, nächste
+Kerze rot). In diesen Läufen waren alle Filter aus, und die Bestätigung gab es bisher nur mit Tageskerzen.
+
+- **Standard bei „Qullamaggie · Breakout“:** grüne Ausbruchskerze · Schluss mindestens 0,25 × ADR über dem Basis-Hoch · Volumen
+  mindestens Durchschnitt · die nächste Kerze schließt auch grün und über dem Hoch, erst dann Kauf · nur aus einer Formation.
+- **Confirmation** gilt für jede Kerzengröße (Tag, 4 Stunden, 1 Stunde …). Öffnet die Kaufkerze wieder in der Basis, entfällt der Kauf.
+- **Dreieck** strenger: Es muss auch enger werden (zweite Hälfte höchstens 70 % so breit wie die erste).
+- **Start from** mit einem Lauf vor v2.5: Der starke Ausbruch wird eingeschaltet, ein Hinweis steht in der Seitenleiste. Gespeicherte
+  Läufe bleiben unverändert und reproduzierbar.
+
+**Test** (Einstellungen aus dem Lauf 20261225-191640, Tageskerzen, 10 Jahre, alle Signale, Trades / Profit Factor):
+
+| Regeln | S&P 500 | ganzer US-Markt |
+|---|---|---|
+| alles aus | 40 / 1,73 | 430 / 0,83 |
+| grün + 0,25 ADR + Bestätigung | 13 / 4,02 | 130 / 0,91 |
+| … + Formation | 11 / 3,12 | 95 / 0,85 |
+| … + Formation + Volumen ≥ 1,0 × (Standard) | 8 / 9,30 | 70 / 0,91 |
+| … + Formation + Volumen ≥ 1,5 × | 4 / 4,33 | 35 / 0,86 |
+
+8 Trades in 10 Jahren sind zu wenig für ein Urteil; im ganzen Markt bleibt die Strategie im Minus. Die Formation allein hilft nicht.
 
 ## Neu in Backtest Lab v2.4 (Deutsch) — Verkauf, wenn sich ein Top bildet
 

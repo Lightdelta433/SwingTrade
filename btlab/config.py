@@ -472,27 +472,27 @@ PARAM_SPEC.update({
         _base_fields(10, 40, 30.0, 25.0) + [
             _c("hl", "Higher lows in the base", ONOFF, "off",
                help="On: lowest low of the second half above the lowest low of the first half."),
-            _c("form", "Formation", TRD_FORM, "any",
-               help="v2.3. Triangle: higher lows and at least 2 days near the top (within 0.5 × ADR). Contraction: the second "
-                    "half of the base is at most 70 % as wide as the first. Flag: the base gives back at most a third of the "
-                    "rise. The numbers are suggestions."),
+            _c("form", "Formation", TRD_FORM, "one",
+               help="v2.3. Contraction: the second half of the base is at most 70 % as wide as the first. Triangle: a "
+                    "contraction with higher lows and at least 2 days near the top (within 0.5 × ADR). Flag: the base gives back "
+                    "at most a third of the rise. The numbers are suggestions."),
             _n("tight_max", "Tight: 5-day width ≤ X × ADR (0 = off)", 0.0, 10.0, 0.1, 2.5,
                help="Suggestion. A typical S&P 500 stock has 2.3; test 1.5 and 2.0."),
             _c("near_ma", "Rides the averages", {"1020": "10 or 20-day", "102050": "10, 20 or 50-day"}, "1020"),
             _n("near_max", "Near: close ≤ X × ADR from one of them (0 = off)", 0.0, 10.0, 0.1, 1.5, help="Suggestion.")],
         entry=[_n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
                   help="His alert during the day: 0.55."), _CHASE(),
-               _c("green", "Breakout candle must close green", ONOFF, "off",
+               _c("green", "Breakout candle must close green", ONOFF, "on",
                   help="v2.3: close above its open and above the previous close."),
                _n("bo_pos", "Close in the upper part of the breakout candle (0 = off)", 0.0, 1.0, 0.05, 0.0,
                   help="v2.3: 0.7 = in the top 30 % of its range. Long upper wicks are typical for fake breakouts. Suggestion."),
-               _n("brk_adr", "Close at least X × ADR above the base top (0 = off)", 0.0, 5.0, 0.05, 0.0,
+               _n("brk_adr", "Close at least X × ADR above the base top (0 = off)", 0.0, 5.0, 0.05, 0.25,
                   help="v2.3: a breakout of a few cents does not count. Suggestion: 0.25."),
-               _i("conf_n", "Confirmation: the next N days close green above the top (0 = off)", 0, 5, 1, 0, show=[("tf", ("1d",))],
-                  help="v2.3: buys later, at the open after the last confirming day. A red candle on such a day or an "
-                       "open back inside the base cancels the trade. Nobody can know at the open that the same day "
-                       "will close red — this is the version that can be traded.")],
-        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=0.0, fake=True),
+               _i("conf_n", "Confirmation: the next N candles close green above the top (0 = off)", 0, 5, 1, 1,
+                  help="v2.3, since v2.5 for all candle sizes: waits for N more green candles (days, 4-hour or 1-hour candles) and "
+                       "buys at the next open. A red candle or an open back inside the base cancels the trade. Nobody can "
+                       "know at the open how the bought candle will close — this is the version that can be traded.")],
+        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=1.0, fake=True),
     "qm_ep": _trd(
         [_n("gap_min", "Gap up at the open (%)", 1.0, 100.0, 0.5, 10.0, help="Qullamaggie: 10 % and more."),
          _i("out_n", "Opens above the high of the last N days (0 = off)", 0, 250, 5, 60, help="Suggestion for 'gaps out of "
@@ -844,6 +844,20 @@ _OLD_FILTER = {
 }
 
 
+# v2.5: starker Ausbruch ist Standard bei qm_breakout; ältere Läufe (ohne diese Felder oder mit "aus") bleiben, wie sie waren
+BO_OLD = {"form": "any", "green": "off", "bo_pos": 0.0, "brk_adr": 0.0, "conf_n": 0}
+
+
+def strong_bo(cfg):
+    """v2.5: Vorlage aus einem Lauf vor v2.5 → Einstellungen mit starkem Ausbruch (für das Formular), sonst unverändert."""
+    c = normalize(cfg)
+    if c["strategy"] == "qm_breakout" and all(c["params"].get(k) == BO_OLD[k] for k in ("green", "brk_adr", "conf_n")):
+        d = PARAM_DEFAULTS["qm_breakout"]
+        c["params"].update({k: d[k] for k in ("green", "brk_adr", "conf_n")}, form=d["form"] if c["params"]["form"] == "any"
+                           else c["params"]["form"], vol_x=c["params"]["vol_x"] or d["vol_x"])
+    return c
+
+
 def _compat(cfg):
     f = dict(cfg.get("filters") or {})
     for (k, old), new in _OLD_FILTER.items():
@@ -872,6 +886,8 @@ def _compat(cfg):
         p["lag"] = int(_num(p.get("kijun")) or 30) + 1   # v1.6 kaydı: bulut Kijun kadar kaydırılıyordu → aynı sonuç
     if cfg.get("strategy") == "cloud_bo" and "stop_line" not in p and all(k in p for k in ("tenkan", "kijun", "exit")):
         p["stop_line"] = "off"                           # v1.6 kaydı: bulut stopu yoktu
+    if cfg.get("strategy") == "qm_breakout" and "green" not in p and all(k in p for k in ("tf", "rank_win", "near_ma", "tight_max")):
+        p.update(BO_OLD)                                 # Lauf vor v2.3
     cfg["params"] = p
     return cfg
 
@@ -1010,7 +1026,8 @@ _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_
 
 def cfg_hash(cfg):
     n = normalize(cfg)
-    dfl = {"filters": DEFAULTS["filters"], "exits": DEFAULTS["exits"], "params": PARAM_DEFAULTS.get(n["strategy"], {})}
+    dfl = {"filters": DEFAULTS["filters"], "exits": DEFAULTS["exits"],
+           "params": dict(PARAM_DEFAULTS.get(n["strategy"], {}), **(BO_OLD if n["strategy"] == "qm_breakout" else {}))}
     for grp, keys in _V21.items():     # v2.1 / v2.3: neue Felder auf Standard zählen nicht → alte Läufe werden wiedererkannt
         n[grp] = {k: v for k, v in n[grp].items() if not (k in keys and v == dfl[grp].get(k))}
     s = json.dumps(n, sort_keys=True, default=str)

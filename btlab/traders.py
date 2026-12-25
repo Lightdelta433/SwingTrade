@@ -400,9 +400,19 @@ class TraderGen(stg._Base):
                      "vx": cv[q] / max(1e-9, (self.mins[j] + self.bar - self.op) / (self.cl - self.op)) / f.av50[e]
                      if f.av50[e] > 0 else np.nan}
                 t = getattr(self, "_itrig_" + self.key)(int(j), e, s, x)
-                if t:
+                if not t:
+                    continue
+                cn = int(self.P.get("conf_n", 0) or 0)
+                if cn <= 0:
                     self._add(int(j), e, s, t, lo[q], hi[q])
                     break
+                k = int(j) + cn                                  # v2.5: Bestätigung auch mit kleinen Kerzen
+                if k < self.n and all(self.c[m] > s["lvl"] and self.c[m] > self.o[m] for m in range(int(j) + 1, k + 1)):
+                    self._add(k, e, s, (t[0], t[1] + f" · confirmed by {cn} green candle{'s' if cn > 1 else ''} above the top"),
+                              min(lo[q], self.l[j:k + 1].min()), max(hi[q], self.h[j:k + 1].max()))
+                    if k in self.sig:
+                        self.sig[k]["conf"] = cn
+                    break                                        # sonst: spätere Kerze desselben Tages darf neu ausbrechen
 
     def _add(self, i, e, s, t, day_lo, day_hi):
         P, f, lng = self.P, self.F, self.lng
@@ -534,10 +544,10 @@ class TraderGen(stg._Base):
         if k < 2:
             return out
         near = s["lvl"] * (1.0 - 0.5 * f.adr[e] / 100.0) if f.adr[e] == f.adr[e] else s["lvl"]
-        if l[k:].min() > l[:k].min() and int((h >= near).sum()) >= 2:
-            out.append("triangle")
         if h[k:].max() - l[k:].min() <= 0.7 * (h[:k].max() - l[:k].min()):
             out.append("contract")
+            if l[k:].min() > l[:k].min() and int((h >= near).sum()) >= 2:
+                out.append("triangle")                           # v2.5: ein Dreieck muss auch enger werden
         if s["lvl"] - s["lo"] <= (s["lvl"] - f.l[s["q"]]) / 3.0:
             out.append("flag")
         return out

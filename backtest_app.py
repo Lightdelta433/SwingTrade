@@ -398,6 +398,14 @@ def group_inputs(spec, cur, crypto, prefix, fv):
     return vals
 
 
+def _tmpl(rec):
+    """v2.5: Vorlage für das Formular. Läufe vor v2.5 kannten den starken Ausbruch nicht als Standard → hier eingeschaltet."""
+    old = [int(x) for x in re.findall(r"\d+", str(rec.get("btlab_version") or "0"))[:2]] < [2, 5]
+    cfg = C.strong_bo(rec["cfg"]) if old else rec["cfg"]
+    ss.strong_on = old and cfg != C.normalize(rec["cfg"])
+    return cfg
+
+
 def form(ledger):
     fv = ss.setdefault("fv", 0)
     cur = C.normalize(ss.get("form_cfg") or C.default_cfg())
@@ -418,7 +426,7 @@ def form(ledger):
             if sel != "__new__":
                 rec = load_rec(sel)
                 if rec:
-                    ss.form_cfg = rec["cfg"]
+                    ss.form_cfg = _tmpl(rec)
             ss.fv += 1
             st.rerun()
         c = {}
@@ -439,6 +447,10 @@ def form(ledger):
             c["direction"] = _opt("Direction", C.DIRECTIONS, C.DIRECTIONS, d_, f"w_dir_{c['strategy']}_{fv}")
         else:
             c["direction"] = sides[0]                    # v2.0: Qullamaggie / Luk haben auch reine Short-Strategien
+        if ss.get("strong_on") and c["strategy"] == "qm_breakout" and ss.get("parent_id"):
+            st.info("**Strong breakout is switched on** (that run had it off): green candle, close at least 0.25 × ADR above the base, "
+                    "volume at least average, one more green candle before buying, only from a formation. You can change it in "
+                    "Strategy parameters → Entry.")
         crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
         with st.expander("Strategy parameters", expanded=False):
@@ -918,6 +930,7 @@ def show_result(res):
                     grp, _, sub = key.partition(".")
                     cfg.setdefault(grp, {})[sub] = val
                 ss.form_cfg = C.normalize(cfg)
+                ss.strong_on = False
                 ss.parent_id = rec["run_id"]
                 ss.fv = ss.get("fv", 0) + 1
                 st.rerun()
@@ -1009,7 +1022,7 @@ def run_picker(led, res):
         if r:
             ss.result = r
             ss.parent_id = sel
-            ss.form_cfg = r["rec"]["cfg"]
+            ss.form_cfg = _tmpl(r["rec"])
             ss.fv = ss.get("fv", 0) + 1
             st.rerun()
     return res
@@ -1031,6 +1044,7 @@ def main():
             ss.result = out
             ss.parent_id = out["rec"]["run_id"]
             ss.form_cfg = out["rec"]["cfg"]
+            ss.strong_on = False
             ss.fv = ss.get("fv", 0) + 1
             st.rerun()
     res = run_picker(led, ss.get("result"))
