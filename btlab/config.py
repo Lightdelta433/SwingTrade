@@ -342,6 +342,7 @@ TRD_STOP = {"day": "Low / high of the entry day so far", "candle": "Low / high o
 TRD_MA = {"none": "None", "sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
           "ema21": "21-day EMA", "ema50": "50-day EMA", "wema9": "9-week EMA"}
 TRD_PART = {"off": "Off", "days": "After N trading days, if in profit", "r": "At a profit of X R",
+            "adr": "At a profit of X × ADR",
             "ma": "When the close reaches an average"}
 
 
@@ -396,7 +397,10 @@ def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=F
                 _n("stop_k", "Stop distance (× ADR)", 0.1, 10.0, 0.1, 1.0, show=[("stop", ("adr",))]),
                 _n("stop_max", "Skip the trade if the stop is wider than X × ADR (0 = off)", 0.0, 10.0, 0.25, 0.0,
                    help="Qullamaggie: 1 × ADR. On daily candles that removes more than half of the breakouts, so it starts "
-                        "switched off."))
+                        "switched off."),
+                _n("stop_adr", "Stop at least X × ADR from the entry (0 = off)", 0.0, 10.0, 0.25, 0.0,
+                   help="v2.1: a closer stop is moved out to this distance. ADR is the average daily range, so the distance "
+                        "is the same for every candle size (the ATR setting under Exits uses the entry candles)."))
     ex = []
     if x_ma is not None:
         ex.append(_c("x_ma", "Exit on the first close " + ("above" if short else "below"), TRD_MA, x_ma,
@@ -409,11 +413,15 @@ def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=F
               help="Qullamaggie: 3–5 days."),
            _n("part_r", "Partial at (R)", 0.5, 30.0, 0.5, part_r, show=[("part", ("r",))],
               help="Luk sells about 15 % 'into strength'; 3 R is a suggestion."),
+           _n("part_adr", "Partial at (× ADR)", 0.5, 30.0, 0.5, 3.0, show=[("part", ("adr",))],
+              help="v2.1: distance from the entry in average daily ranges, independent of the stop. Suggestion."),
            _c("part_ma", "Partial at this average", {k: v for k, v in TRD_MA.items() if k != "none"}, part_ma,
               show=[("part", ("ma",))]),
-           _n("part_pct", "Part sold (%)", 5.0, 95.0, 5.0, part_pct, show=[("part", ("days", "r", "ma"))],
+           _n("part_pct", "Part sold (%)", 5.0, 95.0, 5.0, part_pct, show=[("part", ("days", "r", "ma", "adr"))],
               help="Qullamaggie: 33–50 %. Luk: about 15 %."),
-           _c("part_be", "Then move the stop to the entry", ONOFF, part_be, show=[("part", ("days", "r", "ma"))]),
+           _c("part_be", "Then move the stop to the entry", ONOFF, part_be, show=[("part", ("days", "r", "ma", "adr"))]),
+           _n("tgt_adr", "Sell everything at X × ADR from the entry (0 = off)", 0.0, 50.0, 0.5, 0.0,
+              help="v2.1: works inside the candle, only while Exits → Take-profit is 'Strategy default'. Suggestion."),
            _i("max_days", "Close after N trading days (0 = off)", 0, 250, 1, max_days)]
     return out + _sec("Exit", *ex)
 
@@ -562,6 +570,7 @@ FILTER_SPEC = [
     _n("atr_ratio", "Ratio (ATR ÷ average)", 0.3, 3.0, 0.05, 1.0, show=[("atr_regime", ("above", "below"))]),
     _c("gap", "Gap filter (entry)", {"off": "Off", "on": "Skip the entry if the opening gap exceeds X × ATR"}, "off"),
     _n("gap_atr", "Max. opening gap (× ATR)", 0.1, 10.0, 0.1, 1.0, show=[("gap", ("on",))]),
+    _i("earn_in", "No entry when the earnings report is within X trading days (0 = off)", 0, 30, 1, 0),
 ]
 
 # ---------------------------------------------------------------- çıkışlar
@@ -617,6 +626,14 @@ EXIT_SPEC = [
        show=[("stop", ("strategy",))],
        help="v1.7 stop-run guard: a strategy stop closer than X ATR is moved out to X ATR (the risk distance grows, "
             "so the risk-based model buys less)."),
+    _n("lock_r", "Profit lock: starts after the price has reached X R (0 = off)", 0.0, 20.0, 0.25, 0.0,
+       help="v2.1: from then on the stop follows the best price so that at most the share below is given back."),
+    _n("lock_back", "Profit lock · give back at most (% of the best profit)", 5.0, 100.0, 5.0, 50.0,
+       show=[("lock_r", "nonzero")]),
+    _c("earn", "Earnings report", {"hold": "Hold through", "flat": "Always sell before it",
+                                   "cushion": "Sell before it unless the profit is at least X R"}, "hold",
+       help="v2.1: sold at the close of the last candle before the report. Qullamaggie and Luk hold only with a cushion."),
+    _n("earn_r", "Earnings · needed profit (R)", 0.0, 20.0, 0.25, 1.0, show=[("earn", ("cushion",))]),
     _c("reverse", "Opposite signal", {"strategy": "Strategy default", "on": "Exit (and reverse if allowed)",
                                       "off": "Ignore"}, "strategy"),
 ]
@@ -945,8 +962,15 @@ def nice_val(key, v, strategy=None):
     return fmt_num(v)
 
 
+_V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr")}
+
+
 def cfg_hash(cfg):
-    s = json.dumps(normalize(cfg), sort_keys=True, default=str)
+    n = normalize(cfg)
+    dfl = {"filters": DEFAULTS["filters"], "exits": DEFAULTS["exits"], "params": PARAM_DEFAULTS.get(n["strategy"], {})}
+    for grp, keys in _V21.items():     # v2.1: neue Felder auf Standard zählen nicht → alte Läufe werden wiedererkannt
+        n[grp] = {k: v for k, v in n[grp].items() if not (k in keys and v == dfl[grp].get(k))}
+    s = json.dumps(n, sort_keys=True, default=str)
     return hashlib.sha1(s.encode("utf-8")).hexdigest()[:6]
 
 

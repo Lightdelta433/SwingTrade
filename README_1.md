@@ -1,4 +1,20 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.0
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.1
+
+## Neu in Backtest Lab v2.1 (Deutsch) — Bilanz-Regeln, Gewinnmitnahme nach ADR, Gewinnsicherung, Basis im Chart
+
+**Dateien:** `btlab/earnings.py` (neu), `btlab/config.py`, `exits.py`, `sim.py`, `traders.py`, `chartdata.py`, `__init__.py`,
+`btlab/assets/trade_chart.html`, `backtest_app.py`.
+
+- **Bilanztermine** (SEC-Formular 8-K, Punkt 2.02; Ersatz Yahoo). Filters → „No entry when the earnings report is within X
+  trading days“; Exits → „Earnings report“: halten, immer vorher verkaufen oder nur mit mindestens X R Gewinn halten. Verkauft
+  wird zum Schluss der letzten Kerze vor den Zahlen. Fehlen Termine, steht das als Warnung im Lauf.
+- **Abstände in ADR** (durchschnittliche Tagesspanne, für jede Kerzengröße gleich) bei allen Trader-Strategien: „Stop at least
+  X × ADR“, „Sell everything at X × ADR“, Teilverkauf „At a profit of X × ADR“.
+- **Profit lock** (Exits): ab X R wird höchstens der eingestellte Anteil des besten Gewinns wieder abgegeben.
+- **Chart:** blaue Basis mit Ausbruchslinie auch auf 1-Stunden-Kerzen, blassrote Fläche = Risiko bis zum ersten Stop.
+- Alle neuen Felder stehen auf „aus“; ältere Läufe bleiben gleich und werden wiedererkannt.
+- **Test** (Breakout-Startversion, Tageskerzen, Dez. 2016 – Dez. 2024): „vorher verkaufen, außer mit 1 R Gewinn“ senkt den
+  größten Verlust von −6,4 R auf −3,1 R, Profit Factor 0,89 → 1,01. 2022–2024 verloren alle getesteten Varianten Geld.
 
 ## Neu in Backtest Lab v2.0 (Deutsch) — Qullamaggie und Martin Luk, je Trader getrennt, mit Scan am Vorabend
 

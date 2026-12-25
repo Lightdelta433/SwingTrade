@@ -13,6 +13,7 @@ import pandas as pd
 
 from . import config as C
 from . import data as D
+from . import earnings as ern
 from . import exits as ext
 from . import filters as flt
 from . import sim
@@ -297,10 +298,11 @@ def _shapes(key, G, P, i, W, tid):
         elif key in stg.TRADERS:
             b = G.chart_base(i)
             if b:
-                q, p, e, lo_, hi_ = b
-                out.append({"pane": "price", "type": "line", "i1": W.li(q), "p1": float(G.l[q]), "i2": W.li(p),
-                            "p2": float(G.h[p]), "color": COL["sky"], "width": 2})
-                out.append({"pane": "price", "type": "box", "i1": W.li(p), "i2": W.li(e), "lo": lo_, "hi": hi_,
+                q, p, e, lo_, hi_, lq = b
+                if q is not None:
+                    out.append({"pane": "price", "type": "line", "i1": W.li(q), "p1": lq, "i2": W.li(p),
+                                "p2": float(hi_ if key == "qm_breakout" else G.h[p]), "color": COL["sky"], "width": 2})
+                out.append({"pane": "price", "type": "box", "i1": W.li(max(p, W.i0)), "i2": W.li(e), "lo": lo_, "hi": hi_,
                             "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
     except Exception:
         pass
@@ -373,6 +375,9 @@ def build(rec, sym, trades, source, intraday=None):
     hold_start = pd.Timestamp(per["holdout_start"]) if per.get("holdout_start") else end + pd.Timedelta(days=1)
     cap = int(df.index.searchsorted(hold_start)) - 1
     G = sim._gen(key, df, sym, P, cfg["direction"], ctx, i0, ctx_tag)
+    rep = (rec.get("earnings") or {}).get("dates")          # v2.1: Termine des Laufs
+    if rep is not None:
+        ern.attach(G, ern.decode(rep.get(sym) or ""))
     subs = {}                               # v1.5: ensemble — her işlem kendi lookback'inin generator'ıyla izlenir
     if key == "crypto_trend":
         for Pv in stg.variants(key, P):

@@ -19,7 +19,7 @@ import streamlit.components.v1 as components
 
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
-_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.exits", "btlab.metrics", "btlab.regime",
+_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.earnings", "btlab.exits", "btlab.metrics", "btlab.regime",
                "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
                "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
@@ -51,6 +51,7 @@ from btlab import BTLAB_VERSION  # noqa: E402
 from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
+from btlab import earnings as ern
 from btlab import public as pub
 from btlab import sim
 from btlab import store as S
@@ -230,6 +231,41 @@ class CachedIntraday:
     def label(self):
         srcs = sorted(set(self.used.values()))
         return " + ".join(srcs) if srcs else "none"
+
+
+@st.cache_data(ttl=24 * 3600, max_entries=1500, show_spinner=False)
+def _earn_dates(sym, start):
+    src = _earn_src(start)
+    return src.dates(sym), src.used.get(sym)
+
+
+@st.cache_resource(ttl=6 * 3600, max_entries=4, show_spinner=False)
+def _earn_src(start):
+    return ern.EarningsSource(start)
+
+
+class CachedEarnings:
+    """v2.1: Bilanztermine (SEC → Yahoo), je Aktie 24 Stunden im Speicher; Fehlschläge werden nicht gemerkt."""
+
+    def __init__(self, start):
+        self.start, self.used = start, {}
+
+    def dates(self, sym):
+        r, src = _earn_dates(sym, self.start)
+        if not r:
+            _earn_dates.clear(sym, self.start)
+            return None
+        self.used[sym] = src
+        return r
+
+
+def get_earnings(cfg):
+    if not ern.active(cfg):
+        return None
+    if os.environ.get("BTLAB_EARN"):
+        return ern.default_source()
+    y = pd.Timestamp.today().year - int(cfg["years"]) - 1
+    return CachedEarnings(f"{y}-01-01")
 
 
 def get_intraday():
@@ -856,7 +892,7 @@ def run_now(cfg, parent):
         bar.progress(min(1.0, max(0.0, f)), text=s)
     try:
         out = sim.run(cfg, get_source(), store=get_store(), parent=parent, progress=prog, source_tag="app",
-                      intraday=get_intraday())
+                      intraday=get_intraday(), earnings=get_earnings(cfg))
     except Exception as ex:
         bar.empty()
         st.error(f"The backtest stopped: {type(ex).__name__}: {ex}")

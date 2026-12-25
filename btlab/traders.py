@@ -392,6 +392,13 @@ class TraderGen(stg._Base):
         adr = sg["adr"] / 100.0 * px
         if not (sd > 0 and px > 0 and adr > 0):
             return 0.0, None, None
+        k = float(self.P.get("stop_adr", 0) or 0)                # v2.1: Mindestabstand in Tagesspannen
+        if k > 0 and sg["stop"] is not None and sd < k * adr:
+            sd = k * adr
+            sg["stop"] = px - sgn * sd
+        k = float(self.P.get("tgt_adr", 0) or 0)
+        if k > 0:
+            sg["full"] = px + sgn * k * adr
         mx, ch = float(self.P.get("stop_max", 0) or 0), float(self.P.get("chase", 0) or 0)
         if mx > 0 and sd > mx * adr + 1e-12:
             return 0.0, None, None
@@ -800,6 +807,8 @@ class TraderGen(stg._Base):
         ok = False
         if mode == "r":
             ok = (self.c[j] - entry) * sgn >= float(P["part_r"]) * sd
+        elif mode == "adr":                                      # v2.1
+            ok = (self.c[j] - entry) * sgn >= float(P.get("part_adr", 3.0)) * sg["adr"] / 100.0 * entry
         elif self.eod[j] and 0 <= self.dk[j] < self.F.n:
             if mode == "days":
                 ok = self._held(j, i) >= int(P["part_n"]) and (self.c[j] - entry) * sgn > 0
@@ -834,9 +843,18 @@ class TraderGen(stg._Base):
         return out
 
     def chart_base(self, i):
-        """Basis / Anstieg des Signals i als Tagesindizes (nur Tageskerzen) → (q, p, e, tief, hoch) oder None."""
-        s = self._set(i - 1) if self.tf == "1d" and self.key in ("qm_breakout", "qm_lostmo") else None
-        return (s["q"], s["p"], i - 1, s["lo"], s["hi"]) if s else None
+        """Basis / Anstieg des Signals i als Kerzenindizes → (q, p, e, tief, hoch, Kurs bei q) oder None. v2.1: auch auf
+        kleineren Kerzen (q / p = erste Kerze des Tages; q = None, wenn der Anstieg vor der ersten Kerze liegt)."""
+        if self.key not in ("qm_breakout", "qm_lostmo"):
+            return None
+        s = self._set(i - 1 if self.tf == "1d" else int(self.ek[i]))
+        if not s:
+            return None
+        if self.tf == "1d":
+            return s["q"], s["p"], i - 1, s["lo"], s["hi"], float(self.l[s["q"]])
+        first = (lambda k: int(np.searchsorted(self.dk, k)) if (self.dk == k).any() else None)
+        q, p = first(s["q"]), first(s["p"])
+        return q, (p if p is not None else 0), i, s["lo"], s["hi"], float(self.F.l[s["q"]])
 
 
 def growth_at(f, e, n):

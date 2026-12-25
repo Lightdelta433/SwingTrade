@@ -512,7 +512,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.0)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.1)
+- v2.1 (owner — "LULU": a breakout bought two days before earnings lost 6.8 R): `btlab/earnings.py` — report dates from SEC
+  8-K item 2.02 (`EarningsSource`: SEC → Yahoo; tests: `BTLAB_EARN` file), loaded per symbol with signals and only while a rule
+  is active (`earnings.active`); code `a` = filed ≥ 15:55 New York → reaction next day, else same day. `attach(G, reports)` sets
+  `earn_last` (last candle before the reaction). Rules: `filters.earn_in` (blocked reason `earn_in`), `exits.earn` hold / flat /
+  cushion + `earn_r` (reason `Earnings`, sold at that candle's close). Dates are stored in `rec["earnings"]` for the chart.
+  Only the date is used, never the result. Trader params `stop_adr`, `tgt_adr` (sets `sg["full"]` in `plan`), `part = "adr"` /
+  `part_adr`: distances in daily ADR — `stop_min_atr` and ATR targets use the ATR of the entry candles (tiny on 1h).
+  `exits.lock_r` / `lock_back` = profit lock. `cfg_hash` ignores the v2.1 fields at their default (`_V21`), so old runs are
+  still recognised. `chart_base` also works on small candles. With the wide base stop, R targets are far away (3.5 R ≈ 50 %).
 - v2.0 (owner — strategies from his video notes, separated by trader): `btlab/traders.py` `TraderGen` (keys
   `strategies.TRADERS` / `config.TRADERS`): `qm_breakout`, `qm_ep`, `qm_bounce`, `qm_parabolic`, `qm_lostmo` (Qullamaggie),
   `ml_pullback`, `ml_bounce`, `ml_parabolic`, `ml_pullshort`, `ml_fakeout` (Martin Luk). Order per stock and day: evening

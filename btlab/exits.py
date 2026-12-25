@@ -111,6 +111,11 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     kij = G.ichi["kij"] if key == "ichimoku" and getattr(G, "ichi", None) is not None else None
     ma_s = G.ma(ex.get("ma_kind", "ema"), ex.get("ma_n", 20)) if trmode == "ma" else None
 
+    lk_r, lk_b = float(ex.get("lock_r") or 0.0), float(ex.get("lock_back") or 50.0) / 100.0   # v2.1: Gewinn sichern
+    er_mode = str(ex.get("earn", "hold"))        # v2.1: hold | flat | cushion
+    er_last = getattr(G, "earn_last", None) if er_mode != "hold" else None
+    er_r = float(ex.get("earn_r") or 0.0)
+
     stop0 = stop
     cstop = None                                 # kapanış esaslı stop (Crypto trend ensemble)
     if key == "crypto_trend" and smode == "strategy" and getattr(G, "t_mid", None) is not None:
@@ -230,12 +235,18 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if sess is not None and sess[j]:
             parts.append((j, c[j], qty, "Session", False, None))
             return parts, j, stop0, sd
+        if er_last is not None and er_last[j] and j < end_j:      # v2.1: letzte Kerze vor den Zahlen → zum Schluss raus
+            if er_mode == "flat" or (c[j] - entry) * sgn < er_r * sd:
+                parts.append((j, c[j], qty, "Earnings", False, None))
+                return parts, j, stop0, sd
         # mum sonu güncellemeleri (bir sonraki mumdan geçerli)
         hh, ll = max(hh, h[j]), min(ll, l[j])
         mfe_r = ((hh - entry) if lng else (entry - ll)) / sd if sd > 0 else 0.0
         if not trail_on and ((tstart == "r" and mfe_r >= float(ex.get("trail_after_r", 1.0))) or
                              (tstart == "tp1" and done1)):
             trail_on = True
+        if lk_r > 0 and mfe_r >= lk_r - 1e-9:                     # v2.1: gesicherter Gewinn, nur zugunsten
+            stop = better(stop, (entry + (1 - lk_b) * (hh - entry)) if lng else (entry - (1 - lk_b) * (entry - ll)))
         if be == "r" and not be_done and mfe_r >= float(ex.get("be_r", 1.0)):
             stop = better(stop, entry)
             be_done = True
@@ -374,6 +385,7 @@ WHY_TEXT = {
     # v2.0
     "Part": "Partial sale at the open",
     "MaxDays": "Maximum holding time reached — closed at the next open",
+    "Earnings": "Sold before the earnings report — at the close of the last candle before it",
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)

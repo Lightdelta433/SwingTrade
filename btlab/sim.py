@@ -18,6 +18,7 @@ import pandas as pd
 from . import BTLAB_VERSION
 from . import checks as chk
 from . import config as C
+from . import earnings as ern
 from . import exits as ext
 from . import filters as flt
 from . import metrics as mt
@@ -167,7 +168,7 @@ def _noop(*_a, **_k):
 
 
 def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", fetch_universe=True, run_checks=True,
-        intraday=None, workers=1, prewarm_only=False, budget=None):
+        intraday=None, workers=1, prewarm_only=False, budget=None, earnings=None):
     t_start = time.time()
     prog = progress or _noop
     cfg = C.normalize(cfg)
@@ -264,6 +265,10 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     vol_model = cfg["sizing"].get("model") == "vol"            # v1.5: volatilite hedefi için günlük gerçekleşen vola
     vt_n, ann_v = int(cfg["sizing"].get("vt_n", 90)), (365 if crypto else 252)
     regime_sz = cfg["sizing"].get("volscale") == "regime"       # v1.7: Pulse-Regel 2026/27
+    er_on = ern.active(cfg) and not crypto                     # v2.1: Bilanztermine nur laden, wenn eine Regel sie braucht
+    er_in = int(fl.get("earn_in") or 0)
+    er_src = (earnings if earnings is not None else ern.default_source(start)) if er_on else None
+    er_dates, er_miss = {}, []
     if (int(workers or 1) > 1 or prewarm_only) and intra is None:   # v1.7: Signale parallel vorberechnen (nur CLI)
         left = _prewarm(key, cfg, data, have, start, ctx, ctx_tag, max(1, int(workers or 1)),
                         lambda f: prog(0.40 + 0.30 * f, f"Signals (parallel) {int(f * 100)} %"), budget)
@@ -290,6 +295,15 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                 G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
             except Exception:
                 continue
+            if er_on:                                          # v2.1
+                if sym not in er_dates and sym not in er_miss and (not trd_on or G.sig):
+                    prog(0.40 + 0.40 * k / max(1, len(have)), f"Earnings dates {sym} ({k} / {len(have)})")
+                    rep = er_src.dates(sym)
+                    if rep:
+                        er_dates[sym] = rep
+                    else:
+                        er_miss.append(sym)
+                ern.attach(G, er_dates.get(sym))
             if trd_on and intra is None:                       # v2.0: wie viele Aktien bleiben je Scan-Stufe übrig
                 for nm, k_ in G.funnel(start, dev_end, _member_mask(members, sym, G.F.idx)):
                     funnel[nm] = funnel.get(nm, 0) + k_
@@ -333,6 +347,12 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                     bl[why] = bl.get(why, 0) + 1
                     i += 1
                     continue
+                if er_in > 0 and er_on:                          # v2.1: kein Kauf kurz vor den Zahlen
+                    dt_ = ern.days_to(G, i + 1)
+                    if dt_ is not None and dt_ < er_in:
+                        bl["earn_in"] = bl.get("earn_in", 0) + 1
+                        i += 1
+                        continue
                 px = G.o[i + 1]
                 sd, tp1, tp2 = G.plan(sg, px)
                 if sd <= 0:
@@ -444,7 +464,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         "metrics": {"dev": res_dev}, "holdout_viewed": False, "holdout_sealed": hold_out is not None,
         "signals": n_sig, "blocked": blocked, "regime": reg, "suggestions": sugg, "checks": checks,
         "warnings": _warnings(nodata, n_eval, cfg, crypto) + _intra_warn(tf, isrc, intra, no_intra, start)
-        + (_trader_warn(cfg, scan, intra, start) if trd_on else []),
+        + (_trader_warn(cfg, scan, intra, start) if trd_on else []) + _earn_warn(er_on, er_dates, er_miss),
+        "earnings": {"dates": {t: ern.encode(v) for t, v in er_dates.items()}, "missing": er_miss,
+                     "source": sorted(set(getattr(er_src, "used", {}).values()))} if er_on else None,
         "scan": _scan_rec(scan, funnel, cal_dev, n_sig - blocked.get("not_in_index", 0), dev_end) if trd_on else None,
         "timing": {"total_s": round(time.time() - t_start, 1), "signals_s": round(t_sig, 1)},
     }
@@ -522,6 +544,16 @@ def _scan_rec(scan, funnel, cal_dev, n_sig, dev_end):
     return {"steps": [{"step": nm, "per_day": round(v / n, 2)} for nm, v in funnel.items()], "signals": int(n_sig),
             "signals_per_year": round(n_sig / yrs, 1), "rank_used": bool((scan or {}).get("thr")),
             "thr": trd.pack(scan, dev_end)}
+
+
+def _earn_warn(on, dates, missing):
+    """v2.1: Aktien ohne Bilanztermine — dort greifen die Regeln nicht."""
+    if not on or not missing:
+        return []
+    if not dates:
+        return ["No earnings dates — neither the SEC nor Yahoo answered, so the earnings rules had no effect in this run"]
+    return [f"No earnings dates for {len(missing)} of {len(missing) + len(dates)} stocks ({', '.join(missing[:6])}"
+            f"{' …' if len(missing) > 6 else ''}) — the earnings rules had no effect there"]
 
 
 def _intra_warn(tf, isrc, intra, missing, start):
@@ -657,11 +689,11 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     at_open = last[4] or last[3] in ("Time", "MA", "Reverse", "TrendStop", "CloudExit", "CloudFail", "Hold") + ext.RESUME
     if intr:
         b0, b1 = d[xi].strftime("%H:%M"), (d[xi] + pd.Timedelta(seconds=tfi["sec"])).strftime("%H:%M")
-        xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End", "Session") else
+        xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End", "Session", "Earnings") else
               f"{b0} UTC (open)" if at_open else f"{b0}–{b1} UTC (inside the candle)")
         et = d[ei].strftime("%H:%M UTC (open)")
     else:
-        if last[3] in ("Open", "End"):
+        if last[3] in ("Open", "End", "Earnings"):
             xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
         elif at_open:
             xt = "00:00 UTC (open)" if crypto else "09:30 (open)"

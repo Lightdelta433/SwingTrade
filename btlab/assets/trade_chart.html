@@ -398,7 +398,12 @@ button:hover{border-color:#3B4350;background:#171B21}
       if (st.stops) {
         if (t.stop0 !== null) {
           const y = cs.priceToCoordinate(t.stop0);
-          if (y !== null) hline(ctx, x1, x2, y, "rgba(246,70,93,0.9)", 1, [4, 3]);
+          if (y !== null) {
+            // v2.1: risk zone from the entry to the initial stop
+            ctx.fillStyle = "rgba(246,70,93," + (sel ? 0.1 : 0.05) + ")";
+            ctx.fillRect(x1, Math.min(yE, y), x2 - x1, Math.abs(y - yE));
+            hline(ctx, x1, x2, y, "rgba(246,70,93,0.9)", 1, [4, 3]);
+          }
         }
         [t.tp1, t.tp2, t.full].forEach(v => {
           if (v !== null) {
@@ -683,8 +688,9 @@ button:hover{border-color:#3B4350;background:#171B21}
           : "No trades on this symbol in the development period.") +
         "</b></div>";
       h +=
-        '<div class="note">Green box = winning trade, red box = losing trade (from entry to exit, entry price to average exit price). ' +
-        "Red dashed = initial stop, green dashed = targets, amber steps = the stop as it moved. Grey dots = signals the strategy gave " +
+        '<div class="note">Green box = winning trade, red box = losing trade (from entry to exit, entry price to average exit price) — ' +
+        "its lower edge is not the stop. Pale red area = risk from the entry to the initial stop (red dashed). Blue box = the base, " +
+        "its top is the breakout level. Red dashed = initial stop, green dashed = targets, amber steps = the stop as it moved. Grey dots = signals the strategy gave " +
         "but did not trade (blocked by a filter or skipped). Hover for details.</div>";
       D.notes.forEach(n => {
         h += '<div class="note">⚠ ' + esc(n) + "</div>";
