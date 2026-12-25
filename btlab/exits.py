@@ -130,6 +130,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     pe = getattr(G, "part_exit", None) if tmode == "strategy" else None     # v2.0: Teilverkauf (Schluss j → nächstes Open)
     p_frac = None
     cl = None                                    # v1.6: Cloud breakout — aşama 1 / ekleme / bulut çıkışları
+    ce = getattr(G, "eod_only", None)      # v2.7: Tageswolke auf 4h-Kerzen → Schluss = Tagesschluss
     if key == "cloud_bo" and getattr(G, "cl_lo", None) is not None:
         st1 = int(sg.get("stage", 2)) == 1
         cl = {"st1": st1, "add": (1.0 - float(sg.get("held0", 1.0))) if st1 else 0.0, "run": 1, "add_at": None,
@@ -182,7 +183,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             kj = kij[j - 1]
             if kj == kj:
                 stop = better(stop, kj)
-        if cl is not None and struct and smode == "strategy" and not cl["st1"] and cl["mode"] == "kijun_stop" and j > ei:
+        if cl is not None and struct and smode == "strategy" and not cl["st1"] and cl["mode"] == "kijun_stop" and j > ei \
+                and (ce is None or ce[j - 1]):
             kj = G.ichi["kij"][j - 1]                # yalnız Kijun işlem tarafındayken, yalnız lehte
             if kj == kj and ((kj < c[j - 1]) if lng else (kj > c[j - 1])):
                 stop = better(stop, kj)
@@ -296,7 +298,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             pending = cx(j, lng, i, sg) or None
         if pe is not None and pending is None and j < end_j:
             p_frac = pe(j, lng, i, sg, entry, sd)
-        if cl is not None and pending is None and j < end_j:
+        if cl is not None and pending is None and j < end_j and (ce is None or ce[j]):
             lo_j, hi_j = G.cl_lo[j], G.cl_hi[j]
             if lo_j == lo_j and hi_j == hi_j:
                 if cl["st1"]:

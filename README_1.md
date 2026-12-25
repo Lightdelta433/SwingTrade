@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.6
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.7
+
+## Neu in Backtest Lab v2.7 (Deutsch) — Kumo-Ausbruch mit 4 Stunden und 1 Tag zusammen
+
+**Dateien:** `btlab/config.py`, `strategies.py`, `exits.py`, `metrics.py`, `sim.py`, `chartdata.py`, `__init__.py`, `backtest_app.py`.
+
+- **Cloud breakout → Entry candles „4 hours + 1 day together“** (Standard, nur Krypto): Beide Wolken handeln nebeneinander, jede mit
+  eigener Position. Schluss über der Wolke = Long, darunter = Short, innerhalb wird nichts eröffnet. Das Tagessignal zählt mit dem
+  Tagesschluss (00:00 UTC).
+- **Size of a 1-day trade / 4-hour trade:** Anteil am Konto, Vorgabe 70 % und 30 % (Vorschlag, zusammen ohne Hebel).
+- **Min. closes inside the cloud = 0** (neuer Standard): Auch eine Kerze, die durch die ganze Wolke springt, ist ein Ausbruch.
+- **Chart:** 4-Stunden- und Tageswolke zusammen; der Trade-Name endet auf 4H oder 1D.
+- **Kontorechnung bei Cloud breakout korrigiert:** „Equal split“ zählte am Tag eines Wechsels Long → Short das Kapital doppelt und
+  halbierte so Gewinn und Verlust dieses Tages. Jetzt kauft jeder Trade seinen Anteil und hält ihn. Trades bleiben gleich, die Rendite
+  ändert sich (Beispiel Bitcoin 1 Tag, 10 Jahre: +1.324 % statt +781 %).
 
 ## Neu in Backtest Lab v2.6 (Deutsch) — auf die grüne Kerze warten statt aufgeben
 

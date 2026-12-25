@@ -146,7 +146,8 @@ def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag, keep=True):
 def warm_bars(key, P):
     """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
     if key == "cloud_bo":
-        return int(P.get("senkou", 52)) + int(P.get("lag", 26)) + 250
+        n = int(P.get("senkou", 52)) + int(P.get("lag", 26))
+        return max(n + 250, (n + 210) * 6) if P.get("mix") else n + 250        # v2.7: Tageswolke + SMA200 aus 4h-Kerzen
     if key in stg.TRADERS:               # v2.0: Scan und Setup kommen aus Tageskerzen, hier zählt nur der laufende Tag
         return 30
     if key == "orb_retest":              # v1.8: nur der laufende Tag zählt; ATR / SMA200 brauchen ein paar Tage
@@ -236,6 +237,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                                else f"No stock had a setup while {TF_LABEL[tf]} candles exist (since {start.date()}) — use "
                                "1-day candles, 1-hour candles or looser scan and market rules")
     elif tf != "1d" and have:
+        if cfg["params"].get("tf") == "4h1d" and key == "cloud_bo" and not crypto:
+            raise ValueError("4 hours + 1 day together works only with crypto (24-hour days). Choose the universe Bitcoin or "
+                             "Crypto majors, or pick one candle size")
         isrc = intraday if intraday is not None else IntradaySource()
         wb = warm_bars(key, stg.strat_params(key, have[0], cfg["params"]))
         iwarm = (start - pd.Timedelta(seconds=TF_SEC[tf] * wb * 1.2)).normalize()
@@ -606,9 +610,13 @@ def _realized_vol(df, n, ann):
 def _sizing_run(cfg, key, have):
     """Portföy modeli için ayarlar + çalıştırmaya ait sabitler: _slots = sembol sayısı × alt model sayısı (ensemble: 9),
     _rate = tek yön maliyet oranı (vol modelinde yeniden boyutlama maliyeti için)."""
-    n_models = len(stg.variants(key, stg.strat_params(key, have[0], cfg["params"]))) if have else 1
+    n_models = len(stg.variants(key, stg.strat_params(key, have[0], cfg["params"]))) if have and key != "cloud_bo" else 1
     rate = (float(cfg["costs"]["comm"]) + float(cfg["costs"]["slip"])) / 100.0
-    return dict(cfg["sizing"], _slots=max(1, len(have)) * max(1, n_models), _rate=rate)
+    out = dict(cfg["sizing"], _slots=max(1, len(have)) * max(1, n_models), _rate=rate)
+    if key == "cloud_bo":                        # v2.7: siehe metrics.side_returns; über 100 % nur, wenn die Größen es so wollen
+        p = cfg["params"]
+        out["_acct"] = max(100.0, float(p["size_1d"]) + float(p["size_4h"])) if p.get("tf") == "4h1d" else 100.0
+    return out
 
 
 def _side_kpis(trades, took, rets, ann):
@@ -660,6 +668,7 @@ def _when(ts, intr):
 
 def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None, tfi=None):
     d = G.dates
+    seq = tfi is not None or G.key == "cloud_bo"  # v2.7: auch mit Tageskerzen — Wechsel Long → Short am selben Open
     intr = tfi is not None                       # v1.6: gün içi mumlar — metrikler için her şey güne çevrilir
     day = (lambda x: x.normalize()) if intr else (lambda x: x)
     lng = sg["long"]
@@ -770,8 +779,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "vol_entry": vol_e, "_sig": sig_map, "_held0": held0,
         "_entry_ts": day(d[ei]), "_exit_ts": day(d[xi]), "_parts": pp, "_costs": costs, "_stop_exit": stop_exit,
         "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
-        "_ebar": d[ei] if intr else None, "_sbar": d[i] if intr else None, "_xbars": xb if intr else None,
-        "_xend": d[xi] if intr else None,
+        "_ebar": d[ei] if seq else None, "_sbar": d[i] if seq else None, "_xbars": xb if seq else None,
+        "_xend": d[xi] if seq else None, "_sub": G.P.get("sub") if isinstance(getattr(G, "P", None), dict) else None,
     }
 
 

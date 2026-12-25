@@ -512,7 +512,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.6)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.7)
+- v2.7 (owner — "Kumo breakout, 4H and 1D, long above / short below, nothing inside, 1D bigger"): `cloud_bo` `tf` = `4h1d` (default,
+  crypto only) → `strategies.variants` gives sub `4h` and sub `1d`; `CloudDay` builds daily candles from the 4-hour ones and acts only
+  on the last candle of the UTC day (`eod_only`, `dc`), checked trade by trade against a pure daily run. `size_1d` 70 / `size_4h` 30 =
+  share of the account (`sg["size"]` → `invest_frac`, trade field `_sub`). `min_in` 0 = a jump through the cloud counts. "Equal"
+  sizing of `cloud_bo` runs through `risk_returns` as a real account (`_acct` in `sim._sizing_run`).
 - v2.6 (owner — "wait for the green candle"): `conf_wait` (5) = candles to wait for the `conf_n` green ones (`TraderGen._confirm`: red
   candles above the base top neither count nor cancel, a close back inside the base does). With a confirmation the breakout may come
   in the last candle of the session. Records without the field = 1 (`_compat`).

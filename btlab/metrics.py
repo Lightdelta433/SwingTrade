@@ -71,7 +71,8 @@ def _gross(open_, wt, tr):
         if t.get("_ebar") is None:
             tot += wt(o)
         else:
-            mx[t["ticker"]] = max(mx.get(t["ticker"], 0.0), wt(o))
+            kk = (t["ticker"], t.get("_sub"))            # v2.7: 4H und 1D laufen parallel → addieren
+            mx[kk] = max(mx.get(kk, 0.0), wt(o))
     return tot + sum(mx.values())
 
 
@@ -346,6 +347,9 @@ def side_returns(trades, cal, sz):
     açtığı işlemler {yön: [işlem]} (eşit modelde her sinyal açılır → bütün işlemler)."""
     sides = {s: [t for t in trades if s == "all" or t["side"].lower() == s] for s in ("all", "long", "short")}
     model = (sz or {}).get("model", "equal")
+    if model == "equal" and (sz or {}).get("_acct"):       # v2.7: Cloud breakout — echtes Konto: jeder Trade kauft seinen Anteil
+        model = "pct"                                      # und hält ihn. Vorher zählte am Tag eines Wechsels Kapital doppelt
+        sz = dict(sz, model="pct", pos_pct=100.0 / max(1, int(sz.get("_slots", 1))), max_gross=float(sz["_acct"]))
     if model in ("risk", "vol", "fixed", "pct"):           # v1.7: fixed / pct laufen über risk_returns (eigene Größe)
         fn = vol_returns if model == "vol" else risk_returns
         out, gross, taken = {}, None, {}
@@ -410,9 +414,9 @@ def exposure(trades, cal):
             k = pos.get(d)
             if k is not None:
                 if t.get("_ebar") is not None:
-                    if (t["ticker"], k) in seen:
+                    if (t["ticker"], t.get("_sub"), k) in seen:
                         continue
-                    seen.add((t["ticker"], k))
+                    seen.add((t["ticker"], t.get("_sub"), k))
                 cnt[k] += 1
     return ({"max_open": int(cnt.max()) if len(cnt) else 0, "avg_open": float(cnt.mean()) if len(cnt) else 0.0,
              "days_invested": float((cnt > 0).mean() * 100.0) if len(cnt) else 0.0}, pd.Series(cnt, index=cal))

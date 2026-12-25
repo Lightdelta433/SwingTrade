@@ -462,14 +462,17 @@ def form(ledger):
                            "costs 0.10 %. The paper trades at the signal close; here at the next open (00:00 UTC for "
                            "crypto, the same moment).")
             if c["strategy"] == "cloud_bo":
-                st.caption("Cloud breakout (Senkou A / B): after one or more closes inside the cloud, a close above it "
-                           "goes long and a close below it goes short — at the next candle's open. 'Through only' trades "
+                st.caption("Cloud breakout (Senkou A / B): a close above the cloud goes long, a close below it goes short — "
+                           "at the next candle's open. Nothing is opened while the price closes inside the cloud. "
+                           "'4 hours + 1 day' trades both clouds side by side, each with its own position and size "
+                           "(1 day larger); a 1-day signal counts at the daily close (00:00 UTC). 'Through only' trades "
                            "just the moves that cross the whole cloud. Optional stage 1 buys a part when a close comes "
                            "back into the cloud. Ichimoku inputs as in TradingView (9 / 26 / 52, Lagging Span 26 = cloud "
                            "drawn 25 candles ahead). Stop-loss: 1 % beyond the cloud edge the price broke through, moved "
                            "with the line. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
                            "Yahoo only as the last fallback. Regime filters and volatility use the previous daily close.")
                 if not C.is_crypto(c):
+                    st.info("4 hours + 1 day needs crypto: set Universe to Bitcoin or Crypto majors.")
                     st.warning("Intraday candles for stocks come only from Yahoo: about 60 days of 15 / 30-minute and "
                                "about 2 years of 1-hour candles. Use Bitcoin / crypto or the 1-day candles.")
             if c["strategy"] == "donch_atr":
@@ -555,6 +558,9 @@ def form(ledger):
                 st.caption("🇺🇸 Every common stock on NYSE, Nasdaq and NYSE American that trades enough on that day (Min. dollar "
                            "volume). Growth rank is among those stocks. Prices come from a file that GitHub refreshes every "
                            "Saturday (history since 2015). Delisted stocks are missing, so results look better than reality.")
+        if cfg["strategy"] == "cloud_bo" and cfg["params"].get("tf") == "4h1d" and not C.is_crypto(cfg):      # v2.7
+            st.error("Cloud breakout with 4 hours + 1 day needs crypto. Set Universe to Bitcoin or Crypto majors.")
+            ok_run = False
         if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
             st.caption("⏱ Pattern breakout checks every candidate day with the full pattern engine — on a large "
                        "universe the first run can take 20–60 minutes. Later runs with only filter or exit changes reuse it.")
@@ -831,6 +837,12 @@ def model_note(c, ex):
                 f"{sz.get('vt_lev')}× per slot, max. {sz.get('vt_gross')} % in total, {rs}); slots = symbols × "
                 f"sub-positions. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. "
                 f"{fmt(ex.get('max_gross'), '{:.0f}')} %).")
+    if c["strategy"] == "cloud_bo" and sz.get("model", "equal") == "equal" and ex.get("avg_gross") is not None:      # v2.7
+        p = c["params"]
+        w = (f"a 1-day trade gets {p.get('size_1d', 70):g} % and a 4-hour trade {p.get('size_4h', 30):g} %" if p.get("tf") == "4h1d"
+             else "every trade gets 100 %")
+        return (f"Returns: {w} of the account (with several coins: of the coin's share), held until the exit. On average "
+                f"{fmt(ex.get('avg_gross'), '{:.0f}')} % invested.")
     return ("Returns: capital split equally across all open signals — with a single open signal the whole account is "
             "in it, which makes drawdowns large (try the risk-based model).")
 

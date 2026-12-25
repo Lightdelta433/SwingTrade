@@ -98,7 +98,7 @@ def _decimals(close):
     return 0 if m >= 2000 else (2 if m >= 20 else (3 if m >= 2 else (4 if m >= 0.2 else 6)))
 
 
-def _indicators(key, G, P, W, fl):
+def _indicators(key, G, P, W, fl, day=None):
     """Stratejiye ve filtrelere göre: fiyat üstü çizgiler, bant dolguları, alt paneller."""
     ov, bands, panes = [], [], []
 
@@ -147,14 +147,21 @@ def _indicators(key, G, P, W, fl):
         tag = stg.tv_tag(P) if key == "cloud_bo" else f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
         tv = key == "cloud_bo"           # v1.6.1: TradingView adları ve renkleri
         line("ten", (f"Conversion Line {P['tenkan']}" if tv else f"Tenkan {P['tenkan']}"), ic["ten"],
-             "#2962FF" if tv else COL["sky"])
+             "#2962FF" if tv else COL["sky"], visible=day is None)
         line("kij", (f"Base Line {P['kijun']}" if tv else f"Kijun {P['kijun']}"), ic["kij"],
-             "#E05252" if tv else COL["coral"], 2)
+             "#E05252" if tv else COL["coral"], 2, visible=day is None)
         line("spa", "Leading Span A" if tv else "Senkou A", ic["spa"], "rgba(46,189,133,0.55)", 1)
         line("spb", (f"Leading Span B {P['senkou']}" if tv else f"Senkou B {P['senkou']}"), ic["spb"],
              "rgba(246,70,93,0.55)", 1)
         bands.append({"id": "cloud", "name": f"Cloud ({tag})", "a": "spa", "b": "spb",
                       "up": "rgba(46,189,133,0.16)", "dn": "rgba(246,70,93,0.15)"})
+        if day is not None:              # v2.7: Tageswolke dahinter
+            bands[-1]["name"] = "4-hour cloud"
+            line("spa1", "1-day cloud · Leading Span A", day.show_a, "rgba(46,189,133,0.9)", 2)
+            line("spb1", "1-day cloud · Leading Span B", day.show_b, "rgba(246,70,93,0.9)", 2)
+            line("kij1", "1-day Base Line", day.ichi["kij"], "#F5B544", 1.5, 0, False)
+            bands.append({"id": "cloud1", "name": "1-day cloud", "a": "spa1", "b": "spb1",
+                          "up": "rgba(46,189,133,0.10)", "dn": "rgba(246,70,93,0.10)"})
         if key == "cloud_bo":            # TradingView'daki gibi Lagging Span (yalnız görüntü — sinyallerde yok)
             line("chikou", f"Lagging Span {P.get('lag', 26)}", ic["chikou"], "rgba(67,160,71,0.85)", 1, 0, False)
     elif key == "wavetrend":
@@ -385,6 +392,9 @@ def build(rec, sym, trades, source, intraday=None):
     if key == "crypto_trend":
         for Pv in stg.variants(key, P):
             subs[f"N={int(Pv['n'])}"] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+    if key == "cloud_bo" and P.get("mix"):  # v2.7: Trade-Name endet auf 4H oder 1D
+        for Pv in stg.variants(key, P):
+            subs[Pv["sub"].upper()] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
     i1 = min(cap, G.n - 1)
     if i1 <= i0:
         raise ValueError(f"No bars for {sym} in the development period")
@@ -408,7 +418,7 @@ def build(rec, sym, trades, source, intraday=None):
     volume = [{"time": W.times[k], "value": float(G.v[j]),
                "color": "rgba(46,189,133,0.28)" if G.c[j] >= G.o[j] else "rgba(246,70,93,0.28)"}
               for k, j in enumerate(range(i0, i1 + 1))]
-    ov, bands, panes = _indicators(key, G, P, W, fl)
+    ov, bands, panes = _indicators(key, G, P, W, fl, subs.get("1D"))
 
     # ---- işlemler (koşunun kayıtları + aynı kodla yeniden hesaplanan yol)
     tt = trades[trades["ticker"] == sym].sort_values("entry_date") if len(trades) else trades
@@ -422,7 +432,7 @@ def build(rec, sym, trades, source, intraday=None):
         long_ = row.side == "Long"
         sig_dates.add(i)
         parts, stops, tr_ = None, [], {}
-        Gt = subs.get(_s(row.setup), G)
+        Gt = subs.get(_s(row.setup), subs.get(_s(row.setup).rsplit(" · ", 1)[-1], G))
         sg = Gt.at(i)
         if sg and bool(sg["long"]) == long_:
             sd, tp1, tp2 = Gt.plan(sg, Gt.o[ei])
@@ -525,7 +535,7 @@ def build(rec, sym, trades, source, intraday=None):
         tag = (" · ensemble of 9 lookbacks (channel lines: 20 days)" if P.get("lookbacks") == "paper"
                else f" · {int(P['n'])}-day closing channel")
     elif key == "cloud_bo":
-        tag = (f" · {stg.tv_tag(P)} · {stg.TF_NAME.get(tf, tf)} candles"
+        tag = (f" · {stg.tv_tag(P)} · " + ("4 hours + 1 day" if P.get("mix") else f"{stg.TF_NAME.get(tf, tf)} candles")
                + (f" · stage 1 {P['stage1']} %" if int(P.get("stage1", 0)) > 0 else ""))
     elif key in stg.TRADERS:
         tag = f" · {stg.TF_NAME.get(tf, tf)} candles"

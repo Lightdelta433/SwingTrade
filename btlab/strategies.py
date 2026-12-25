@@ -31,7 +31,7 @@ def timeframe(key, cfg_params):
     """v1.6: mum aralığı — yalnız Cloud breakout gün içi mumlarla çalışabilir, diğerleri günlük."""
     if key == "cloud_bo":
         tf = str((cfg_params or {}).get("tf", "4h"))
-        return tf if tf in TF_NAME else "4h"
+        return tf if tf in TF_NAME else "4h"              # auch "4h1d" (v2.7): Raster = 4-Stunden-Kerzen
     if key == "orb_retest":           # v1.8: Opening-Range-Retest nur gün içi
         tf = str((cfg_params or {}).get("tf", "5m"))
         return tf if tf in ("5m", "15m", "30m", "1h") else "5m"
@@ -47,6 +47,8 @@ def variants(key, P):
         lb = str(P.get("lookbacks", "paper"))
         ns = CT_LOOKBACKS if lb == "paper" else (int(lb),)
         return [dict(P, n=int(k)) for k in ns]
+    if key == "cloud_bo" and P.get("mix"):       # v2.7: 4-Stunden- und Tageswolke nebeneinander, je eigene Position
+        return [dict(P, sub="4h", size=P["size_4h"]), dict(P, sub="1d", tf="1d", size=P["size_1d"])]
     return [P]
 
 
@@ -54,7 +56,9 @@ def strat_params(key, sym, cfg_params):
     """engine parametreleri + arayüzde girilen değerler."""
     p = dict(cfg_params or {})
     if key == "cloud_bo":             # yalnız lab'de: Senkou A / B bulutu, mum sayıları seçilen aralıkta
-        return {"tf": timeframe(key, p), "mode": str(p.get("mode", "any")), "min_in": int(p.get("min_in", 1)),
+        mix = {"mix": True, "size_1d": float(p.get("size_1d", 70.0)) / 100.0, "size_4h": float(p.get("size_4h", 30.0)) / 100.0} \
+            if str(p.get("tf")) == "4h1d" else {}
+        return {**mix, "tf": timeframe(key, p), "mode": str(p.get("mode", "any")), "min_in": int(p.get("min_in", 1)),
                 "stage1": int(p.get("stage1", 0)), "exit": str(p.get("exit", "kijun")), "tenkan": int(p.get("tenkan", 9)),
                 "kijun": int(p.get("kijun", 26)), "senkou": int(p.get("senkou", 52)), "lag": int(p.get("lag", 26)),
                 "stop_line": str(p.get("stop_line", "near")), "stop_pct": float(p.get("stop_pct", 1.0)),
@@ -108,6 +112,8 @@ def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key in TRADERS:
         from . import traders
         return traders.TraderGen(df, key, P, direction, sym, ctx)
+    if key == "cloud_bo" and P.get("sub") == "1d":
+        return CloudDay(df, key, P, direction, sym)
     return Gen(df, key, P, direction, sym)
 
 
@@ -208,7 +214,10 @@ class Gen(_Base):
         if key == "crypto_trend":
             return self._ctrend(i)
         if key == "cloud_bo":
-            return self._cloud(i)
+            sg = self._cloud(i)
+            if sg and P.get("sub"):                       # v2.7: Größe und Name der Teilposition
+                sg["size"], sg["kind"] = float(P.get("size", 1.0)), f"{sg['kind']} · {P['sub'].upper()}"
+            return sg
         if key == "donchian2":
             s, nx = self.s, P["n_exit"]
             if self.side_long and s["dir"][i] == 1 and s["hi_e"][i] == s["hi_e"][i] and c[i] > s["hi_e"][i]:
@@ -371,9 +380,10 @@ class Gen(_Base):
                     "reason": (f"Close {c:.2f} came back into the cloud from {'below' if lng else 'above'} "
                                f"({lo:.2f}–{hi:.2f}) · {f} % now, the rest after a close {'above' if lng else 'below'} "
                                f"the cloud ({tag})")}
-        if p in (1, -1) and pp == 0 and self.cl_run[i - 1] >= int(P.get("min_in", 1)):
+        jump = p in (1, -1) and pp == -p and int(P.get("min_in", 1)) <= 0      # v2.7: Kerze springt durch die ganze Wolke
+        if jump or (p in (1, -1) and pp == 0 and self.cl_run[i - 1] >= int(P.get("min_in", 1))):
             lng = p == 1
-            frm = int(self.cl_from[i - 1])
+            frm = pp if jump else int(self.cl_from[i - 1])
             if P.get("mode") == "through" and frm != -p:
                 return None
             if (lng and not self.side_long) or (not lng and not self.side_short):
@@ -386,8 +396,8 @@ class Gen(_Base):
                 stop = self.cloud_level(i, lng)
             return {"long": lng, "stop": float(stop), "tp1": None, "tp2": None, "stage": 2, "held0": 1.0,
                     "part": part, "kind": ("Breakout" if lng else "Breakdown") + how,
-                    "reason": (f"Close {c:.2f} {'above' if lng else 'below'} the cloud ({lo:.2f}–{hi:.2f}) after "
-                               f"{n_in} close{'s' if n_in != 1 else ''} inside"
+                    "reason": (f"Close {c:.2f} {'above' if lng else 'below'} the cloud ({lo:.2f}–{hi:.2f}) "
+                               + ("in one candle" if jump else f"after {n_in} close{'s' if n_in != 1 else ''} inside")
                                + (", entered from " + ("below" if frm == -1 else "above") if frm in (1, -1) else "")
                                + (f" · {100 - f} % (stage 1 was not open)" if f > 0 else "") + f" ({tag})")}
         return None
@@ -420,6 +430,58 @@ class Gen(_Base):
         if sg.get("risk"):                       # risk = k × ATR (stop girişten hesaplanır)
             return float(sg["risk"]), None, None
         return plan(sg, px, self.P)
+
+
+class CloudDay(Gen):
+    """v2.7: Tageswolke auf 4-Stunden-Kerzen (Krypto, UTC-Tage). Signale und Schlusskurs-Regeln kommen aus Tageskerzen, die aus
+    den 4-Stunden-Kerzen gebaut werden, und gelten erst mit der letzten Kerze des Tages (20:00–24:00). Ein- und Ausstiege laufen
+    auf den 4-Stunden-Kerzen, damit beide Positionen auf demselben Raster liegen. dc[j] = letzter fertiger Tag am Schluss von j."""
+
+    def __init__(self, df, key, P, direction="both", sym=""):
+        self._arrays(df)
+        self.key, self.P, self.sym, self.s, self.wts, self.dctx, self.can_short = key, P, sym, None, None, None, True
+        self.side_long, self.side_short = direction in ("both", "long"), direction in ("both", "short")
+        nd = df.index.normalize()
+        self.eod_only = np.asarray(df.index.hour >= 20)
+        days = df.groupby(nd).agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"})
+        if len(days) and not self.eod_only[-1]:
+            days = days.iloc[:-1]                                # laufender Tag: noch keine Tageskerze
+        self.day = Gen(days, key, P, direction, sym)
+        dk = pd.DatetimeIndex(days.index).searchsorted(nd)
+        self.dc = np.where(self.eod_only, dk, dk - 1)
+        g = self.day
+        self.ichi = {k: self._map(g.ichi[k]) for k in ("ten", "kij", "spa", "spb")}
+        self.cl_lo, self.cl_hi, self.sma200 = self._map(g.cl_lo), self._map(g.cl_hi), self._map(g.sma200)
+        on = np.minimum(dk, len(days) - 1)                       # nur für den Chart: Wolke des laufenden Tages (25 Tage alt)
+        self.show_a, self.show_b = g.ichi["spa"][on], g.ichi["spb"][on]
+
+    def _map(self, a):
+        a = np.asarray(a, float)
+        return np.where(self.dc >= 0, a[np.maximum(self.dc, 0)], np.nan)
+
+    def at(self, i):
+        if not self.eod_only[i] or self.dc[i] < 1:
+            return None
+        self.day.side_long, self.day.side_short = self.side_long, self.side_short
+        return self.day.at(int(self.dc[i]))
+
+    def atr_at(self, i):
+        return self.day.atr_at(int(self.dc[i])) if self.dc[i] >= 0 else super().atr_at(i)
+
+    def atr_n(self, n):
+        return self._map(self.day.atr_n(n))
+
+    def atr_avg(self, n, m):
+        return self._map(self.day.atr_avg(n, m))
+
+    def ma(self, kind, n):
+        return self._map(self.day.ma(kind, n))
+
+    def cloud_level(self, j, long_):
+        return self.day.cloud_level(int(self.dc[j]), long_) if self.dc[j] >= 0 else np.nan
+
+    def cloud_stop(self, j, long_, stage=2):
+        return self.day.cloud_stop(int(self.dc[j]), long_, stage) if j >= 0 and self.dc[j] >= 0 else np.nan
 
 
 _AI_CANDS = {}           # v1.7: (sembol, veri, pencere, engine sürümü) → Pattern breakout adayları

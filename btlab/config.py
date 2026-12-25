@@ -96,7 +96,8 @@ ICHI_PRESET = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": 
                "20/60/120": "20 / 60 / 120", "custom": "Custom"}
 CT_LOOKBACKS = {"paper": "Ensemble 5 · 10 · 20 · 30 · 60 · 90 · 150 · 250 · 360 (paper)",
                 **{str(k): f"{k} days only" for k in (5, 10, 20, 30, 60, 90, 150, 250, 360)}}
-CLOUD_TF = {"15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "4h": "4 hours", "1d": "1 day"}
+CLOUD_TF = {"4h1d": "4 hours + 1 day together — one position each (crypto)",
+            "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "4h": "4 hours", "1d": "1 day"}
 CLOUD_MODE = {"any": "Any side — the close leaves the cloud after being inside (direction = the side it leaves)",
               "through": "Through only — enters on one side, leaves on the other"}
 CLOUD_EXIT = {"kijun": "Close beyond the Kijun (trailing, only moved in the trade's favour)",
@@ -190,11 +191,18 @@ PARAM_SPEC = {
            _n("close_pos", "Breakout close · position in the day's range ≥ (0 = off)", 0.0, 1.0, 0.05, 0.0,
               help="Fresh breakouts on the signal day only: 0.5 = the close sits in the upper half of the candle.")],
     "cloud_bo": [          # v1.6: sahibin stratejisi — Senkou A / B bulutuna giriş, bir yana kırılım (gün içi mumlar)
-        _c("tf", "Entry candles", CLOUD_TF, "4h",
+        _c("tf", "Entry candles", CLOUD_TF, "4h1d",
            help="Candles that build the cloud and trigger entries and exits. Crypto from Bitstamp (since 2011), else "
-                "Binance; Yahoo only as the last fallback (15 / 30 minutes about 60 days, 1 hour about 2 years)."),
+                "Binance; Yahoo only as the last fallback (15 / 30 minutes about 60 days, 1 hour about 2 years). "
+                "4 hours + 1 day: both clouds trade side by side and can be open at the same time."),
+        _n("size_1d", "Size of a 1-day trade (% of the account)", 1.0, 100.0, 5.0, 70.0, show=[("tf", ("4h1d",))],
+           help="v2.7: with the model 'Equal split' this is the share of the account (with several coins: of the coin's "
+                "share). Other models multiply their own size by it. 1 day + 4 hours ≤ 100 = no leverage."),
+        _n("size_4h", "Size of a 4-hour trade (% of the account)", 1.0, 100.0, 5.0, 30.0, show=[("tf", ("4h1d",))]),
         _c("mode", "Breakout", CLOUD_MODE, "any"),
-        _i("min_in", "Min. closes inside the cloud before the breakout", 1, 100, 1, 1),
+        _i("min_in", "Min. closes inside the cloud before the breakout", 0, 100, 1, 0,
+           help="No trade is opened while the price closes inside the cloud. 0 = a candle that jumps through the whole "
+                "cloud counts as a breakout too (v2.7)."),
         _i("stage1", "Stage 1 · part bought when the price enters the cloud (%)", 0, 90, 5, 0,
            help="0 = the whole position on the breakout. E.g. 33: a third when a close comes back into the cloud "
                 "(direction: through to the other side), the rest at the next open after the breakout close; a close "
@@ -1026,7 +1034,7 @@ def nice_val(key, v, strategy=None):
 
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr",
         "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n", "top", "top_sig", "top_adr", "top_sw",
-        "top_days")}                                             # ab "form": v2.3 / v2.4
+        "top_days", "size_1d", "size_4h")}                                             # ab "form": v2.3 / v2.4
 
 
 def cfg_hash(cfg):
