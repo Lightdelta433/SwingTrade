@@ -512,7 +512,19 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.1)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.2)
+- v2.2 (owner — "scan the whole US market"): universe `us_all` (`btlab/usmarket.py`), only for `C.TRADERS`. Stock list = Nasdaq
+  Trader `nasdaqtraded.txt` (`parse_traded`: common stocks + ADRs on NYSE / Nasdaq / NYSE American) + former index members;
+  prices = pack on branch `btlab-us` (`us_meta.json`, `us_NN.npz` < 50 MB), written only by `.github/workflows/btlab-us.yml` /
+  `tools/fetch_us_market.py` (Saturdays, manual, or push to `btlab-us-fetch`); keeps stocks with ≥ `MIN_DV` 5M $ once.
+  `PackSource` / `Frames` read it via memmap (never build a dict of all DataFrames). `sim.run` swaps the source itself, tests:
+  `BTLAB_US_PACK` = folder. Membership = price and dollar volume of that day (`uni["liq"]`): growth rank only among those stocks
+  (`traders._thr_market`, float32). `BIG` = 1200 stocks: generators not cached, breadth from every k-th stock, calendar = SPY.
+  Delisted stocks are missing (survivorship bias) — say so with every result.
+- Memory (v2.2): the live app restarted after ~17 runs in a row and lost the runs kept only on the server. Cause most likely
+  `_GEN_CACHE` (now also limited by `_GEN_ROWS`) and one `st.cache_data` copy per ticker list; prices now live once in
+  `_price_box` (`_boxed`: per symbol, only missing ones are fetched). `_trader_candles` counts the funnel per day (`funnel_days`).
+  Russell 2000: iShares moved the holdings file (`latest-holdings.csv`), the old link only returns the product page.
 - v2.1 (owner — "LULU": a breakout bought two days before earnings lost 6.8 R): `btlab/earnings.py` — report dates from SEC
   8-K item 2.02 (`EarningsSource`: SEC → Yahoo; tests: `BTLAB_EARN` file), loaded per symbol with signals and only while a rule
   is active (`earnings.active`); code `a` = filed ≥ 15:55 New York → reaction next day, else same day. `attach(G, reports)` sets

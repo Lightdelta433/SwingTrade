@@ -1,4 +1,36 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.1
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.2
+
+## Neu in Backtest Lab v2.2 (Deutsch) — ganzer US-Aktienmarkt als Universum, weniger Arbeitsspeicher
+
+**Dateien:** `btlab/usmarket.py` (neu), `tools/fetch_us_market.py` (neu), `.github/workflows/btlab-us.yml` (neu),
+`btlab/universe.py`, `config.py`, `sim.py`, `traders.py`, `chartdata.py`, `__init__.py`, `backtest_app.py`, `tools/codemap.py`.
+
+- **Universum „Whole US market (S&P 500 + Nasdaq + Russell 2000)“** für die Qullamaggie- und Luk-Strategien: alle Stammaktien
+  und ADRs an NYSE, Nasdaq und NYSE American (5.581 am 24.12.2026), dazu frühere Indexmitglieder. 4.712 davon hatten je
+  mindestens 5 Mio. $ Tagesumsatz und sind enthalten.
+- **Zugehörigkeit je Tag:** Es zählen Preis und Dollar-Umsatz des jeweiligen Tages, keine heutige Indexliste. Der Growth rank
+  vergleicht nur Aktien, die an diesem Tag handelbar waren.
+- **Kurse** kommen aus einem Paket (Branch `btlab-us`), das eine GitHub Action jeden Samstag neu schreibt. Die App lädt es
+  einmal und liest es von der Festplatte. Ein 10-Jahres-Lauf brauchte im Test 45 Sekunden und 430 MB.
+- **Grenze:** Aktien, die heute nicht mehr notiert sind, fehlen (auch 138 frühere Indexmitglieder) — Ergebnisse sehen besser
+  aus, als sie waren.
+- **Weniger Speicher:** Kurse liegen nur noch einmal im Speicher; bei einer neuen Einstellung werden nur fehlende Aktien
+  geladen. Vorher startete die App nach vielen Läufen neu und verlor Läufe, die nur auf dem Server lagen.
+- **Russell 2000:** neue Adresse der iShares-Liste, die alte bleibt als Ersatz.
+
+**Test** (10 Jahre bis 24.12.2026, Tageskerzen, Kosten 0,15 % je Seite, alle Signale; PF = Profit Factor):
+
+| Regeln | Trades | PF | 2016–19 / 2020–21 / 2022–24 / 2025–26 |
+|---|---|---|---|
+| Breakout mit den S&P-Einstellungen (Rang 20, ADR 3, Ziel 8 %) | 1.660 | 0,93 | 0,85 / 1,14 / 0,71 / 1,03 |
+| … nur ab 100 Mio. $ Umsatz am Tag | 464 | 1,09 | 0,73 / 1,23 / 0,73 / 1,40 |
+| … nur die besten 5 % beim Wachstum | 490 | 0,78 | 0,76 / 0,77 / 0,77 / 0,85 |
+| Startversion Qullamaggie · Breakout | 1.956 | 0,88 | 0,93 / 1,06 / 0,61 / 0,94 |
+| Startversion Qullamaggie · Earnings gap (EP) | 845 | 1,09 | 1,23 / 0,80 / 1,07 / 1,20 |
+| Startversion Martin Luk · Pullback long | 4.905 | 0,94 | 0,82 / 1,26 / 0,85 / 0,88 |
+
+Der Breakout, der auf dem S&P 500 mit denselben Einstellungen PF 1,71 hatte, verdient auf dem ganzen Markt nichts.
+Auch die Earnings-gap-Strategie blieb im Konto-Modell (Risiko 0,5–4 %) mit −0,1 bis −2,3 % im Jahr im Minus.
 
 ## Neu in Backtest Lab v2.1 (Deutsch) — Bilanz-Regeln, Gewinnmitnahme nach ADR, Gewinnsicherung, Basis im Chart
 

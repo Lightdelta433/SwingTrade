@@ -30,6 +30,8 @@ from .data import TF_LABEL, TF_SEC, IntradaySource, calendar, fingerprint
 WARMUP_DAYS = 460          # SMA200, 250 günlük kanal, Pattern breakout'un 252 mumluk penceresi
 _GEN_CACHE = {}            # sinyal motoru önbelleği: yalnız filtre / çıkış değişirse sinyaller yeniden hesaplanmaz
 _GEN_MAX = 1500
+_GEN_ROWS = 2_200_000     # v2.2: ~105 Bytes je Zeile → höchstens rund 230 MB (volle 1500 haben die Cloud-App neu gestartet)
+BIG = 1200                 # v2.2: ab so vielen Aktien Signale nicht im Speicher halten
 _GEN_BIG = 2               # v1.6: gün içi generator'lar büyük (15 dk × 10 yıl ≈ 350 bin mum) — en fazla 2 tanesi önbellekte
 
 
@@ -116,8 +118,10 @@ def _prewarm(key, cfg, data, have, start, ctx, ctx_tag, workers, prog=None, budg
     return len(jobs) - done
 
 
-def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
+def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag, keep=True):
     """Aynı strateji + parametre + veri → aynı sinyaller (önbellekten). Anahtar veriyi de içerir (tarih aralığı, son kapanış)."""
+    if not keep:
+        return stg.make(key, df, sym, P, direction, ctx, i0)
     k = _gen_key(key, df, sym, P, direction, i0, ctx_tag)
     g = _GEN_CACHE.get(k)
     if g is None and key != "ai":                # v1.7: Festplatten-Cache (Pattern breakout cached seine Kandidaten)
@@ -131,6 +135,9 @@ def _gen(key, df, sym, P, direction, ctx, i0, ctx_tag):
             _GEN_CACHE.pop(big[0])
         if len(_GEN_CACHE) >= _GEN_MAX:
             _GEN_CACHE.pop(next(iter(_GEN_CACHE)))
+        rows = sum(gg.n for gg in _GEN_CACHE.values() if gg.n <= 20000) + g.n
+        while rows > _GEN_ROWS and _GEN_CACHE and g.n <= 20000:       # älteste zuerst (Läufe mit anderen Einstellungen)
+            rows -= _GEN_CACHE.pop(next(iter(_GEN_CACHE))).n
         _GEN_CACHE[k] = g
     return g
 
@@ -173,6 +180,12 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     prog = progress or _noop
     cfg = C.normalize(cfg)
     key = cfg["strategy"]
+    if cfg["universe"] == "us_all":                              # v2.2: eigenes Kurspaket (Aktien + Index, gleicher Stand)
+        if key not in stg.TRADERS:
+            raise ValueError("The whole US market works only with the Qullamaggie and Martin Luk strategies — they filter by "
+                             "price and dollar volume every day")
+        from . import usmarket as um
+        source = um.PackSource(lambda f, s: prog(0.02 * f, s))
     end = pd.Timestamp(source.last_date()).normalize()
     start = end - pd.DateOffset(years=int(cfg["years"]))
     prog(0.02, "Universe")
@@ -201,7 +214,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         raise RuntimeError(f"No price data for the market index {idx_sym}")
     vix_df = None if crypto else data.get("^VIX")
     qqq_df = data.get("QQQ") if key == "ai" else None
-    have = [t for t in tickers if t in data and len(data[t]) > 60]
+    n_bars = getattr(data, "bars", None) or (lambda t: len(data[t]))
+    have = [t for t in tickers if t in data and n_bars(t) > 60]
+    big = len(have) > BIG
     intra, isrc, no_intra = None, None, []
     have_all, scan, funnel = list(have), None, {}
     members = uni.get("members")
@@ -209,7 +224,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         from . import traders as trd
         prog(0.24 if tf != "1d" else 0.40, f"Scan: growth rank of {len(have)} stocks for every day")
         scan = trd.scan_ctx(data, have, members, cfg["params"], idx_df if crypto else data.get("QQQ"),
-                            weak=key == "ml_pullshort")
+                            weak=key == "ml_pullshort", liq=bool(uni.get("liq")))
     if trd_on and tf != "1d" and have:                           # nur Aktien laden, die im Scan ein Setup hatten
         isrc = intraday if intraday is not None else IntradaySource()
         intra, no_intra, start, funnel = _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypto,
@@ -231,7 +246,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
             raise RuntimeError(f"No {TF_LABEL[tf]} candles for {', '.join(no_intra[:6])} — no data source answered")
     closes = None
     if len(have_all) >= 20 and (trd_on or len(have) >= 20):
-        closes = pd.DataFrame({t: data[t]["Close"] for t in (have_all if trd_on else have)}).reindex(idx_df.index).ffill(limit=5)
+        cl_ = have_all if trd_on else have
+        cl_ = cl_[::max(1, len(cl_) // 600)] if big else cl_       # v2.2: Marktbreite aus jeder k-ten Aktie (alphabetisch)
+        closes = pd.DataFrame({t: data[t]["Close"] for t in cl_}).reindex(idx_df.index).ffill(limit=5)
     vix3m_df = data.get("^VIX3M") if need3m else None
     market = flt.Market(idx_df, vix_df, closes, crypto, qqq_df if key == "ai" else None, p=fl, vix3m_df=vix3m_df)
     ctx = {"ai_regime": market.ai_regime}
@@ -244,7 +261,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         from . import paper as pap
         vxc, vx_tag = pap.vix_ctx(data)
         ctx.update(vxc)
-    cal = calendar({s_: data[s_] for s_ in have}, start, end)
+    cal = pd.DatetimeIndex([]) if big else calendar({s_: data[s_] for s_ in have}, start, end)
     if not len(cal):
         cal = idx_df.index[(idx_df.index >= start) & (idx_df.index <= end)]
     hold_start = end + pd.Timedelta(days=1)
@@ -292,7 +309,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
             sig = _realized_vol(df, vt_n, ann_v) if vol_model else None
         for Pv in stg.variants(key, P):                        # v1.5: ensemble = her lookback ayrı alt pozisyon
             try:
-                G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+                G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag, keep=not big)
             except Exception:
                 continue
             if er_on:                                          # v2.1
@@ -454,7 +471,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                    "dev_end": str(dev_end.date()),
                    "holdout_start": str(hold_start.date()) if cfg["holdout"] else "", "holdout_pct": cfg["holdout"]},
         "data": {"source": source.name if intra is None else f"{source.name} + {isrc.label()} {tf}",
-                 "fingerprint": fingerprint(data), "symbols": len(data), "timeframe": tf,
+                 "fingerprint": data.tag() if hasattr(data, "tag") else fingerprint(data), "symbols": len(data), "timeframe": tf,
                  "prices": ("Yahoo daily candles, auto_adjust=False (split-adjusted close, like Pulse)" if intra is None
                             else f"{TF_LABEL[tf]} candles from {isrc.label()} for signals, entries and exits (UTC, "
                                  "time = candle open); Yahoo daily candles for the market regime, volatility and the "
@@ -495,7 +512,7 @@ def _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypt
     (Yahoo: 5–30 Minuten rund 60 Tage, 1 / 4 Stunden rund 2 Jahre) → (intra, fehlend, start, Scan-Zählung)."""
     from .data import YH_DAYS
     s0 = start if crypto else max(start, end - pd.Timedelta(days=YH_DAYS.get(tf, 59)))
-    want, gens = [], {}
+    want, days = [], {}                                        # v2.2: Trichter je Tag statt aller Generatoren im Speicher
     for k, t in enumerate(have):
         if k % 25 == 0:
             prog(0.25, f"Scan {k} / {len(have)}")
@@ -504,8 +521,10 @@ def _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypt
             G = stg.make(key, data[t], t, P, cfg["direction"], {"scan": scan}, 0)
         except Exception:
             continue
-        gens[t] = G
         mk = _member_mask(members, t, G.F.idx)
+        d_ = G.F.idx.to_numpy("datetime64[D]").astype("int64")
+        for nm, ix in G.funnel_days(mk).items():
+            np.add.at(days.setdefault(nm, np.zeros(40000, "int32")), d_[ix], 1)
         if any(G.F.idx[i] >= s0 and (mk is None or mk[i - 1]) for i in G.days_needed()):
             want.append(t)
     prog(0.27, f"{TF_LABEL[tf].capitalize()} candles for {len(want)} stocks with a setup")
@@ -517,12 +536,10 @@ def _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypt
         start = max(start, min(df.index[0] for df in intra.values()).normalize())
     else:
         start = s0
-    funnel = {}
     hold = float(cfg["holdout"] or 0) / 100.0
     dev_end = end - (end - start) * hold if hold else end
-    for t, G in gens.items():
-        for nm, k_ in G.funnel(start, dev_end, _member_mask(members, t, G.F.idx)):
-            funnel[nm] = funnel.get(nm, 0) + k_
+    a_, b_ = (int(pd.Timestamp(x).to_datetime64().astype("datetime64[D]").astype("int64")) for x in (start, dev_end))
+    funnel = {nm: int(v[a_:b_ + 1].sum()) for nm, v in days.items()}
     return intra, missing, start, funnel
 
 

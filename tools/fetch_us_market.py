@@ -18,7 +18,7 @@ from btlab import data as D              # noqa: E402
 from btlab import universe as U          # noqa: E402
 from btlab import usmarket as M          # noqa: E402
 
-EXTRA = ["SPY", "QQQ", "IWM", "^VIX", "^VIX3M"]
+EXTRA = list(M.INDEX)
 
 
 def main():

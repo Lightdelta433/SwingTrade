@@ -3,6 +3,8 @@ survivorship-bias uyarısı.
 
   sp500 / ndx100  Wikipedia: güncel liste + değişiklik tablosu → tarihsel üyelik (yaklaşık; son 10 yılda neredeyse tam)
   r2000           iShares IWM pozisyon listesi (yalnız güncel liste → survivorship bias)
+  us_all          v2.2: NYSE + Nasdaq + NYSE American'da işlem gören tüm hisseler (btlab/usmarket.py, "btlab-us" dalı);
+                  bir günün evreni o günkü dolar hacminden — bugünkü endeks listesinden değil
   pulse175        Pulse'un 175 ABD hissesi (güncel liste → survivorship bias)
   btc / crypto    Yahoo kripto sembolleri
   custom          kullanıcının listesi
@@ -24,7 +26,7 @@ PULSE175 = tuple(
 SECTORS = tuple("XLB,XLE,XLF,XLI,XLK,XLP,XLU,XLV,XLY,XLRE,XLC,XBI,KBE,KRE,KCE,KIE,XHB,XME,XOP,XES,XRT,XSD,XAR,XPH,XHE,"
                 "XHS,XSW,XTN,XTL".split(","))
 CRYPTO = ("BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "BNB-USD")
-INDEX_FOR = {"sp500": "SPY", "ndx100": "QQQ", "r2000": "IWM", "pulse175": "SPY", "btc": "BTC-USD",
+INDEX_FOR = {"sp500": "SPY", "us_all": "SPY", "ndx100": "QQQ", "r2000": "IWM", "pulse175": "SPY", "btc": "BTC-USD",
              "crypto": "BTC-USD", "custom": "SPY", "etf3": "SPY", "qqq": "QQQ", "sectors": "SPY"}
 WIKI = {
     "sp500": ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
@@ -32,7 +34,8 @@ WIKI = {
     "ndx100": ("https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies",
                "https://en.wikipedia.org/wiki/Historical_components_of_the_Nasdaq-100"),
 }
-IWM_CSV = ("https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/1467271812596.ajax"
+IWM_CSV = ("https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/latest-holdings.csv",      # v2.2: neue Adresse
+           "https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/1467271812596.ajax"
            "?fileType=csv&fileName=IWM_holdings&dataType=fund")
 UA = {"User-Agent": "Mozilla/5.0 (compatible; PulseBacktestLab/1.0)"}
 _CACHE = {}
@@ -121,6 +124,20 @@ def parse_iwm(text):
     return out
 
 
+def _iwm():
+    """iShares hat den Link geändert; die alte Adresse liefert nur noch die Produktseite. Beide versuchen."""
+    err = None
+    for u in IWM_CSV:
+        try:
+            t = parse_iwm(_get(u))
+            if len(t) > 1000:
+                return t
+            err = RuntimeError(f"only {len(t)} rows")
+        except Exception as ex:
+            err = ex
+    raise err or RuntimeError("no answer")
+
+
 def offline_lists(key):
     """v1.7: S&P-500- / Nasdaq-100-Listen ohne Netz — aus der Datei in BTLAB_UNIVERSE (universe.json der Action
     .github/workflows/btlab-data.yml: {"sp500": {"cur": [...], "chg": [[datum, added, removed], ...]}, "asof": ...}).
@@ -157,6 +174,20 @@ def resolve(key, start, end, tickers=None, fetch=True):
     st, en_ = pd.Timestamp(start), pd.Timestamp(end)
     info = {"key": key, "name": UNIVERSES.get(key, key), "members": None, "pit": False,
             "asof": pd.Timestamp.today().strftime("%Y-%m-%d"), "index": INDEX_FOR.get(key, "SPY"), "error": ""}
+    if key == "us_all":                    # v2.2: ganzer US-Markt aus dem Kurspaket — kein Ersatz-Universum bei Fehlern
+        from . import usmarket as um
+        m = um.pack().meta
+        tick = [s for s, _, _ in m["syms"] if s not in um.INDEX]
+        lost = len(m.get("missing_former") or [])
+        info.update(tickers=tick, liq=True, asof=m.get("asof", ""), built=m.get("built", ""),
+                    source=(f"Nasdaq Trader list: {m.get('listed', 0):,} common stocks and ADRs on NYSE, Nasdaq and NYSE American; "
+                            f"{len(tick):,} of them ever traded ≥ {m.get('min_dv', 5e6) / 1e6:g}M $ a day (prices: Yahoo, "
+                            f"{m.get('asof', '')})"),
+                    survivorship=("Who belongs to the market on a day is decided by that day's price and dollar volume, not by "
+                                  "today's index lists. But stocks that are no longer listed today (bankrupt, taken over) are "
+                                  f"missing at Yahoo{f' — among them {lost} former index members' if lost else ''}: results "
+                                  "look better than reality, most of all for small stocks."))
+        return _done(info)
     if key in WIKI:
         try:
             off = None if fetch else offline_lists(key)          # v1.7: Liste aus universe.json (Daten-Action)
@@ -187,7 +218,7 @@ def resolve(key, start, end, tickers=None, fetch=True):
         try:
             if not fetch:
                 raise RuntimeError("offline")
-            tick = _cached("r2000", lambda: parse_iwm(_get(IWM_CSV)))
+            tick = _cached("r2000", _iwm)
             info.update(tickers=tick, source="iShares IWM holdings (current)",
                         survivorship="Current Russell 2000 list only — stocks that left the index or were delisted "
                                      "are missing (survivorship bias: results look better than reality).")

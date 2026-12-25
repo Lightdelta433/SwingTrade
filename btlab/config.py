@@ -59,6 +59,7 @@ STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "lo
 
 UNIVERSES = {
     "sp500": "S&P 500",
+    "us_all": "Whole US market (S&P 500 + Nasdaq + Russell 2000)",
     "ndx100": "Nasdaq-100",
     "r2000": "Russell 2000",
     "pulse175": "Pulse 175 (US large caps)",

@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import threading
+import time
 
 import pandas as pd
 import streamlit as st
@@ -19,7 +20,8 @@ import streamlit.components.v1 as components
 
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
-_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.universe", "btlab.earnings", "btlab.exits", "btlab.metrics", "btlab.regime",
+_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.usmarket", "btlab.universe", "btlab.earnings",
+               "btlab.exits", "btlab.metrics", "btlab.regime",
                "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
                "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
@@ -182,16 +184,54 @@ def local_copy_box():
             st.error(f"Copy stopped: {e}")
 
 
-@st.cache_data(ttl=6 * 3600, max_entries=3, show_spinner=False)   # Speicher der Cloud-App (1 GB) schonen
-def _yahoo(tickers, start, end):
-    return D.YahooSource().load(list(tickers), start, end)
+@st.cache_resource
+def _price_box():
+    """v2.2: ein gemeinsamer Kursspeicher statt mehrerer Kopien je Aktienliste (st.cache_data legte für jede neue Liste alles
+    noch einmal ab — nach vielen Läufen war der Speicher der Cloud-App voll, sie startete neu und verlor die Läufe)."""
+    return {"lock": threading.RLock(), "1d": None, "intra": None}
+
+
+BOX_TTL, BOX_MAX = 6 * 3600, 1000
+
+
+def _boxed(slot, tag, tickers, start, end, fetch):
+    """Kurse je Aktie aus dem Speicher; nur fehlende werden geladen. Ein Slot hält genau einen Stand (tag, Ende)."""
+    st_, box = pd.Timestamp(start), _price_box()
+    with box["lock"]:
+        b = box[slot]
+        fits = b is not None and b["tag"] == (tag, str(end)) and time.time() - b["t"] < BOX_TTL
+        if fits and st_ < b["start"]:
+            fits = False
+        if not fits and b is not None and len(tickers) < 20 and time.time() - b["t"] < BOX_TTL:
+            return fetch(list(tickers), start, end)            # einzelner Chart mit anderem Zeitraum: Speicher behalten
+        if not fits:
+            b = box[slot] = {"tag": (tag, str(end)), "t": time.time(), "start": st_, "d": {}, "none": set(), "used": {}}
+        miss = [t for t in tickers if t not in b["d"] and t not in b["none"]]
+        if miss:
+            got, used = fetch(miss, b["start"], end)
+            b["d"].update(got)
+            b["used"].update(used)
+            b["none"].update(t for t in miss if t not in got)
+            keep = set(tickers)
+            for t in [t for t in b["d"] if t not in keep][:max(0, len(b["d"]) - BOX_MAX)]:
+                b["d"].pop(t)
+        out = {}
+        for t in tickers:
+            df = b["d"].get(t)
+            if df is not None:
+                df = df if st_ <= b["start"] else df[df.index >= st_]
+                if len(df):
+                    out[t] = df
+        return out, {t: b["used"][t] for t in tickers if t in b["used"]}
 
 
 class CachedYahoo(D.YahooSource):
     def load(self, tickers, start, end, progress=None):
         if progress:
             progress(0.1, f"Prices for {len(tickers)} symbols (Yahoo)")
-        out = _yahoo(tuple(sorted(set(tickers))), str(pd.Timestamp(start).date()), str(pd.Timestamp(end).date()))
+        ask = sorted(set(tickers))
+        out, _ = _boxed("1d", "1d", ask, pd.Timestamp(start).normalize(), pd.Timestamp(end).date(),
+                        lambda t, a, b: (D.YahooSource().load(t, a, b), {}))
         if progress:
             progress(1.0, f"Prices loaded ({len(out)} symbols)")
         return out
@@ -204,7 +244,6 @@ def get_source():
     return CachedYahoo()
 
 
-@st.cache_data(ttl=6 * 3600, max_entries=3, show_spinner=False)   # 15 dk × 10 yıl ≈ 350 bin mum — az sayıda tut
 def _intraday(tickers, start, end, tf):
     src = D.IntradaySource()
     return src.load(list(tickers), start, end, tf), dict(src.used)
@@ -221,8 +260,8 @@ class CachedIntraday:
         if progress:
             progress(0.05, f"{D.TF_LABEL.get(tf, tf).capitalize()} candles for {len(tickers)} symbol(s) — the first "
                            "download can take a minute")
-        out, used = _intraday(tuple(sorted(set(tickers))), str(pd.Timestamp(start).normalize().date()),
-                              str(pd.Timestamp(end).date()), tf)
+        out, used = _boxed("intra", tf, sorted(set(tickers)), pd.Timestamp(start).normalize(), pd.Timestamp(end).date(),
+                           lambda t, a, b: _intraday(t, a, b, tf))
         self.used.update(used)
         if progress:
             progress(1.0, f"Candles loaded ({', '.join(f'{k}: {v}' for k, v in used.items()) or 'none'})")
@@ -495,6 +534,15 @@ def form(ledger):
                 st.warning(f"{n_ch} changes against the parent — the comparison will not show which change "
                            "did what:\n\n" + "\n".join("• " + C.describe(*x, cfg["strategy"]) for x in dd))
                 ok_run = st.checkbox("Run anyway (marked as not comparable)", key=f"w_force_{fv}")
+        if cfg["universe"] == "us_all":                      # v2.2
+            if cfg["strategy"] not in C.TRADERS:
+                st.error("The whole US market works only with the Qullamaggie and Martin Luk strategies — they filter by price "
+                         "and dollar volume every day. Pick one of them or another universe.")
+                ok_run = False
+            else:
+                st.caption("🇺🇸 Every common stock on NYSE, Nasdaq and NYSE American that trades enough on that day (Min. dollar "
+                           "volume). Growth rank is among those stocks. Prices come from a file that GitHub refreshes every "
+                           "Saturday (history since 2015). Delisted stocks are missing, so results look better than reality.")
         if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
             st.caption("⏱ Pattern breakout checks every candidate day with the full pattern engine — on a large "
                        "universe the first run can take 20–60 minutes. Later runs with only filter or exit changes reuse it.")
@@ -818,7 +866,8 @@ def show_result(res):
     for w_ in rec.get("warnings") or []:
         b += badge(False, w_, warn=True)
     st.markdown(f'<div class="bt-card">{b}<div class="bt-mut" style="margin-top:6px">Universe: {u.get("source", "")} · '
-                f'{"point-in-time membership" if u.get("pit") else "current list only"}. {u.get("survivorship", "")}'
+                f'{"point-in-time membership" if u.get("pit") else "membership by the volume of each day" if u.get("liq") else "current list only"}. '
+                f'{u.get("survivorship", "")}'
                 f'{(" · ⚠ " + u["error"]) if u.get("error") else ""}</div></div>', unsafe_allow_html=True)
     if rec.get("change"):
         v = rec.get("verdict", "")

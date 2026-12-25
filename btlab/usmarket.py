@@ -8,7 +8,7 @@ Die App lädt das Paket einmal, entpackt es auf die Festplatte und liest es per 
 
 Wer an einem Tag zum Markt gehört, entscheidet der Umsatz DIESES Tages (Preis, Dollar-Umsatz) — nicht eine heutige
 Indexliste. Es fehlt nur, was heute nicht mehr notiert ist (Survivorship Bias, im Lauf vermerkt)."""
-import io
+import hashlib
 import json
 import os
 import re
@@ -22,6 +22,7 @@ import pandas as pd
 LIST_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 PACK_URL = "https://raw.githubusercontent.com/Lightdelta433/SwingTrade/btlab-us/"
 COLS = ("Open", "High", "Low", "Close", "Volume")
+INDEX = ("SPY", "QQQ", "IWM", "^VIX", "^VIX3M")
 MIN_DV = 5e6                    # ins Paket kommt, wer je einen 20-Tage-Umsatz ≥ 5 Mio. $ hatte (Start-Scan: 10 Mio. $)
 EXCH = {"N": "NYSE", "Q": "Nasdaq", "A": "NYSE American"}
 _NOT = re.compile(r"warrant|\bright(s)?\b|(?<!common )\bunit(s)?\b|preferred|preference|\bnotes?\b|debenture|\bbonds?\b|subordinated|"
@@ -140,6 +141,12 @@ class Frames:
     def get(self, t, default=None):
         return self[t] if t in self else default
 
+    def __bool__(self):
+        return bool(len(self))
+
+    def tag(self):
+        return hashlib.sha1(f"{self.p.meta.get('built')}|{self.p.meta.get('rows')}|{self.a}|{self.b}".encode()).hexdigest()[:12]
+
     def bars(self, t):
         return len(self.x[t]) if t in self.x else self.p.span(t, self.a, self.b)[1]
 
@@ -192,9 +199,15 @@ def pack(progress=None, max_age=12 * 3600):
             p = Pack(loc)
         else:
             import requests
-            r = requests.get(PACK_URL + "us_meta.json", timeout=40)
-            r.raise_for_status()
-            meta = r.json()
+            try:
+                r = requests.get(PACK_URL + "us_meta.json", timeout=40)
+                r.raise_for_status()
+                meta = r.json()
+            except Exception as ex:
+                if hit is not None and not loc:                        # GitHub gerade nicht erreichbar → letzter Stand
+                    return hit
+                raise RuntimeError("The US market price file on GitHub did not answer "
+                                   f"({type(ex).__name__}) — try again later or use the S&P 500") from ex
             base = os.path.join(tempfile.gettempdir(), "btlab_us")
             path = os.path.join(base, re.sub(r"[^0-9A-Za-z]", "", str(meta.get("built") or meta.get("asof"))))
             if hit is not None and hit.path == path:
@@ -202,7 +215,7 @@ def pack(progress=None, max_age=12 * 3600):
                 return hit
             if not os.path.exists(os.path.join(path, "us_x.f32")):
                 import shutil
-                shutil.rmtree(base, ignore_errors=True)                # alter Stand weg
+                shutil.rmtree(base, ignore_errors=True)                # alter Stand / abgebrochener Download weg
                 os.makedirs(path)
                 for k, q in enumerate(meta["parts"]):
                     if progress:

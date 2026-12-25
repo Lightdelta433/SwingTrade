@@ -332,6 +332,9 @@ def build(rec, sym, trades, source, intraday=None):
     start = end - pd.DateOffset(years=int(cfg["years"]))
     warm = start - pd.Timedelta(days=sim.warm_days(key))
     idx_sym = "BTC-USD" if crypto else (uni.get("index") or "SPY")
+    if cfg["universe"] == "us_all":                    # v2.2: gleiche Kurse wie im Lauf
+        from . import usmarket as um
+        source = um.PackSource()
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or key in stg.TRADERS else []) + \
         (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])
     data = source.load(list(dict.fromkeys([sym] + extra)), warm, end)

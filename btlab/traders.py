@@ -65,7 +65,35 @@ def growth(c, l, n):
     return c / pd.Series(l).rolling(n, min_periods=n).min().to_numpy(float)
 
 
-def scan_ctx(data, have, members, P, mkt_df, weak=False):
+def _thr_market(data, have, P, n, q, cal):
+    """v2.2 (ganzer US-Markt): Rang-Schwelle je Tag unter den Aktien, die an diesem Tag Preis und Dollar-Umsatz des Scans
+    erfüllen. Matrix in float32 (Tage × Aktien), damit mehrere tausend Aktien in den Speicher der App passen."""
+    m = np.full((len(cal), len(have)), np.nan, "float32")
+    days = cal.to_numpy()
+    lo, dv = float(P.get("px_min", 0) or 0), float(P.get("dv_min", 0) or 0) * 1e6
+    for k, t in enumerate(have):
+        df = data[t]
+        c = df["Close"].to_numpy(float)
+        if len(c) < n:
+            continue
+        with np.errstate(divide="ignore", invalid="ignore"):
+            g = growth(c, df["Low"].to_numpy(float), n)
+            ok = (c >= lo) & (Daily.roll(c * df["Volume"].to_numpy(float), 20, "mean") >= dv)
+        d = df.index.to_numpy()
+        i = np.minimum(np.searchsorted(days, d), len(days) - 1)
+        hit = days[i] == d                                               # Tage, die der Index nicht kennt → weg
+        m[i[hit], k] = np.where(ok, g, np.nan)[hit]
+    cnt = np.isfinite(m).sum(axis=1)
+    m.sort(axis=1)                                                       # NaN ans Ende
+    pos = q * np.maximum(cnt - 1, 0)
+    a = np.floor(pos).astype(int)
+    b = np.minimum(a + 1, np.maximum(cnt - 1, 0))
+    r = np.arange(len(cal))
+    x, y = m[r, a].astype(float), m[r, b].astype(float)
+    return pd.Series(np.where(cnt >= MIN_RANK, x + (y - x) * (pos - a), np.nan), index=cal).astype("float32")
+
+
+def scan_ctx(data, have, members, P, mkt_df, weak=False, liq=False):
     """→ {"mkt": Series, "thr": {n: Series float32} | None, "tag": str}. thr = Wachstum, ab dem eine Aktie an diesem Tag
     zu den besten (weak: schlechtesten) rank_top % gehört. Nur Schlusskurse bis zu diesem Tag."""
     out = {"mkt": market_code(mkt_df), "thr": None, "tag": "", "weak": weak}
@@ -73,6 +101,9 @@ def scan_ctx(data, have, members, P, mkt_df, weak=False):
     if x > 0 and len(have) >= MIN_RANK:
         thr = {}
         for n in WINS.get(str(P.get("rank_win", "any")), WINS["any"]):
+            if liq:
+                thr[n] = _thr_market(data, have, P, n, x / 100.0 if weak else 1.0 - x / 100.0, mkt_df.index)
+                continue
             cols = {}
             for t in have:
                 df = data[t]
@@ -302,6 +333,16 @@ class TraderGen(stg._Base):
         out += [(nm, int((m & w).sum())) for nm, m in self.steps]
         if self.key in EVENING:
             out.append(("Setup ready (watchlist)", sum(1 for e in np.flatnonzero(self.pre & w) if self._set(int(e)) is not None)))
+        return out
+
+    def funnel_days(self, member=None):
+        """v2.2: wie funnel, aber je Tag → {Name: Zeilen der Tage}; so muss der Generator nicht im Speicher bleiben."""
+        w = self.valid if member is None else self.valid & member
+        m0 = np.ones(self.F.n, bool) if member is None else member
+        out = {"Stocks in the universe": np.flatnonzero(w)}
+        out.update({nm: np.flatnonzero(m & m0) for nm, m in self.steps})
+        if self.key in EVENING:
+            out["Setup ready (watchlist)"] = np.asarray([e for e in np.flatnonzero(self.pre & m0) if self._set(int(e)) is not None], int)
         return out
 
     def days_needed(self):                                       # vor _slim aufgerufen und danach gespeichert
