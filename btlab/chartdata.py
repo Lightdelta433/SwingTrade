@@ -98,6 +98,50 @@ def _decimals(close):
     return 0 if m >= 2000 else (2 if m >= 20 else (3 if m >= 2 else (4 if m >= 0.2 else 6)))
 
 
+def _cloud_panes(G, P, W, pre=""):
+    """v2.8: MACD / RSI / WaveTrend unter dem Chart, sobald eine Regel der Wolken-Strategie sie benutzt — gleiche Werte
+    wie im Signal (MACD in % des Kurses)."""
+    if getattr(G, "x_rsi", None) is None:
+        return []
+    md, ob, ind, ie = (str(P.get(k, "off")) for k in ("macd", "obos", "ind", "ind_exit"))
+    by, multi, out = (str(P.get("obos_by")) if ob != "off" else ""), ind in ("two3", "all3"), []
+    red, green, grey = "rgba(246,70,93,0.6)", "rgba(46,189,133,0.7)", "rgba(154,163,175,0.45)"
+    if md != "off" or multi or by in ("macd", "any") or ie == "macd":
+        m, sg = G.x_macd / G.c * 100.0, G.x_sig / G.c * 100.0
+        h = W.ser(m - sg, 3)
+        for x in h:
+            if "value" in x:
+                x["color"] = "rgba(46,189,133,0.45)" if x["value"] >= 0 else "rgba(246,70,93,0.45)"
+        ser = [{"id": "cm_h", "name": "Histogram", "type": "histogram", "color": grey, "data": h},
+               {"id": "cm_l", "name": "MACD", "type": "line", "color": COL["sky"], "data": W.ser(m, 3)},
+               {"id": "cm_s", "name": "Signal", "type": "line", "color": COL["coral"], "data": W.ser(sg, 3)}]
+        if by in ("macd", "any") and G.x_mhi is not None:
+            ser += [{"id": "cm_u", "name": "Extreme high", "type": "line", "color": red, "data": W.ser(G.x_mhi, 3)},
+                    {"id": "cm_d", "name": "Extreme low", "type": "line", "color": green, "data": W.ser(G.x_mlo, 3)}]
+        lv = float(P.get("macd_lv", 0.0) or 0.0) if md in ("zero", "zero_signal") else 0.0
+        lev = [{"value": 0.0, "color": grey, "label": ""}]
+        if lv:
+            lev += [{"value": lv, "color": green, "label": "long"}, {"value": -lv, "color": red, "label": "short"}]
+        out.append({"id": "cmacd", "name": f"{pre}MACD {P['macd_f']}/{P['macd_s']}/{P['macd_sg']} in % of the price",
+                    "series": ser, "levels": lev})
+    if ind == "rsi" or multi or by in ("rsi", "any") or ie == "rsi":
+        lev = [{"value": 50.0, "color": grey, "label": ""}]
+        if by in ("rsi", "any") or ie == "rsi":
+            lev += [{"value": float(P["rsi_ob"]), "color": red, "label": "OB"},
+                    {"value": float(P["rsi_os"]), "color": green, "label": "OS"}]
+        out.append({"id": "crsi", "name": f"{pre}RSI {P['rsi_len']}", "levels": lev, "series": [
+            {"id": "cr_l", "name": "RSI", "type": "line", "color": COL["violet"], "data": W.ser(G.x_rsi, 1)}]})
+    if ind == "wt" or multi or by in ("wt", "any") or ie == "wt_ob":
+        lev = [{"value": 0.0, "color": grey, "label": ""}]
+        if by in ("wt", "any") or ie == "wt_ob":
+            lev += [{"value": float(P["wt_ob"]), "color": red, "label": "OB"},
+                    {"value": float(P["wt_os"]), "color": green, "label": "OS"}]
+        out.append({"id": "cwt", "name": f"{pre}WaveTrend 10/21", "levels": lev, "series": [
+            {"id": "cw_1", "name": "WT1", "type": "line", "color": COL["sky"], "data": W.ser(G.x_wt1, 1)},
+            {"id": "cw_2", "name": "WT2", "type": "line", "color": COL["coral"], "data": W.ser(G.x_wt2, 1)}]})
+    return out
+
+
 def _indicators(key, G, P, W, fl, day=None):
     """Stratejiye ve filtrelere göre: fiyat üstü çizgiler, bant dolguları, alt paneller."""
     ov, bands, panes = [], [], []
@@ -147,9 +191,9 @@ def _indicators(key, G, P, W, fl, day=None):
         tag = stg.tv_tag(P) if key == "cloud_bo" else f"{P['tenkan']}/{P['kijun']}/{P['senkou']}"
         tv = key == "cloud_bo"           # v1.6.1: TradingView adları ve renkleri
         line("ten", (f"Conversion Line {P['tenkan']}" if tv else f"Tenkan {P['tenkan']}"), ic["ten"],
-             "#2962FF" if tv else COL["sky"], visible=day is None)
+             "#2962FF" if tv else COL["sky"], visible=not tv)
         line("kij", (f"Base Line {P['kijun']}" if tv else f"Kijun {P['kijun']}"), ic["kij"],
-             "#E05252" if tv else COL["coral"], 2, visible=day is None)
+             "#E05252" if tv else COL["coral"], 2, visible=not tv or str(P.get("exit")).startswith("kijun"))
         line("spa", "Leading Span A" if tv else "Senkou A", ic["spa"], "rgba(46,189,133,0.55)", 1)
         line("spb", (f"Leading Span B {P['senkou']}" if tv else f"Senkou B {P['senkou']}"), ic["spb"],
              "rgba(246,70,93,0.55)", 1)
@@ -159,11 +203,12 @@ def _indicators(key, G, P, W, fl, day=None):
             bands[-1]["name"] = "4-hour cloud"
             line("spa1", "1-day cloud · Leading Span A", day.show_a, "rgba(46,189,133,0.9)", 2)
             line("spb1", "1-day cloud · Leading Span B", day.show_b, "rgba(246,70,93,0.9)", 2)
-            line("kij1", "1-day Base Line", day.ichi["kij"], "#F5B544", 1.5, 0, False)
+            line("kij1", "1-day Base Line", day.ichi["kij"], "#F5B544", 1.5, 0, str(P.get("exit")).startswith("kijun"))
             bands.append({"id": "cloud1", "name": "1-day cloud", "a": "spa1", "b": "spb1",
                           "up": "rgba(46,189,133,0.10)", "dn": "rgba(246,70,93,0.10)"})
         if key == "cloud_bo":            # TradingView'daki gibi Lagging Span (yalnız görüntü — sinyallerde yok)
             line("chikou", f"Lagging Span {P.get('lag', 26)}", ic["chikou"], "rgba(67,160,71,0.85)", 1, 0, False)
+            panes.extend(_cloud_panes(G, P, W, "4-hour " if day is not None else ""))      # v2.8
     elif key == "wavetrend":
         w = G.wts
         line("nw_up", "Upper band (target 2)", w["up"], "rgba(246,70,93,0.8)", 1, 2)

@@ -1,14 +1,38 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.7
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.8
+
+## Neu in Backtest Lab v2.8 (Deutsch) — Cloud breakout: warten, MACD, überkauft / überverkauft
+
+**Dateien:** `btlab/config.py`, `strategies.py`, `exits.py`, `sim.py`, `chartdata.py`, `__init__.py`, `backtest_app.py`.
+
+Alles unter „Strategy parameters“, Standard ist aus. Shorts gelten immer gespiegelt.
+
+- **Wait for N days outside the cloud:** So viele weitere Tagesschlüsse muss der Kurs außerhalb der Wolke bleiben (0–30). Bei 4 Stunden
+  und kleiner zählen Kerzen.
+- **MACD condition:** über der Nulllinie oder einem eigenen Niveau (% des Kurses), über der Signallinie, beides zusammen, frühe Wende
+  (über der Signallinie, noch unter null), frischer Schnitt der Signal- oder Nulllinie (höchstens N Kerzen alt), steigendes Histogramm.
+  Längen frei wählbar (12 / 26 / 9).
+- **Overbought / oversold:** überdehnte Einstiege auslassen, nur nach dem Gegenextrem, beides, oder nur bei starkem Schwung. Gemessen mit
+  RSI, WaveTrend, MACD (höchste / niedrigste 10 % der letzten 250 Kerzen) oder einem der drei. Grenzen frei wählbar.
+- **Entry only if this indicator agrees:** RSI über 50, WaveTrend, 2 von 3, alle 3, SMA200, Volumen. **Wait at most N candles** gibt den
+  Bedingungen Zeit.
+- **Size of a long that comes up from below the cloud:** kleinere Position für Longs, die von unten durch die Wolke kommen.
+- **Exit ideas:** Kursziel aus der Marktstruktur (nächstes Hoch, Spanne, Fibonacci 1,618) und Ausstieg, wenn MACD, WaveTrend oder RSI dreht.
+- **Exits → Partial:** Teilziele jetzt in R, ATR oder %. Fehler behoben: Nach einem Teilverkauf führte bei Cloud breakout ein versteckter
+  Stop von 2 × ATR den Rest; jetzt führt ihn die Wolke.
+- **Chart:** MACD, RSI und WaveTrend erscheinen unter dem Trade-Chart, sobald eine Regel sie benutzt.
 
 ## Neu in Backtest Lab v2.7 (Deutsch) — Kumo-Ausbruch mit 4 Stunden und 1 Tag zusammen
 
 **Dateien:** `btlab/config.py`, `strategies.py`, `exits.py`, `metrics.py`, `sim.py`, `chartdata.py`, `__init__.py`, `backtest_app.py`.
 
-- **Cloud breakout → Entry candles „4 hours + 1 day together“** (Standard, nur Krypto): Beide Wolken handeln nebeneinander, jede mit
+- **Timeframe** steht direkt unter der Strategie (v2.7.1): „1 day only“ (Standard), „4 hours only“ oder „Both“.
+- **Both** (nur Krypto): Beide Wolken handeln nebeneinander, jede mit
   eigener Position. Schluss über der Wolke = Long, darunter = Short, innerhalb wird nichts eröffnet. Das Tagessignal zählt mit dem
   Tagesschluss (00:00 UTC).
 - **Size of a 1-day trade / 4-hour trade:** Anteil am Konto, Vorgabe 70 % und 30 % (Vorschlag, zusammen ohne Hebel).
 - **Min. closes inside the cloud = 0** (neuer Standard): Auch eine Kerze, die durch die ganze Wolke springt, ist ein Ausbruch.
+- **Ausstieg nur über die Wolke** (v2.7.1): Standard ist der Schluss durch die andere Seite der Wolke, dazu der Stop 1 % jenseits
+  der Wolkenlinie. Conversion und Base Line dienen nur noch der Berechnung von Leading Span A.
 - **Chart:** 4-Stunden- und Tageswolke zusammen; der Trade-Name endet auf 4H oder 1D.
 - **Kontorechnung bei Cloud breakout korrigiert:** „Equal split“ zählte am Tag eines Wechsels Long → Short das Kapital doppelt und
   halbierte so Gewinn und Verlust dieses Tages. Jetzt kauft jeder Trade seinen Anteil und hält ihn. Trades bleiben gleich, die Rendite

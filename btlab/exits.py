@@ -87,9 +87,10 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     elif tmode == "pct":
         full, tp1, tp2 = entry * (1 + sgn * float(ex["tgt_pct"]) / 100.0), None, None
     elif tmode == "partial":
-        tp1 = entry + sgn * float(ex["part_r"]) * sd
+        u_ = {"atr": atr_at(14, i), "pct": entry / 100.0}.get(str(ex.get("part_unit", "r")), sd)      # v2.8: R, ATR oder %
+        tp1 = entry + sgn * float(ex["part_r"]) * u_
         frac1 = float(ex["part_pct"]) / 100.0
-        tp2 = entry + sgn * float(ex["part_r2"]) * sd if float(ex["part_r2"]) > 0 else None
+        tp2 = entry + sgn * float(ex["part_r2"]) * u_ if float(ex["part_r2"]) > 0 else None
 
     if tmode == "strategy" and sg.get("full") is not None:     # v1.8: ORB-Ziel (aus plan)
         full = float(sg["full"])
@@ -252,7 +253,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if be == "r" and not be_done and mfe_r >= float(ex.get("be_r", 1.0)):
             stop = better(stop, entry)
             be_done = True
-        if struct and key not in ("donchian2", "ichimoku") and done1 and a > 0:
+        if struct and key not in ("donchian2", "ichimoku", "cloud_bo") and done1 and a > 0:     # v2.8: Wolke führt den Rest selbst
             stop = better(stop, (hh - TRAIL_K * a) if lng else (ll + TRAIL_K * a))
         if trail_on and not struct:
             lvl = None
@@ -378,6 +379,7 @@ WHY_TEXT = {
     "TrendStop": "Close below the trailing channel midpoint — closed at the next open",
     "CloudFail": "Stage 1 failed — close back out of the cloud on the entry side, closed at the next open",
     "CloudExit": "Cloud exit — closed at the next open",
+    "Momentum": "Momentum turned — closed at the next open",      # v2.8
     "Add": "Stage 2 — the rest added at the next open after the breakout close",
     # v1.8
     "Signal": "Signal changed — closed at the next open",
@@ -391,7 +393,7 @@ WHY_TEXT = {
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
-RESUME = ("Reverse", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
+RESUME = ("Reverse", "Momentum", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
           "MaxDays", "Fakeout", "LevelTop", "DoubleTop", "TripleTop", "HeadShoulders")  # v2.3: + Fakeout · v2.4: + Topbildung
 
 
@@ -463,7 +465,8 @@ def why_text(key, why, ex, P=None, long_=True):
         return {"r": f"Take-profit {_g(ex.get('tgt_r'))} R", "atr": f"Take-profit {_g(ex.get('tgt_atr_k'))} × ATR",
                 "pct": f"Take-profit {_g(ex.get('tgt_pct'))} %"}.get(tm, "Take-profit")
     if why in ("TP1", "TP2") and ex.get("target") == "partial":
-        return f"{why} {_g(ex.get('part_r') if why == 'TP1' else ex.get('part_r2'))} R"
+        return (f"{why} {_g(ex.get('part_r') if why == 'TP1' else ex.get('part_r2'))} "
+                + {"atr": "ATR", "pct": "%"}.get(str(ex.get("part_unit", "r")), "R"))
     if why == "Time":
         return f"Time stop ({ex.get('time')} days{', TP1 not reached' if ex.get('time_mode') == 'no_tp1' else ''})"
     if why == "CloudExit" and key == "cloud_bo":

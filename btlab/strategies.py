@@ -52,6 +52,13 @@ def variants(key, P):
     return [P]
 
 
+# v2.8: Einstiegs- und Ausstiegsregeln der Wolke mit Standardwerten (= config.PARAM_SPEC["cloud_bo"])
+CLOUD28 = {"conf_n": 0, "rev_size": 100.0, "macd": "off", "macd_lv": 0.0, "macd_n": 5, "macd_f": 12, "macd_s": 26, "macd_sg": 9,
+           "obos": "off", "obos_by": "rsi", "obos_n": 20, "ind": "off", "ind_wait": 1, "tp_struct": "off", "ind_exit": "off",
+           "rsi_len": 14, "rsi_ob": 70.0, "rsi_os": 30.0, "wt_ob": 53.0, "wt_os": -53.0, "macd_x": 10.0}
+MACD_EXT = 250           # Fenster für „MACD extrem": Rang im eigenen Verlauf
+
+
 def strat_params(key, sym, cfg_params):
     """engine parametreleri + arayüzde girilen değerler."""
     p = dict(cfg_params or {})
@@ -62,7 +69,8 @@ def strat_params(key, sym, cfg_params):
                 "stage1": int(p.get("stage1", 0)), "exit": str(p.get("exit", "kijun")), "tenkan": int(p.get("tenkan", 9)),
                 "kijun": int(p.get("kijun", 26)), "senkou": int(p.get("senkou", 52)), "lag": int(p.get("lag", 26)),
                 "stop_line": str(p.get("stop_line", "near")), "stop_pct": float(p.get("stop_pct", 1.0)),
-                "stop_trail": str(p.get("stop_trail", "on"))}
+                "stop_trail": str(p.get("stop_trail", "on")),
+                **{k: p.get(k, d) if p.get(k) is not None else d for k, d in CLOUD28.items()}}      # v2.8
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):     # v1.8: Studien-Strategien (btlab/paper.py)
         from . import paper
         return paper.params(key, p)
@@ -199,6 +207,7 @@ class Gen(_Base):
         elif key == "cloud_bo":
             self.ichi = ichimoku_tv(df, P["tenkan"], P["kijun"], P["senkou"], P.get("lag", 26))
             self._cloud_prep()
+            self._cloud_ind(df)
         else:
             self.ichi = None
         self.s = en.donchian_series(df, P["n_trend"], P["n_entry"], P["n_exit"]) if key == "donchian2" else None
@@ -216,7 +225,7 @@ class Gen(_Base):
         if key == "cloud_bo":
             sg = self._cloud(i)
             if sg and P.get("sub"):                       # v2.7: Größe und Name der Teilposition
-                sg["size"], sg["kind"] = float(P.get("size", 1.0)), f"{sg['kind']} · {P['sub'].upper()}"
+                sg["size"], sg["kind"] = float(P.get("size", 1.0)) * float(sg.get("size", 1.0)), f"{sg['kind']} · {P['sub'].upper()}"
             return sg
         if key == "donchian2":
             s, nx = self.s, P["n_exit"]
@@ -333,6 +342,159 @@ class Gen(_Base):
                 r = 0
         self.cl_pos, self.cl_run, self.cl_from = pos, run, frm
 
+    def _cloud_ind(self, df):
+        """v2.8: Indikatoren für Einstieg (macd, obos, ind) und Ausstieg (ind_exit) — alles bis zum Schluss von i.
+        x_ok[True / False] = Long- / Short-Einstieg erlaubt (None = keine Bedingung); fehlende Werte = nein."""
+        P, c = self.P, df["Close"].astype(float)
+        md, ob, ind, ie = (str(P.get(k, "off")) for k in ("macd", "obos", "ind", "ind_exit"))
+        by = str(P.get("obos_by", "rsi")) if ob != "off" else ""
+        self.x_ok, self.x_rsi, self.x_macd, self.x_sig, self.x_wt1, self.x_wt2 = None, None, None, None, None, None
+        if ie != "off":
+            self.close_exit = self._cloud_mom_exit
+        if (md, ob, ind, ie) == ("off",) * 4:
+            return
+        self.x_ob = {"rsi": float(P["rsi_ob"]), "wt": float(P["wt_ob"])}
+        self.x_os = {"rsi": float(P["rsi_os"]), "wt": float(P["wt_os"])}
+        f = int(P["macd_f"])
+        m, sg, _h = en.macd(c, f, max(f + 1, int(P["macd_s"])), int(P["macd_sg"]))
+        w1, w2 = en.wavetrend(df[["High", "Low", "Close"]].astype(float))
+        r = en.rsi(c, int(P["rsi_len"]))
+        self.x_rsi, self.x_macd, self.x_sig = r.to_numpy(float), m.to_numpy(float), sg.to_numpy(float)
+        self.x_wt1, self.x_wt2 = w1.to_numpy(float), w2.to_numpy(float)
+        if (md, ob, ind) == ("off",) * 3:
+            return
+        mp = m / c * 100.0                                       # MACD in % des Kurses (vergleichbar über Coins und Jahre)
+        self.x_mp, self.x_mhi, self.x_mlo = mp.to_numpy(float), None, None
+        hot, cold, valid = {}, {}, {}
+        for k, x in (("rsi", r), ("wt", w1)):
+            hot[k], cold[k], valid[k] = x >= self.x_ob[k], x <= self.x_os[k], x.notna()
+        if by in ("macd", "any"):
+            ro, q = mp.rolling(MACD_EXT, min_periods=100), float(P["macd_x"]) / 100.0
+            hi, lo = ro.quantile(1.0 - q), ro.quantile(q)
+            hot["macd"], cold["macd"], valid["macd"] = (mp >= hi) & (mp > 0), (mp <= lo) & (mp < 0), hi.notna()
+            self.x_mhi, self.x_mlo = hi.to_numpy(float), lo.to_numpy(float)
+        v = pd.to_numeric(df["Volume"], errors="coerce").astype(float)
+        sma, vol = c.rolling(200, min_periods=200).mean(), v / v.rolling(20, min_periods=20).mean()
+        lv, n_x, n_o = float(P["macd_lv"]), int(P["macd_n"]), int(P["obos_n"])
+
+        def last(b, n):                                          # in den letzten n Kerzen mindestens einmal
+            return b.astype(float).rolling(max(1, n), min_periods=1).max() > 0
+
+        self.x_ok = {}
+        for lng in (True, False):
+            s = 1.0 if lng else -1.0
+            z, d, w = mp * s, (m - sg) * s, (w1 - w2) * s
+            ok = pd.Series(True, index=c.index)
+            if md != "off":
+                ok &= {"zero": z > lv, "signal": d > 0, "zero_signal": (z > lv) & (d > 0), "early": (z < 0) & (d > 0),
+                       "cross": (d > 0) & last((d > 0) & (d.shift() <= 0), n_x),
+                       "zcross": (z > 0) & last((z > 0) & (z.shift() <= 0), n_x), "hist": d > d.shift()}[md]
+            if ob != "off":
+                ks = ("rsi", "wt", "macd") if by == "any" else (by,)
+                near = last(pd.concat([hot[k] if lng else cold[k] for k in ks], axis=1).any(axis=1), 1)
+                far = pd.concat([cold[k] if lng else hot[k] for k in ks], axis=1).any(axis=1)
+                ok &= pd.concat([valid[k] for k in ks], axis=1).all(axis=1)
+                if ob in ("skip", "both"):
+                    ok &= ~near
+                if ob in ("after", "both"):
+                    ok &= last(far, n_o)
+                if ob == "only":
+                    ok &= near
+            if ind != "off":
+                t3 = ((r - 50.0) * s > 0).astype(int) + (d > 0).astype(int) + (w > 0).astype(int)
+                ok &= {"rsi": (r - 50.0) * s > 0, "wt": w > 0, "two3": t3 >= 2, "all3": t3 == 3,
+                       "sma200": (c - sma) * s > 0, "vol": vol >= 1.0}[ind]
+            self.x_ok[lng] = ok.to_numpy(bool)
+
+    def _ind_ok(self, i, lng):
+        """Sind alle Indikator-Bedingungen am Schluss von i erfüllt?"""
+        return True if self.x_ok is None else bool(self.x_ok[bool(lng)][i])
+
+    def _ind_txt(self):
+        """Aktive Bedingungen als kurzer Text für die Trade-Begründung."""
+        P, o = self.P, []
+        lv = float(P.get("macd_lv", 0.0) or 0.0)
+        at = "zero" if lv == 0 else f"{lv:g} % level"
+        md = {"zero": f"MACD beyond {at}", "signal": "MACD / signal", "zero_signal": f"MACD beyond {at} and signal",
+              "early": "MACD early turn", "cross": f"MACD cross ≤ {P.get('macd_n')} candles",
+              "zcross": f"MACD zero cross ≤ {P.get('macd_n')} candles", "hist": "MACD histogram"}.get(str(P.get("macd")))
+        nm = {"rsi": "RSI", "wt": "WaveTrend", "macd": "MACD", "any": "RSI / WaveTrend / MACD"}.get(str(P.get("obos_by")), "")
+        ob = {"skip": f"{nm} not stretched", "after": f"{nm} was at the other extreme",
+              "both": f"{nm} was at the other extreme, not stretched now", "only": f"{nm} stretched"}.get(str(P.get("obos")))
+        for x in (md, ob, IND_TXT.get(str(P.get("ind")))):
+            if x:
+                o.append(x)
+        return " · ".join(o)
+
+    def _cloud_mom_exit(self, j, lng, i, sg):
+        """v2.8: Ausstieg, wenn der Schwung dreht (Schluss j → nächstes Open)."""
+        k, s = str(self.P.get("ind_exit")), 1.0 if lng else -1.0
+        if j <= i + 1:
+            return None
+        if k == "rsi":                                           # war überkauft (Short: überverkauft) und fällt zurück
+            lim = self.x_ob["rsi"] if lng else self.x_os["rsi"]
+            hit = (self.x_rsi[j - 1] - lim) * s >= 0 > (self.x_rsi[j] - lim) * s
+        else:
+            x, y = (self.x_macd, self.x_sig) if k == "macd" else (self.x_wt1, self.x_wt2)
+            hit = (x[j - 1] - y[j - 1]) * s >= 0 > (x[j] - y[j]) * s
+            if k == "wt_ob":
+                lim = self.x_ob["wt"] if lng else self.x_os["wt"]
+                hit = hit and max((x[j] - lim) * s, (x[j - 1] - lim) * s) >= 0
+        return "Momentum" if hit else None
+
+    def _struct_tp(self, i, lng):
+        """v2.8: Ziel aus der Marktstruktur, nur mit Daten bis zum Schluss von i. None = kein Niveau vor dem Kurs → läuft."""
+        k, c, a = str(self.P.get("tp_struct", "off")), float(self.c[i]), float(self.atr_at(i))
+        x, s = (self.h, 1.0) if lng else (self.l, -1.0)
+        if k == "off" or not a > 0:
+            return None
+        if k == "swing":                                         # nächstes Schwunghoch / -tief (5 Kerzen links und rechts)
+            best = None
+            for q in range(max(5, i - 365), i - 4):
+                w = x[q - 5:q + 6]
+                if x[q] == (np.max(w) if lng else np.min(w)) and (x[q] - c) * s >= a:
+                    best = float(x[q]) if best is None else (min(best, float(x[q])) if lng else max(best, float(x[q])))
+            return best
+        n_ = 26 if k == "range" else 52
+        k0 = max(0, i - n_ + 1)
+        hi, lo = float(np.max(self.h[k0:i + 1])), float(np.min(self.l[k0:i + 1]))
+        if k == "range":                                         # Höhe der letzten 26 Kerzen ab dem Kurs
+            t = c + s * (hi - lo)
+        else:                                                    # Fibonacci-Extension 1,618 (sonst 2,618) der 52-Kerzen-Spanne
+            t = lo + 1.618 * (hi - lo) if lng else hi - 1.618 * (hi - lo)
+            if (t - c) * s < a:
+                t = lo + 2.618 * (hi - lo) if lng else hi - 2.618 * (hi - lo)
+        return float(t) if (t - c) * s >= a and t > 0 else None
+
+    def _brk_at(self, b):
+        """Ausbruch am Schluss von b? → (Richtung, Seite davor, Sprung) oder None."""
+        if b < 1:
+            return None
+        p, pp, mi = int(self.cl_pos[b]), int(self.cl_pos[b - 1]), int(self.P.get("min_in", 1))
+        jump = p in (1, -1) and pp == -p and mi <= 0             # v2.7: Kerze springt durch die ganze Wolke
+        if not (jump or (p in (1, -1) and pp == 0 and self.cl_run[b - 1] >= mi)):
+            return None
+        return p, (pp if jump else int(self.cl_from[b - 1])), jump
+
+    def _brk(self, i):
+        """v2.8: Ausbruch, der conf_n weitere Schlüsse außerhalb der Wolke hält und dessen Indikator (bis zu ind_wait Kerzen lang)
+        zustimmt; Signal nur an der ersten passenden Kerze. → (b, Seite davor, Sprung) oder None."""
+        cn, iw = int(self.P.get("conf_n", 0)), max(1, int(self.P.get("ind_wait", 1)))
+        for b in range(i - cn, max(0, i - cn - iw), -1):
+            x = self._brk_at(b)
+            if x is None:
+                if int(self.cl_pos[b]) != int(self.cl_pos[i]):
+                    return None
+                continue
+            p = x[0]
+            if not np.all(self.cl_pos[b:i + 1] == p):
+                return None
+            for q in range(b + cn, i + 1):
+                if self._ind_ok(q, p == 1):
+                    return (b, x[1], x[2]) if q == i else None
+            return None
+        return None
+
     def cloud_level(self, j, long_):
         """Ana çıkışın j. kapanıştaki seviyesi (boyutlama için 0.25 ATR tampon): Kijun (işlem tarafındaysa, yoksa bulutun
         uzak kenarı) / bulutun yakın kenarı ('inside') / uzak kenarı ('far')."""
@@ -380,26 +542,34 @@ class Gen(_Base):
                     "reason": (f"Close {c:.2f} came back into the cloud from {'below' if lng else 'above'} "
                                f"({lo:.2f}–{hi:.2f}) · {f} % now, the rest after a close {'above' if lng else 'below'} "
                                f"the cloud ({tag})")}
-        jump = p in (1, -1) and pp == -p and int(P.get("min_in", 1)) <= 0      # v2.7: Kerze springt durch die ganze Wolke
-        if jump or (p in (1, -1) and pp == 0 and self.cl_run[i - 1] >= int(P.get("min_in", 1))):
+        bk = self._brk(i) if p in (1, -1) else None
+        if bk is not None:
             lng = p == 1
-            frm = pp if jump else int(self.cl_from[i - 1])
+            b, frm, jump = bk
             if P.get("mode") == "through" and frm != -p:
                 return None
             if (lng and not self.side_long) or (not lng and not self.side_short):
                 return None
             how = " · through" if frm == -p else (" · rejection" if frm == p else "")
+            rs = float(P.get("rev_size", 100.0)) / 100.0 if lng and frm == -p else 1.0        # v2.8: Long von unten kleiner
+            if rs <= 0:
+                return None
             part = (100 - f) / 100.0 if f > 0 else 1.0
-            n_in = int(self.cl_run[i - 1])
+            n_in = int(self.cl_run[b - 1])
             stop = self.cloud_stop(i, lng, 2)
             if stop != stop:
                 stop = self.cloud_level(i, lng)
             return {"long": lng, "stop": float(stop), "tp1": None, "tp2": None, "stage": 2, "held0": 1.0,
+                    "size": rs,
+                    "full": self._struct_tp(i, lng),
                     "part": part, "kind": ("Breakout" if lng else "Breakdown") + how,
                     "reason": (f"Close {c:.2f} {'above' if lng else 'below'} the cloud ({lo:.2f}–{hi:.2f}) "
                                + ("in one candle" if jump else f"after {n_in} close{'s' if n_in != 1 else ''} inside")
                                + (", entered from " + ("below" if frm == -1 else "above") if frm in (1, -1) else "")
-                               + (f" · {100 - f} % (stage 1 was not open)" if f > 0 else "") + f" ({tag})")}
+                               + (f" · {100 - f} % (stage 1 was not open)" if f > 0 else "")
+                               + (f" · {i - b} more close{'s' if i - b > 1 else ''} outside" if i > b else "")
+                               + (f" · {self._ind_txt()}" if self.x_ok is not None else "")
+                               + (f" · {rs * 100:g} % size (from below)" if rs < 1 else "") + f" ({tag})")}
         return None
 
     def _donch_atr(self, i):
@@ -465,6 +635,11 @@ class CloudDay(Gen):
         self.day.side_long, self.day.side_short = self.side_long, self.side_short
         return self.day.at(int(self.dc[i]))
 
+    @property
+    def close_exit(self):                                        # v2.8: Schwung-Ausstieg der Tageswolke
+        f = getattr(self.day, "close_exit", None)
+        return None if f is None else (lambda j, lng, i, sg: f(int(self.dc[j]), lng, int(self.dc[i]), sg) if self.eod_only[j] else None)
+
     def atr_at(self, i):
         return self.day.atr_at(int(self.dc[i])) if self.dc[i] >= 0 else super().atr_at(i)
 
@@ -484,6 +659,8 @@ class CloudDay(Gen):
         return self.day.cloud_stop(int(self.dc[j]), long_, stage) if j >= 0 and self.dc[j] >= 0 else np.nan
 
 
+IND_TXT = {"rsi": "RSI 50", "wt": "WaveTrend 1 / 2", "sma200": "SMA200 side", "vol": "volume ≥ average",
+           "all3": "RSI + MACD + WaveTrend", "two3": "2 of RSI / MACD / WaveTrend"}
 _AI_CANDS = {}           # v1.7: (sembol, veri, pencere, engine sürümü) → Pattern breakout adayları
 _AI_MAX = 3000
 

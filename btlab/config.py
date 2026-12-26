@@ -28,7 +28,7 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "wavetrend": ("WaveTrend", ("long",)),
     "divergence": ("Divergence", ("long", "short")),
     "crypto_trend": ("Crypto trend ensemble (Zarattini 2025)", ("long",)),
-    "cloud_bo": ("Cloud breakout · Senkou A / B (intraday)", ("long", "short")),
+    "cloud_bo": ("Cloud breakout · only Leading Span A / B", ("long", "short")),
     # v1.8 — aus den Studien des Besitzers (nur im Lab)
     "vix_etn": ("VIX ETN · eVRP + term structure (Zarattini 2025)", ("long", "short")),
     "orb_retest": ("Opening-range retest (Pineda 2026, intraday)", ("long", "short")),
@@ -91,13 +91,41 @@ def _i(key, label, lo, hi, step, default, show=None, help="", asset=None):
     return _n(key, label, lo, hi, step, default, show, "int", help, asset)
 
 
+def _sec(name, *fields):
+    """Felder mit Zwischenüberschrift fürs Formular."""
+    for f in fields:
+        f["sec"] = name
+    return list(fields)
+
+
 # ---------------------------------------------------------------- strateji parametreleri (engine sınırlarıyla aynı)
 ICHI_PRESET = {"market": "Pulse bot (BTC 10/30/60, others 9/26/52)", "9/26/52": "9 / 26 / 52", "10/30/60": "10 / 30 / 60",
                "20/60/120": "20 / 60 / 120", "custom": "Custom"}
 CT_LOOKBACKS = {"paper": "Ensemble 5 · 10 · 20 · 30 · 60 · 90 · 150 · 250 · 360 (paper)",
                 **{str(k): f"{k} days only" for k in (5, 10, 20, 30, 60, 90, 150, 250, 360)}}
-CLOUD_TF = {"4h1d": "4 hours + 1 day together — one position each (crypto)",
-            "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour", "4h": "4 hours", "1d": "1 day"}
+CLOUD_TF = {"1d": "1 day only", "4h": "4 hours only", "4h1d": "Both: 1 day + 4 hours (crypto)",
+            "1h": "1 hour only", "30m": "30 minutes only", "15m": "15 minutes only"}
+CLOUD_IND = {"off": "Off", "rsi": "RSI above 50 (short: below)", "wt": "WaveTrend: wt1 above wt2 (short: below)",
+             "two3": "2 of 3: RSI above 50, MACD above its signal, WaveTrend",
+             "all3": "All 3: RSI above 50, MACD above its signal, WaveTrend",
+             "sma200": "Close above its SMA200 (short: below)", "vol": "Volume at least its 20-candle average"}
+CLOUD_MACD = {"off": "Off", "zero": "Above the zero line or a level you set (short: below)",
+              "signal": "MACD above its signal line (short: below)",
+              "zero_signal": "Above the zero line / level AND above its signal line (short: both below)",
+              "early": "Early turn: above its signal line but still below zero (short: mirrored)",
+              "cross": "Fresh cross of the signal line in the trade's direction",
+              "zcross": "Fresh cross of the zero line in the trade's direction",
+              "hist": "Histogram rising (short: falling)"}
+CLOUD_OBOS = {"off": "Off", "skip": "Skip stretched entries (long: not while overbought, short: not while oversold)",
+              "after": "Only after the opposite extreme (long: was oversold, short: was overbought)",
+              "both": "Both: was at the opposite extreme and is not stretched now",
+              "only": "Only while stretched — strong momentum (long: overbought, short: oversold)"}
+CLOUD_OBBY = {"rsi": "RSI", "wt": "WaveTrend", "macd": "MACD (against its own last 250 candles)", "any": "Any of the three"}
+CLOUD_TPS = {"off": "Off", "swing": "Next swing high (short: swing low)", "range": "Height of the last 26 candles",
+             "fib": "Fibonacci extension 1.618 of the last 52 candles"}
+CLOUD_INDX = {"off": "Off", "macd": "MACD crosses its signal line against the trade",
+              "wt_ob": "WaveTrend turns back from overbought (short: from oversold)",
+              "rsi": "RSI falls back from overbought (short: rises back from oversold)"}
 CLOUD_MODE = {"any": "Any side — the close leaves the cloud after being inside (direction = the side it leaves)",
               "through": "Through only — enters on one side, leaves on the other"}
 CLOUD_EXIT = {"kijun": "Close beyond the Kijun (trailing, only moved in the trade's favour)",
@@ -122,6 +150,18 @@ ORB_TARGET = {"mfe": "Beyond the pre-retest extreme (paper: Continuation)", "r":
               "none": "None — time / session exit only"}
 ORB_STOP = {"or": "Other side of the opening range (paper: Failure)", "level": "X % beyond the broken level"}
 
+_MACD_K, _OBOS_ON, _IND_K = (tuple(k for k in d if k != "off") for d in (CLOUD_MACD, CLOUD_OBOS, CLOUD_IND))
+
+
+def _uses(ind):
+    """Sichtbar, wenn Überkauft / Überverkauft mit diesem Indikator misst (nur solange die Regel an ist)."""
+    return lambda v: v.get("obos", "off") != "off" and v.get("obos_by") in (ind, "any")
+
+
+_MACD_ON = [("macd", _MACD_K), (_uses("macd"), None), ("ind", ("two3", "all3")), ("ind_exit", ("macd",))]
+_RSI_LV = [(_uses("rsi"), None), ("ind_exit", ("rsi",))]
+_RSI_ON = _RSI_LV + [("ind", ("rsi", "two3", "all3"))]
+_WT_LV = [(_uses("wt"), None), ("ind_exit", ("wt_ob",))]
 PARAM_SPEC = {
     "donchian2": [
         _i("n_trend", "Trend channel (days)", 40, 300, 5, 120),
@@ -191,10 +231,10 @@ PARAM_SPEC = {
            _n("close_pos", "Breakout close · position in the day's range ≥ (0 = off)", 0.0, 1.0, 0.05, 0.0,
               help="Fresh breakouts on the signal day only: 0.5 = the close sits in the upper half of the candle.")],
     "cloud_bo": [          # v1.6: sahibin stratejisi — Senkou A / B bulutuna giriş, bir yana kırılım (gün içi mumlar)
-        _c("tf", "Entry candles", CLOUD_TF, "4h1d",
+        _c("tf", "Timeframe", CLOUD_TF, "1d",
            help="Candles that build the cloud and trigger entries and exits. Crypto from Bitstamp (since 2011), else "
                 "Binance; Yahoo only as the last fallback (15 / 30 minutes about 60 days, 1 hour about 2 years). "
-                "4 hours + 1 day: both clouds trade side by side and can be open at the same time."),
+                "One timeframe: every trade gets the whole account. Both: the two clouds trade side by side with their own size."),
         _n("size_1d", "Size of a 1-day trade (% of the account)", 1.0, 100.0, 5.0, 70.0, show=[("tf", ("4h1d",))],
            help="v2.7: with the model 'Equal split' this is the share of the account (with several coins: of the coin's "
                 "share). Other models multiply their own size by it. 1 day + 4 hours ≤ 100 = no leverage."),
@@ -207,8 +247,9 @@ PARAM_SPEC = {
            help="0 = the whole position on the breakout. E.g. 33: a third when a close comes back into the cloud "
                 "(direction: through to the other side), the rest at the next open after the breakout close; a close "
                 "back out on the entry side closes stage 1. A breakout without stage 1 opens only the rest."),
-        _c("exit", "Exit (strategy default)", CLOUD_EXIT, "kijun",
-           help="Close-based exits leave at the next open. Applies while Exits → Trailing stop is 'Strategy default'."),
+        _c("exit", "Exit (strategy default)", CLOUD_EXIT, "far",
+           help="v2.7.1: the default uses only Leading Span A and B. Close-based exits leave at the "
+                "next open. Applies while Exits → Trailing stop is 'Strategy default'."),
         # v1.6.1 (sahip): stop = bulut çizgisinin % 1 ötesi
         _c("stop_line", "Stop-loss · cloud line", CLOUD_STOP, "near",
            help="A stop order (fills inside the candle; a gap through it fills at the open). Stage 1 always uses the "
@@ -218,12 +259,53 @@ PARAM_SPEC = {
         _c("stop_trail", "Stop-loss · follows the cloud line", {"on": "Yes — moved with the line, only in the trade's favour",
                                                                  "off": "No — fixed at the entry"}, "on",
            show=[("stop_line", ("near", "far"))]),
+        # v2.8 (sahip): bekleme, MACD, aşırı alım / satım, diğer indikatörler, yapısal hedef
+        *_sec("Entry · waiting",
+              _i("conf_n", "Wait for N days outside the cloud before the entry (0 = off)", 0, 30, 1, 0,
+                 help="1 = the day after the breakout must also close above (below) the cloud, then the next open buys "
+                      "(sells). A close back inside cancels the signal. With 4-hour or smaller candles N counts candles."),
+              _n("rev_size", "Size of a long that comes up from below the cloud (%)", 0.0, 100.0, 5.0, 100.0,
+                 help="100 = like every other trade, 50 = half the position, 0 = skip. Longs that dip into the cloud from "
+                      "above and close back above it always get the full size.")),
+        *_sec("Entry · MACD",
+              _c("macd", "MACD condition", CLOUD_MACD, "off", help="Checked at the close of the signal candle."),
+              _n("macd_lv", "MACD level (% of the price, 0 = zero line)", -20.0, 20.0, 0.1, 0.0,
+                 show=[("macd", ("zero", "zero_signal"))],
+                 help="E.g. 1 = a long needs a MACD above +1 % of the price, a short one below −1 %. Negative values let "
+                      "entries in a little before the zero line."),
+              _i("macd_n", "The cross is at most N candles old", 1, 60, 1, 5, show=[("macd", ("cross", "zcross"))])),
+        *_sec("Entry · overbought / oversold",
+              _c("obos", "Overbought / oversold", CLOUD_OBOS, "off"),
+              _c("obos_by", "Measured with", CLOUD_OBBY, "rsi", show=[("obos", _OBOS_ON)]),
+              _i("obos_n", "… the opposite extreme within the last N candles", 1, 200, 1, 20, show=[("obos", ("after", "both"))])),
+        *_sec("Entry · other indicator",
+              _c("ind", "Entry only if this indicator agrees", CLOUD_IND, "off"),
+              _i("ind_wait", "Wait at most N candles until all conditions above agree", 1, 30, 1, 1,
+                 show=[("macd", _MACD_K), ("obos", _OBOS_ON), ("ind", _IND_K)],
+                 help="1 = they must agree on the signal candle itself, else the breakout is skipped.")),
+        *_sec("Exit ideas",
+              _c("tp_struct", "Structure-based take-profit", CLOUD_TPS, "off",
+                 help="Applies while Exits → Take-profit is 'Strategy default'. No level ahead = the trade runs until the stop."),
+              _c("ind_exit", "Exit when the momentum turns", CLOUD_INDX, "off",
+                 help="Applies while Exits → Trailing stop is 'Strategy default'; decided at the close, sold at the next open.")),
+        *_sec("Indicator lengths and levels",
+              _i("macd_f", "MACD fast length", 2, 200, 1, 12, show=_MACD_ON),
+              _i("macd_s", "MACD slow length", 3, 400, 1, 26, show=_MACD_ON),
+              _i("macd_sg", "MACD signal length", 1, 100, 1, 9, show=_MACD_ON),
+              _i("rsi_len", "RSI length", 2, 100, 1, 14, show=_RSI_ON),
+              _n("rsi_ob", "RSI overbought from", 50.0, 95.0, 1.0, 70.0, show=_RSI_LV),
+              _n("rsi_os", "RSI oversold up to", 5.0, 50.0, 1.0, 30.0, show=_RSI_LV),
+              _n("wt_ob", "WaveTrend overbought from", 10.0, 100.0, 1.0, 53.0, show=_WT_LV),
+              _n("wt_os", "WaveTrend oversold up to", -100.0, -10.0, 1.0, -53.0, show=_WT_LV),
+              _n("macd_x", "MACD extreme: highest / lowest … % of the last 250 candles", 1.0, 40.0, 1.0, 10.0,
+                 show=[(_uses("macd"), None)])),
         # v1.6.1 (sahip): TradingView Ichimoku girdileri ve varsayılanları 9 / 26 / 52 / 26
-        _i("tenkan", "Conversion Line Length", 1, 300, 1, 9),
-        _i("kijun", "Base Line Length", 1, 600, 1, 26),
-        _i("senkou", "Leading Span B Length", 1, 1200, 1, 52),
-        _i("lag", "Lagging Span", 1, 600, 1, 26,
-           help="Displacement like TradingView: the cloud is drawn Lagging Span − 1 candles ahead (26 → 25)."),
+        *_sec("Ichimoku lengths",
+              _i("tenkan", "Conversion Line Length", 1, 300, 1, 9),
+              _i("kijun", "Base Line Length", 1, 600, 1, 26),
+              _i("senkou", "Leading Span B Length", 1, 1200, 1, 52),
+              _i("lag", "Lagging Span", 1, 600, 1, 26,
+                 help="Displacement like TradingView: the cloud is drawn Lagging Span − 1 candles ahead (26 → 25).")),
     ],
     # ---- v1.8: Zarattini, Mele & Aziz (2025) — VIX-ETNs mit erwarteter Volatilitätsprämie (eVRP) + Terminstruktur
     "vix_etn": [
@@ -353,13 +435,6 @@ TRD_MA = {"none": "None", "sma10": "10-day SMA", "sma20": "20-day SMA", "sma50":
 TRD_PART = {"off": "Off", "days": "After N trading days, if in profit", "r": "At a profit of X R",
             "adr": "At a profit of X × ADR",
             "ma": "When the close reaches an average"}
-
-
-def _sec(name, *fields):
-    """Felder mit Zwischenüberschrift fürs Formular."""
-    for f in fields:
-        f["sec"] = name
-    return list(fields)
 
 
 TRD_TOP = {"off": "Off", "level": "Turned down from the same level on N days", "double": "Double or triple top",
@@ -643,9 +718,11 @@ EXIT_SPEC = [
     _n("tgt_atr_k", "Target · × ATR", 0.25, 50.0, 0.25, 3.0, show=[("target", ("atr",))]),
     _i("tgt_atr_n", "Target · ATR period", 2, 100, 1, 14, show=[("target", ("atr",))]),
     _n("tgt_pct", "Target · percent", 0.25, 500.0, 0.25, 10.0, show=[("target", ("pct",))]),
-    _n("part_r", "TP1 · R", 0.25, 20.0, 0.25, 1.5, show=[("target", ("partial",))]),
+    _c("part_unit", "TP1 / TP2 measured in", {"r": "R (risk to the stop)", "atr": "ATR 14", "pct": "Percent"}, "r",
+       show=[("target", ("partial",))]),
+    _n("part_r", "TP1 · R / ATR / %", 0.25, 100.0, 0.25, 1.5, show=[("target", ("partial",))]),
     _n("part_pct", "TP1 · share sold (%)", 5.0, 95.0, 5.0, 40.0, show=[("target", ("partial",))]),
-    _n("part_r2", "TP2 · R (0 = none, the rest runs)", 0.0, 50.0, 0.25, 3.0, show=[("target", ("partial",))]),
+    _n("part_r2", "TP2 · R / ATR / % (0 = none, the rest runs)", 0.0, 200.0, 0.25, 3.0, show=[("target", ("partial",))]),
     _c("trail", "Trailing stop", {"strategy": "Strategy default",
                                   "chandelier": "Chandelier: highest high since entry − k × ATR",
                                   "atr_close": "Close − k × ATR (Poluri)", "pct": "Percent below the highest high",
@@ -802,6 +879,10 @@ def visible(f, vals, crypto):
     if not f["show"]:
         return True
     for k, want in f["show"]:
+        if callable(k):                         # v2.8: zusammengesetzte Bedingung
+            if k(vals):
+                return True
+            continue
         v = vals.get(k)
         if want == "nonzero":
             if v not in (0, 0.0, None):
@@ -1032,9 +1113,11 @@ def nice_val(key, v, strategy=None):
     return fmt_num(v)
 
 
-_V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r"), "params": ("stop_adr", "part_adr", "tgt_adr",
-        "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n", "top", "top_sig", "top_adr", "top_sw",
-        "top_days", "size_1d", "size_4h")}                                             # ab "form": v2.3 / v2.4
+_V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r", "part_unit"),
+        "params": ("stop_adr", "part_adr", "tgt_adr", "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n",
+                   "top", "top_sig", "top_adr", "top_sw", "top_days", "size_1d", "size_4h",      # ab "form": v2.3+
+                   "rev_size", "ind", "ind_wait", "tp_struct", "ind_exit", "macd", "macd_lv", "macd_n", "macd_f", "macd_s",
+                   "macd_sg", "obos", "obos_by", "obos_n", "rsi_len", "rsi_ob", "rsi_os", "wt_ob", "wt_os", "macd_x")}      # v2.8
 
 
 def cfg_hash(cfg):

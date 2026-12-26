@@ -147,6 +147,8 @@ def warm_bars(key, P):
     """v1.6: gün içi verinin ısınma payı (mum): bulut = Senkou B + Kijun kaydırması, SMA200 / ATR için 250 mum daha."""
     if key == "cloud_bo":
         n = int(P.get("senkou", 52)) + int(P.get("lag", 26))
+        if P.get("obos", "off") != "off" and P.get("obos_by") in ("macd", "any"):      # v2.8: MACD-Rang über 250 Kerzen
+            n += 200
         return max(n + 250, (n + 210) * 6) if P.get("mix") else n + 250        # v2.7: Tageswolke + SMA200 aus 4h-Kerzen
     if key in stg.TRADERS:               # v2.0: Scan und Setup kommen aus Tageskerzen, hier zählt nur der laufende Tag
         return 30
@@ -238,7 +240,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                                "1-day candles, 1-hour candles or looser scan and market rules")
     elif tf != "1d" and have:
         if cfg["params"].get("tf") == "4h1d" and key == "cloud_bo" and not crypto:
-            raise ValueError("4 hours + 1 day together works only with crypto (24-hour days). Choose the universe Bitcoin or "
+            raise ValueError("Timeframe 'Both' (1 day + 4 hours) works only with crypto (24-hour days). Choose the universe Bitcoin or "
                              "Crypto majors, or pick one candle size")
         isrc = intraday if intraday is not None else IntradaySource()
         wb = warm_bars(key, stg.strat_params(key, have[0], cfg["params"]))

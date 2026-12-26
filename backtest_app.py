@@ -370,11 +370,13 @@ def _decimals(step):
     return len(t.split(".")[1]) if "." in t else 0
 
 
-def group_inputs(spec, cur, crypto, prefix, fv):
+def group_inputs(spec, cur, crypto, prefix, fv, preset=None):
     """Bir ayar grubunun alanları: seçimler tıklamalı liste, sayılar serbest giriş (sınırlar içinde). Bir alan yalnız
     etkiliyken görünür (ör. VIX eşiği yalnız VIX filtresi açıkken)."""
-    vals, sec = {}, None
+    vals, sec = dict(preset or {}), None
     for f in spec:
+        if f["key"] in (preset or {}):
+            continue
         if not C.visible(f, vals, crypto):
             vals[f["key"]] = f["default"]
             continue
@@ -453,6 +455,10 @@ def form(ledger):
                     "Strategy parameters → Entry.")
         crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
+        pre = {}
+        if c["strategy"] == "cloud_bo":                  # v2.7.1: 1 Tag, 4 Stunden oder beides direkt wählbar
+            f_ = C.field("params", "tf", "cloud_bo")
+            pre["tf"] = _opt(f_["label"], list(f_["opts"]), f_["opts"], p_cur.get("tf", f_["default"]), f"w_cloud_tf_{fv}", f_["help"])
         with st.expander("Strategy parameters", expanded=False):
             if c["strategy"] == "crypto_trend":
                 st.caption("Zarattini, Pagani & Barbon (2025), 'Catching Crypto Trends': long only, entry when the close "
@@ -464,15 +470,15 @@ def form(ledger):
             if c["strategy"] == "cloud_bo":
                 st.caption("Cloud breakout (Senkou A / B): a close above the cloud goes long, a close below it goes short — "
                            "at the next candle's open. Nothing is opened while the price closes inside the cloud. "
-                           "'4 hours + 1 day' trades both clouds side by side, each with its own position and size "
+                           "Timeframe 'Both' trades the 1-day and the 4-hour cloud side by side, each with its own size "
                            "(1 day larger); a 1-day signal counts at the daily close (00:00 UTC). 'Through only' trades "
                            "just the moves that cross the whole cloud. Optional stage 1 buys a part when a close comes "
                            "back into the cloud. Ichimoku inputs as in TradingView (9 / 26 / 52, Lagging Span 26 = cloud "
                            "drawn 25 candles ahead). Stop-loss: 1 % beyond the cloud edge the price broke through, moved "
-                           "with the line. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
+                           "with the line. Below: wait for N days outside the cloud, MACD, overbought / oversold and other "
+                           "conditions for the entry. Crypto candles: Bitstamp (since 2011), then Binance (since 2017); "
                            "Yahoo only as the last fallback. Regime filters and volatility use the previous daily close.")
                 if not C.is_crypto(c):
-                    st.info("4 hours + 1 day needs crypto: set Universe to Bitcoin or Crypto majors.")
                     st.warning("Intraday candles for stocks come only from Yahoo: about 60 days of 15 / 30-minute and "
                                "about 2 years of 1-hour candles. Use Bitcoin / crypto or the 1-day candles.")
             if c["strategy"] == "donch_atr":
@@ -510,7 +516,7 @@ def form(ledger):
                 st.caption(pub.NOTES[c["strategy"]])
             if c["strategy"] in trd.NOTES:          # v2.0: Qullamaggie / Martin Luk
                 st.caption(trd.NOTES[c["strategy"]] + " " + trd.SRC)
-            c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv)
+            c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv, pre)
         f_spec = [f for f in C.FILTER_SPEC if not (c["direction"] == "long" and f["key"] in ("trend_short", "panic"))]
         with st.expander("Filters (regime and entry)", expanded=False):
             st.caption("VIX filters use the VIX for stocks and the 30-day realized volatility (% p.a.) for crypto. "
@@ -559,7 +565,7 @@ def form(ledger):
                            "volume). Growth rank is among those stocks. Prices come from a file that GitHub refreshes every "
                            "Saturday (history since 2015). Delisted stocks are missing, so results look better than reality.")
         if cfg["strategy"] == "cloud_bo" and cfg["params"].get("tf") == "4h1d" and not C.is_crypto(cfg):      # v2.7
-            st.error("Cloud breakout with 4 hours + 1 day needs crypto. Set Universe to Bitcoin or Crypto majors.")
+            st.error("Timeframe 'Both' needs crypto. Set Universe to Bitcoin or Crypto majors.")
             ok_run = False
         if cfg["strategy"] == "ai" and cfg["universe"] in ("sp500", "r2000", "ndx100"):
             st.caption("⏱ Pattern breakout checks every candidate day with the full pattern engine — on a large "

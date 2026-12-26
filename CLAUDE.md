@@ -512,12 +512,23 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.7)
-- v2.7 (owner — "Kumo breakout, 4H and 1D, long above / short below, nothing inside, 1D bigger"): `cloud_bo` `tf` = `4h1d` (default,
-  crypto only) → `strategies.variants` gives sub `4h` and sub `1d`; `CloudDay` builds daily candles from the 4-hour ones and acts only
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.8)
+- v2.8 (owner — "wait for N days, MACD settings not only above / below 0, overbought / oversold too"): `cloud_bo` entry conditions, all
+  off by default, shorts mirrored, combined with AND in `Gen._cloud_ind` → `x_ok[long]` (vectors, checked at the signal candle):
+  `conf_n`, `macd` (zero / signal / zero_signal / early / cross / zcross / hist, `macd_lv` in % of the price), `obos` (skip / after / both /
+  only) measured by `obos_by` (rsi / wt / macd = rank in its own 250 candles / any), `ind`, `ind_wait`, `rev_size` (longs from below the
+  cloud); exits `tp_struct`, `ind_exit`. Defaults live twice: `strategies.CLOUD28` = `config.PARAM_SPEC["cloud_bo"]` — a new key must
+  be added to both and to `_V21` (else old run hashes change). `config.visible` accepts callables in `show`. `exits.part_unit` r / atr / pct;
+  after a partial sale the cloud leads the rest (before v2.8 a hidden 2 × ATR trail did). Panes: `chartdata._cloud_panes`.
+  Tests (5 coins, daily, 800+ variants): fixed take-profits hurt, 1 day of waiting helps most; ranking 2018–21 says nothing about
+  2022–26, so do not tune further on small differences.
+- v2.7 (owner — "Kumo breakout, 4H and 1D, long above / short below, nothing inside, 1D bigger"): `cloud_bo` `tf` = `4h1d` ("Both",
+  crypto only; default `1d`, picked in the sidebar right under the direction) → `strategies.variants` gives sub `4h` and sub `1d`;
+  `CloudDay` builds daily candles from the 4-hour ones and acts only
   on the last candle of the UTC day (`eod_only`, `dc`), checked trade by trade against a pure daily run. `size_1d` 70 / `size_4h` 30 =
   share of the account (`sg["size"]` → `invest_frac`, trade field `_sub`). `min_in` 0 = a jump through the cloud counts. "Equal"
   sizing of `cloud_bo` runs through `risk_returns` as a real account (`_acct` in `sim._sizing_run`).
+  The owner uses ONLY Leading Span A and B (cloud) — never make Kijun / Tenkan part of a default rule here (default `exit` far).
 - v2.6 (owner — "wait for the green candle"): `conf_wait` (5) = candles to wait for the `conf_n` green ones (`TraderGen._confirm`: red
   candles above the base top neither count nor cancel, a close back inside the base does). With a confirmation the breakout may come
   in the last candle of the session. Records without the field = 1 (`_compat`).
