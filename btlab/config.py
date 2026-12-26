@@ -260,10 +260,13 @@ PARAM_SPEC = {
                                                                  "off": "No — fixed at the entry"}, "on",
            show=[("stop_line", ("near", "far"))]),
         # v2.8 (sahip): bekleme, MACD, aşırı alım / satım, diğer indikatörler, yapısal hedef
-        *_sec("Entry · waiting",
+        *_sec("Entry · breakout",
               _i("conf_n", "Wait for N days outside the cloud before the entry (0 = off)", 0, 30, 1, 0,
                  help="1 = the day after the breakout must also close above (below) the cloud, then the next open buys "
                       "(sells). A close back inside cancels the signal. With 4-hour or smaller candles N counts candles."),
+              _n("brk_min", "Min. distance of the close beyond the cloud (%, 0 = off)", 0.0, 20.0, 0.1, 0.0,
+                 help="Skips half-hearted breakouts: the signal candle must close at least this far above the top (short: below "
+                      "the bottom) of the cloud. With 'Wait at most N candles' above 1, a later close may still reach it."),
               _n("rev_size", "Size of a long that comes up from below the cloud (%)", 0.0, 100.0, 5.0, 100.0,
                  help="100 = like every other trade, 50 = half the position, 0 = skip. Longs that dip into the cloud from "
                       "above and close back above it always get the full size.")),
@@ -281,7 +284,7 @@ PARAM_SPEC = {
         *_sec("Entry · other indicator",
               _c("ind", "Entry only if this indicator agrees", CLOUD_IND, "off"),
               _i("ind_wait", "Wait at most N candles until all conditions above agree", 1, 30, 1, 1,
-                 show=[("macd", _MACD_K), ("obos", _OBOS_ON), ("ind", _IND_K)],
+                 show=[("brk_min", "nonzero"), ("macd", _MACD_K), ("obos", _OBOS_ON), ("ind", _IND_K)],
                  help="1 = they must agree on the signal candle itself, else the breakout is skipped.")),
         *_sec("Exit ideas",
               _c("tp_struct", "Structure-based take-profit", CLOUD_TPS, "off",
@@ -1116,7 +1119,7 @@ def nice_val(key, v, strategy=None):
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r", "part_unit"),
         "params": ("stop_adr", "part_adr", "tgt_adr", "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n",
                    "top", "top_sig", "top_adr", "top_sw", "top_days", "size_1d", "size_4h",      # ab "form": v2.3+
-                   "rev_size", "ind", "ind_wait", "tp_struct", "ind_exit", "macd", "macd_lv", "macd_n", "macd_f", "macd_s",
+                   "brk_min", "rev_size", "ind", "ind_wait", "tp_struct", "ind_exit", "macd", "macd_lv", "macd_n", "macd_f", "macd_s",
                    "macd_sg", "obos", "obos_by", "obos_n", "rsi_len", "rsi_ob", "rsi_os", "wt_ob", "wt_os", "macd_x")}      # v2.8
 
 

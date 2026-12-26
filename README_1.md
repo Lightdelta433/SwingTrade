@@ -1,4 +1,12 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.8
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.9
+
+## Neu in Backtest Lab v2.9 (Deutsch) — Cloud breakout: halbe Ausbrüche auslassen
+
+**Dateien:** `btlab/config.py`, `strategies.py`, `__init__.py`.
+
+- **Min. distance of the close beyond the cloud (%):** Die Signalkerze muss mindestens so weit über (Short: unter) der Wolke schließen.
+  0 = aus. Mit „Wait at most N candles“ über 1 darf ein späterer Schluss den Abstand noch erreichen.
+- Test (Tageskerzen, Stop 1,5 %, 1 Tag warten, MACD über null): Bei Bitcoin lagen in 5 Jahren 9 Trades unter 1,5 % Abstand, alle verloren.
 
 ## Neu in Backtest Lab v2.8 (Deutsch) — Cloud breakout: warten, MACD, überkauft / überverkauft
 

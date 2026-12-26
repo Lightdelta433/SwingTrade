@@ -160,13 +160,13 @@ Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L360 Formular: _opt():361 · _decimals():368 · group_inputs():373 · _tmpl():403 · form():411 · _load_rec_cached():586 · load_rec():591 · ledger_df():597
 - L605 Ergebnisse: metrics_table():606 · equity_chart():633 · dd_chart():645 · regime_tables():659 · trade_log():709 · hold_tab():730 · _chart_payload():784 · chart_tab():788 · model_note():816 · scan_card():856 · show_result():870 · run_now():968 · intro():985 · history_view():1004 · run_picker():1022 · main():1049
 
-## btlab/config.py — 1.162 Zeilen
+## btlab/config.py — 1.165 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():80 · _n():85 · _i():90 · _sec():94
 - L101 strateji parametreleri (engine sınırlarıyla aynı): _uses():156
-- L422 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():448 · _base_fields():539
-- L635 filtreler
-- L703 çıkışlar: strat_label():846 · spec_of():850 · field():854 · is_crypto():864 · visible():872 · _cast():895 · _num():911 · norm_group():919 · strong_bo():943 · _compat():953 · default_cfg():989 · normalize():999 · clean_tickers():1024 · flatten():1033 · diff():1046 · primary():1057 · describe():1077 · nice_key():1085 · fmt_num():1091 · nice_val():1098 · cfg_hash():1123 · _active():1135 · summary():1148
+- L425 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():451 · _base_fields():542
+- L638 filtreler
+- L706 çıkışlar: strat_label():849 · spec_of():853 · field():857 · is_crypto():867 · visible():875 · _cast():898 · _num():914 · norm_group():922 · strong_bo():946 · _compat():956 · default_cfg():992 · normalize():1002 · clean_tickers():1027 · flatten():1036 · diff():1049 · primary():1060 · describe():1080 · nice_key():1088 · fmt_num():1094 · nice_val():1101 · cfg_hash():1126 · _active():1138 · summary():1151
 
 ## btlab/universe.py — 258 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
@@ -177,9 +177,9 @@ Backtest Lab: Kursdaten (Yahoo / Pickle), Fingerabdruck
 - L1 Anfang: clean():16 · PickleSource [class]:37 · YahooSource [class]:69
 - L108 v1.6: gün içi mumlar (kripto): clean_intraday():117 · IntradaySource [class]:137 · PickleIntraday [class]:255 · fingerprint():277 · calendar():286 · realized_vol():295
 
-## btlab/strategies.py — 847 Zeilen
+## btlab/strategies.py — 855 Zeilen
 Backtest Lab: Signale 1:1 aus engine.py (Gen.at), Pattern breakout (AIGen)
-- L1 Anfang: timeframe():30 · variants():44 · strat_params():62 · make():111 · _Base [class]:128 · Gen [class]:180 · CloudDay [class]:605 · _disk_path():668 · disk_get():677 · disk_put():693 · AIGen [class]:708 · ichimoku_tv():799 · tv_tag():814 · asof_true():818 · plan():826
+- L1 Anfang: timeframe():30 · variants():44 · strat_params():62 · make():111 · _Base [class]:128 · Gen [class]:180 · CloudDay [class]:613 · _disk_path():676 · disk_get():685 · disk_put():701 · AIGen [class]:716 · ichimoku_tv():807 · tv_tag():822 · asof_true():826 · plan():834
 
 ## btlab/paper.py — 364 Zeilen
 Backtest Lab v1.8: Studien-Strategien (VIX ETN, ORB-Retest, VP-MACD, KAMA) — PaperGen

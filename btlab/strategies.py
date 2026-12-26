@@ -53,7 +53,7 @@ def variants(key, P):
 
 
 # v2.8: Einstiegs- und Ausstiegsregeln der Wolke mit Standardwerten (= config.PARAM_SPEC["cloud_bo"])
-CLOUD28 = {"conf_n": 0, "rev_size": 100.0, "macd": "off", "macd_lv": 0.0, "macd_n": 5, "macd_f": 12, "macd_s": 26, "macd_sg": 9,
+CLOUD28 = {"conf_n": 0, "brk_min": 0.0, "rev_size": 100.0, "macd": "off", "macd_lv": 0.0, "macd_n": 5, "macd_f": 12, "macd_s": 26, "macd_sg": 9,
            "obos": "off", "obos_by": "rsi", "obos_n": 20, "ind": "off", "ind_wait": 1, "tp_struct": "off", "ind_exit": "off",
            "rsi_len": 14, "rsi_ob": 70.0, "rsi_os": 30.0, "wt_ob": 53.0, "wt_os": -53.0, "macd_x": 10.0}
 MACD_EXT = 250           # Fenster für „MACD extrem": Rang im eigenen Verlauf
@@ -351,6 +351,13 @@ class Gen(_Base):
         self.x_ok, self.x_rsi, self.x_macd, self.x_sig, self.x_wt1, self.x_wt2 = None, None, None, None, None, None
         if ie != "off":
             self.close_exit = self._cloud_mom_exit
+        bm = float(P.get("brk_min", 0.0) or 0.0)                 # v2.9: Mindestabstand des Schlusskurses zur Wolke
+        far_ok = None
+        if bm > 0:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                x = c.to_numpy(float)
+                far_ok = {True: (x / self.cl_hi - 1.0) * 100.0 >= bm, False: (1.0 - x / self.cl_lo) * 100.0 >= bm}
+            self.x_ok = far_ok
         if (md, ob, ind, ie) == ("off",) * 4:
             return
         self.x_ob = {"rsi": float(P["rsi_ob"]), "wt": float(P["wt_ob"])}
@@ -404,7 +411,7 @@ class Gen(_Base):
                 t3 = ((r - 50.0) * s > 0).astype(int) + (d > 0).astype(int) + (w > 0).astype(int)
                 ok &= {"rsi": (r - 50.0) * s > 0, "wt": w > 0, "two3": t3 >= 2, "all3": t3 == 3,
                        "sma200": (c - sma) * s > 0, "vol": vol >= 1.0}[ind]
-            self.x_ok[lng] = ok.to_numpy(bool)
+            self.x_ok[lng] = ok.to_numpy(bool) if far_ok is None else ok.to_numpy(bool) & far_ok[lng]
 
     def _ind_ok(self, i, lng):
         """Sind alle Indikator-Bedingungen am Schluss von i erfüllt?"""
@@ -421,7 +428,8 @@ class Gen(_Base):
         nm = {"rsi": "RSI", "wt": "WaveTrend", "macd": "MACD", "any": "RSI / WaveTrend / MACD"}.get(str(P.get("obos_by")), "")
         ob = {"skip": f"{nm} not stretched", "after": f"{nm} was at the other extreme",
               "both": f"{nm} was at the other extreme, not stretched now", "only": f"{nm} stretched"}.get(str(P.get("obos")))
-        for x in (md, ob, IND_TXT.get(str(P.get("ind")))):
+        bm = float(P.get("brk_min", 0.0) or 0.0)
+        for x in (f"≥ {bm:g} % beyond the cloud" if bm > 0 else "", md, ob, IND_TXT.get(str(P.get("ind")))):
             if x:
                 o.append(x)
         return " · ".join(o)

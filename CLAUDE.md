@@ -512,7 +512,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.8)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v2.9)
+- v2.9 (owner — "no half-hearted breakouts"): `cloud_bo` `brk_min` = min. distance (%) of the signal close beyond the cloud edge, ANDed
+  into `x_ok` in `Gen._cloud_ind`. Owner's settings: 1D, stop 1.5 %, `conf_n` 1, MACD zero, exit far. BNB has no CME future, so
+  what can be shorted at IBKR is BTC / ETH / SOL / XRP (`broker.py` does not send crypto or futures yet).
 - v2.8 (owner — "wait for N days, MACD settings not only above / below 0, overbought / oversold too"): `cloud_bo` entry conditions, all
   off by default, shorts mirrored, combined with AND in `Gen._cloud_ind` → `x_ok[long]` (vectors, checked at the signal candle):
   `conf_n`, `macd` (zero / signal / zero_signal / early / cross / zcross / hist, `macd_lv` in % of the price), `obos` (skip / after / both /
