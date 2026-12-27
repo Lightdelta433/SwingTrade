@@ -512,11 +512,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v3.1)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.2)
+- v3.2 (owner): `squeeze` is an ordinary choice again (default off, removed from `BO_FIX`). Rule search for ≥ 20 % a year: selected on one
+  half of the years, checked on the other; free searches collapse to 0–6 % out of sample, only the RVOL ≥ 3 / wide-candle / day-low stop /
+  5R family held in both halves (README "v3.2" has the settings). Do not tune it further on the same data; next step is a forward test.
 - v3.1 (owner — trend, contraction, divergence, expansion; remove clutter): new `qm_breakout` params `tr21`, `tr50`, `atr_avg`, `atr_rng`,
   `div` / `div_kind`, `zone`, `tr_atr`, `vol_n` (RVOL 20 / 50 days, default 20), `ent` close | stop with `trig_adr` (`TraderGen._orders`,
   signal carries `trig`; `exits.fill_px` = order price, open after a gap, or None = not filled; a close back below the level sells at the
-  next open). Fields with `"fix"` in the spec are built in and not shown (`config.BO_FIX`: squeeze on, level = base top, confirmation wait 5,
+  next open). Fields with `"fix"` in the spec are built in and not shown (`config.BO_FIX`: level = base top, confirmation wait 5,
   no opening range / stop width limits, `hl`, `rng_adr`) — the owner removed them, do not bring them back unasked. `swing` is on by default.
   Older records keep their stored values (`_compat`, `BO_V30`; hashes unchanged); `config.fixed_now` lists what differs when such a run is
   the parent. Form order: `config._BO_ORDER`. Tested: the squeeze removes about two thirds of the trades, the stop order loses money.

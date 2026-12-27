@@ -1,4 +1,18 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.1
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.2
+
+## Neu in Backtest Lab v3.2 (Deutsch) — Squeeze wieder wählbar; Breakout-Regel mit über 20 % pro Jahr im Test
+
+- **Squeeze in the last 10 days of the base** ist wieder ein Feld (Volatility contraction), anfangs aus. Läufe aus v3.1 bleiben gleich.
+- **Gefundene Regel (Qullamaggie · Breakout, ganzer US-Markt, Tageskerzen):** Wachstums-Rang beste 15 %, ADR ≥ 3 %, ≥ 10 Mio. $ pro Tag,
+  Markt "Only blocked while …", Anstieg ≥ 30 % in 21 Tagen, Basis 5–40 Tage, höchstens 35 % tief, Docht erhält die Basis, Formation
+  "Any base", Near / Tight / Swing-Tief aus · Ausbruch: RVOL ≥ 3 (20 Tage), weite Kerze ≥ 2 ATR, Schluss über dem Bollinger-Band, grün,
+  ≥ 0,25 ADR über dem Hoch, 1 grüne Bestätigung · Stop "Low of the entry day so far", Ziel 5R oder Schluss unter dem SMA 20 · Risiko 1,5 %,
+  höchstens 20 % je Position, 100 % gesamt.
+- **Test 10 Jahre:** 362 Trades, Profit-Faktor 2,41, 25 % pro Jahr, größter Rückgang −27 %. Ohne 2020: 21 %. Ohne die 10 besten Trades: 15 %.
+  Bei 0,5 % Kosten je Seite: 22 %.
+- **So gesucht:** Regeln auf einer Hälfte (2017–21 oder 2022–26) gewählt und auf der anderen geprüft. Fast alle freien Funde fielen dort auf
+  0–6 % pro Jahr; nur diese Familie hielt in beiden Hälften. Nachbarwerte liegen meist bei 18–28 %. Juli 2015 bis Dezember 2016 (nicht zur
+  Suche benutzt): 17 Trades, rund 5 % pro Jahr. Mehrere tausend Varianten, ohne gelöschte Aktien: Live wird es schlechter.
 
 ## Neu in Backtest Lab v3.1 (Deutsch) — Breakout: Trend, Kontraktion, Divergenz, Expansion; aufgeräumtes Formular
 

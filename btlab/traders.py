@@ -1252,9 +1252,8 @@ NOTES = {
     "qm_breakout": "Qullamaggie: a strong stock moves up, rests in a tight base on its rising 10 / 20-day average and closes "
                    "above the top of the base. Stop: low of the breakout day. Exit: first close below the 20-day average. "
                    "He enters during the day (opening-range high); daily candles enter at the next open. Built in since v3.1: the "
-                   "breakout level is the highest high of the base, the Bollinger Bands (20, 2) were inside the Keltner Channel (20, "
-                   "1.5 × ATR) on at least one of the last 10 days of the base, and the wait for the green confirmation candle ends "
-                   "after 5 candles.",
+                   "breakout level is the highest high of the base, and the wait for the green confirmation candle ends after 5 "
+                   "candles.",
     "qm_ep": "Qullamaggie, episodic pivot: gap of 10 % or more on very high volume, out of a quiet stock. The lab has no "
              "earnings dates, so every gap with these numbers counts, also takeovers and other news.",
     "qm_bounce": "Qullamaggie, parabolic long: after a crash of 40–60 % in a few days, buy the first green candle. Rare in "

@@ -601,8 +601,9 @@ PARAM_SPEC.update({
             _c("swing", "Last swing low above the one before", {"off": "Off", "hl": "On"}, "hl",
                help="v3.0, on by default since v3.1. Swing low = lower than 2 candles left and right (1 in bases under 12 "
                     "days). Structure turns up."),
-            _c("squeeze", "Squeeze in the last 10 days of the base", ONOFF, "on",
-               help="v3.0. Bollinger Bands (20, 2) inside the Keltner channel (20, 1.5 × ATR)."),
+            _c("squeeze", "Squeeze in the last 10 days of the base", ONOFF, "off",
+               help="v3.0, optional again since v3.2. Bollinger Bands (20, 2) inside the Keltner channel (20, 1.5 × ATR). After a rise "
+                    "of 35 % the bands stay wide for weeks, so few bases reach it."),
             _n("dry_x", "Quiet volume: last 5 base days ≤ X × the 50-day average (0 = off)", 0.0, 5.0, 0.05, 0.0,
                help="v3.0. O'Neil / Minervini: volume dries up before the breakout. 0.8 in the 10-year test."),
             _n("tight_max", "Tight: 5-day width ≤ X × ADR (0 = off)", 0.0, 10.0, 0.1, 2.5,
@@ -709,11 +710,11 @@ PARAM_SPEC.update({
 })
 
 # v3.1 (Wunsch des Besitzers): Reihenfolge und Überschriften des Breakout-Formulars; "fix" = fest eingebaut, nicht mehr wählbar
-BO_FIX = {"lvl_by": "top", "squeeze": "on", "conf_wait": 5, "or_min": 0, "stop_max": 0.0, "stop_adr": 0.0, "hl": "off", "rng_adr": 0.0}
+BO_FIX = {"lvl_by": "top", "conf_wait": 5, "or_min": 0, "stop_max": 0.0, "stop_adr": 0.0, "hl": "off", "rng_adr": 0.0}
 _BO_ORDER = [
     ("Prior move and base", "move_min move_n base_min base_max depth_max sweep"),
     ("Trend alignment", "tr21 tr50 gc near_ma near_max"),
-    ("Volatility contraction", "atr_avg atr_rng tight_max dry_x vixfix"),
+    ("Volatility contraction", "atr_avg atr_rng squeeze tight_max dry_x vixfix"),
     ("Structure of the base", "swing form line1 div div_kind"),
     ("Entry: close or stop order", "ent trig_adr green brk_adr bo_pos zone conf_n chase"),
     ("Expansion on the breakout candle", "vol_x vol_n tr_atr body_atr mom")]

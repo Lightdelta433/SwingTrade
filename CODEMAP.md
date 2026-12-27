@@ -160,13 +160,13 @@ Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L360 Formular: _opt():361 · _decimals():368 · group_inputs():373 · _tmpl():406 · form():414 · _load_rec_cached():594 · load_rec():599 · ledger_df():605
 - L613 Ergebnisse: metrics_table():614 · equity_chart():641 · dd_chart():653 · regime_tables():667 · trade_log():717 · hold_tab():738 · _chart_payload():792 · chart_tab():796 · model_note():824 · scan_card():864 · show_result():878 · run_now():976 · intro():993 · history_view():1012 · run_picker():1030 · main():1057
 
-## btlab/config.py — 1.282 Zeilen
+## btlab/config.py — 1.283 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
 - L1 Anfang: _c():80 · _n():85 · _i():90 · _sec():94
 - L101 strateji parametreleri (engine sınırlarıyla aynı): _uses():156
-- L425 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():463 · _base_fields():554 · _bo_form():722
-- L740 filtreler
-- L808 çıkışlar: strat_label():951 · spec_of():955 · field():959 · is_crypto():969 · visible():977 · _cast():1000 · _num():1016 · norm_group():1024 · strong_bo():1050 · _compat():1060 · fixed_now():1098 · default_cfg():1107 · normalize():1117 · clean_tickers():1142 · flatten():1151 · diff():1164 · primary():1175 · describe():1195 · nice_key():1203 · fmt_num():1209 · nice_val():1216 · cfg_hash():1243 · _active():1255 · summary():1268
+- L425 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():463 · _base_fields():554 · _bo_form():723
+- L741 filtreler
+- L809 çıkışlar: strat_label():952 · spec_of():956 · field():960 · is_crypto():970 · visible():978 · _cast():1001 · _num():1017 · norm_group():1025 · strong_bo():1051 · _compat():1061 · fixed_now():1099 · default_cfg():1108 · normalize():1118 · clean_tickers():1143 · flatten():1152 · diff():1165 · primary():1176 · describe():1196 · nice_key():1204 · fmt_num():1210 · nice_val():1217 · cfg_hash():1244 · _active():1256 · summary():1269
 
 ## btlab/universe.py — 258 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
@@ -190,7 +190,7 @@ Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …)
 - L1 Anfang: params():26
 - L33 Börsenkalender (NYSE-Regelfeiertage): _holidays():34 · month_pos():48 · PubGen [class]:63 · why():232
 
-## btlab/traders.py — 1.279 Zeilen
+## btlab/traders.py — 1.278 Zeilen
 Backtest Lab v2.0: Qullamaggie / Martin Luk — Scan am Vorabend, Setup, Auslöser — TraderGen
 - L1 Anfang: params():45
 - L53 Scan: Rang im Universum + Marktfilter: market_code():54 · market_50():67 · growth():80 · _thr_market():85 · scan_ctx():113 · pack():147 · unpack():159
