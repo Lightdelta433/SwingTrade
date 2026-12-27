@@ -26,6 +26,9 @@ oder Schluss unter dem SMA 20, Risiko 1 % / höchstens 20 % je Position.
 | + Docht erhält die Basis, MACD > 0, Körper ≥ 1 ATR | 861 | 1,63 | 1,85 | 1,43 | 11,0 % | −21 % |
 | + kein Vix-Fix-Signal in der Basis | 472 | 1,77 | 2,01 | 1,57 | 9,5 % | −13 % |
 
+Trades und Profit-Faktor der Tabelle zählen alle Signale. Die App zeigt nur die Trades, für die im Konto Platz war: 818 / 1,46,
+783 / 1,56 und 457 / 1,75; mit 2 % Risiko und höchstens 25 % je Position 401 / 1,74, 14,8 % pro Jahr, −16 %.
+
 Rund 250 Varianten wurden auf denselben Daten probiert und die Datei enthält keine gelöschten Aktien: Die echten Zahlen werden
 schlechter sein.
 
