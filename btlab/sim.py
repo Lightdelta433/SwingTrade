@@ -285,6 +285,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     blocked, h_blocked, nodata, n_eval = {}, {}, {}, 0
     trades = []
     n_sig, h_sig = 0, 0
+    failed = []
     t_sig = time.time()
     vol_model = cfg["sizing"].get("model") == "vol"            # v1.5: volatilite hedefi için günlük gerçekleşen vola
     vt_n, ann_v = int(cfg["sizing"].get("vt_n", 90)), (365 if crypto else 252)
@@ -317,7 +318,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         for Pv in stg.variants(key, P):                        # v1.5: ensemble = her lookback ayrı alt pozisyon
             try:
                 G = _gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag, keep=not big)
-            except Exception:
+            except Exception as ex_:
+                failed.append(f"{sym}: {type(ex_).__name__}: {ex_}")
                 continue
             if er_on:                                          # v2.1
                 if sym not in er_dates and sym not in er_miss and (not trd_on or G.sig):
@@ -396,6 +398,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                 trades.append(tr)
                 # ters sinyal / kapanış esaslı bulut çıkışı: aynı kapanıştaki yeni sinyal aynı açılışta girer
                 i = (xi - 1) if parts[-1][3] in ext.RESUME else max(xi, i + 1)
+    if len(failed) > max(3, len(have) // 2):                     # v3.2.1: Programmfehler zeigen statt still 0 Signale
+        raise RuntimeError(f"The rules could not be computed for {len(failed)} of {len(have)} symbols — {failed[0][:200]}")
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
     dev = [t for t in trades if t["period"] == "dev"]

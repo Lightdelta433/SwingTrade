@@ -22,7 +22,7 @@ import streamlit.components.v1 as components
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
 _BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.usmarket", "btlab.universe", "btlab.earnings",
                "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
+               "btlab.store", "btlab.filters", "btlab.bases", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
                "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
 
@@ -39,7 +39,9 @@ def _btlab_hot_reload():
         with lock:
             if getattr(sys.modules.get("btlab"), "BTLAB_VERSION", None) == m.group(1):
                 return
-            for name in _BTLAB_MODS[1:] + _BTLAB_MODS[:1]:      # paket en son: sürüm ancak hepsi yüklenince değişir
+            # v3.2.1: ein Modul, das in der Liste fehlt, blieb sonst in der alten Fassung (bases → 0 Signale) → zuerst neu laden
+            rest = tuple(x for x in list(sys.modules) if x.startswith("btlab.") and x not in _BTLAB_MODS)
+            for name in rest + _BTLAB_MODS[1:] + _BTLAB_MODS[:1]:      # paket en son: sürüm ancak hepsi yüklenince değişir
                 mod = sys.modules.get(name)
                 if mod is not None:
                     importlib.reload(mod)

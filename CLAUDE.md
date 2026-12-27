@@ -516,6 +516,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - v3.2 (owner): `squeeze` is an ordinary choice again (default off, removed from `BO_FIX`). Rule search for ≥ 20 % a year: selected on one
   half of the years, checked on the other; free searches collapse to 0–6 % out of sample, only the RVOL ≥ 3 / wide-candle / day-low stop /
   5R family held in both halves (README "v3.2" has the settings). Do not tune it further on the same data; next step is a forward test.
+  v3.2.1: every new `btlab` module must be in `_BTLAB_MODS` (backtest_app.py); `sim.run` raises when most symbols fail instead of 0 signals.
 - v3.1 (owner — trend, contraction, divergence, expansion; remove clutter): new `qm_breakout` params `tr21`, `tr50`, `atr_avg`, `atr_rng`,
   `div` / `div_kind`, `zone`, `tr_atr`, `vol_n` (RVOL 20 / 50 days, default 20), `ent` close | stop with `trig_adr` (`TraderGen._orders`,
   signal carries `trig`; `exits.fill_px` = order price, open after a gap, or None = not filled; a close back below the level sells at the

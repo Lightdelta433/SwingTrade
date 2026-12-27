@@ -1,8 +1,10 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.2
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.2.1
 
 ## Neu in Backtest Lab v3.2 (Deutsch) — Squeeze wieder wählbar; Breakout-Regel mit über 20 % pro Jahr im Test
 
 - **Squeeze in the last 10 days of the base** ist wieder ein Feld (Volatility contraction), anfangs aus. Läufe aus v3.1 bleiben gleich.
+- **v3.2.1:** Die Live-App hielt `btlab/bases.py` nach einem Update in der alten Fassung; neue Bedingungen gaben dann still 0 Signale.
+  Jetzt werden alle Module neu geladen, und ein Rechenfehler erscheint als Meldung.
 - **Gefundene Regel (Qullamaggie · Breakout, ganzer US-Markt, Tageskerzen):** Wachstums-Rang beste 15 %, ADR ≥ 3 %, ≥ 10 Mio. $ pro Tag,
   Markt "Only blocked while …", Anstieg ≥ 30 % in 21 Tagen, Basis 5–40 Tage, höchstens 35 % tief, Docht erhält die Basis, Formation
   "Any base", Near / Tight / Swing-Tief aus · Ausbruch: RVOL ≥ 3 (20 Tage), weite Kerze ≥ 2 ATR, Schluss über dem Bollinger-Band, grün,
