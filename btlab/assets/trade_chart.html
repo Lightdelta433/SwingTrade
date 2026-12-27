@@ -487,7 +487,10 @@ button:hover{border-color:#3B4350;background:#171B21}
           ctx.lineTo(x2, y2);
           ctx.strokeStyle = s.color;
           ctx.lineWidth = s.width || 1.5;
+          ctx.setLineDash(s.dash || []);
           ctx.stroke();
+          ctx.setLineDash([]);
+          if (s.nodot) return;
           [
             [x1, y1],
             [x2, y2],
@@ -529,6 +532,15 @@ button:hover{border-color:#3B4350;background:#171B21}
             color: L ? UP : DN,
             size: sel ? 1.7 : 1.15,
             text: lab ? (L ? "Buy " : "Short ") + fmt(t.entry) : "",
+          });
+        if (t.bk >= 0 && t.bk < N)
+          m.push({
+            time: D.times[t.bk],
+            position: "aboveBar",
+            shape: "square",
+            color: AMB,
+            size: sel ? 1.1 : 0.7,
+            text: lab ? "Breakout candle" : "",
           });
         t.parts.forEach((p, k) => {
           if (p.i < 0 || p.i >= N) return;
@@ -690,7 +702,8 @@ button:hover{border-color:#3B4350;background:#171B21}
       h +=
         '<div class="note">Green box = winning trade, red box = losing trade (from entry to exit, entry price to average exit price) — ' +
         "its lower edge is not the stop. Pale red area = risk from the entry to the initial stop (red dashed). Blue box = the base, " +
-        "its top is the breakout level. Red dashed = initial stop, green dashed = targets, amber steps = the stop as it moved. Grey dots = signals the strategy gave " +
+        "its top is the breakout level (amber dashed line, yellow square = the breakout candle that closed above it; purple = the two lines " +
+        "of the chart pattern). Red dashed = initial stop, green dashed = targets, amber steps = the stop as it moved. Grey dots = signals the strategy gave " +
         "but did not trade (blocked by a filter or skipped). Hover for details.</div>";
       D.notes.forEach(n => {
         h += '<div class="note">⚠ ' + esc(n) + "</div>";

@@ -228,7 +228,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         from . import traders as trd
         prog(0.24 if tf != "1d" else 0.40, f"Scan: growth rank of {len(have)} stocks for every day")
         scan = trd.scan_ctx(data, have, members, cfg["params"], idx_df if crypto else data.get("QQQ"),
-                            weak=key == "ml_pullshort", liq=bool(uni.get("liq")))
+                            weak=key == "ml_pullshort", liq=bool(uni.get("liq")), spy_df=None if crypto else data.get("SPY"))
     if trd_on and tf != "1d" and have:                           # nur Aktien laden, die im Scan ein Setup hatten
         isrc = intraday if intraday is not None else IntradaySource()
         intra, no_intra, start, funnel = _trader_candles(trd, key, cfg, data, have, scan, isrc, start, end, tf, crypto,

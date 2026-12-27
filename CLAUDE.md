@@ -512,7 +512,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v2.9)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.0)
+- v3.0 (owner — selectable breakout conditions, "find the breakout candle correctly"): `btlab/bases.py` = structure of the base
+  (`pivots` confirmed swing highs / lows, `lines` two fitted lines, `patterns` + `REAL` / `NAMES`, `level`, `line_first`, `vix_fix`,
+  `squeeze`, `momentum`), all causal up to evening e. New `qm_breakout` params, all off by default and in `config._V21` (old hashes
+  unchanged): `gc`, `vixfix`, `swing`, `squeeze`, `dry_x` (setup, `TraderGen._base_ok`), `form` = `real` or one pattern (old loose
+  values = `FORM_OLD`), `lvl_by` (sets `s["lvl"]`; other levels need the close of e at or below it), `sweep` (in `_geom`: a wick ≤ 0.5
+  ADR over an older top without a close above it keeps the base, level = highest wick), `body_atr`, `mom`, `line1` (`_candle_ok`, on the
+  chosen candle size). Market option `ema50` = SPY and QQQ above their 50-day EMA (`scan["mkt50"]`, all trader strategies; pass `spy_df`
+  to `scan_ctx` / `unpack`). Signals carry `bk` (breakout candle when a confirmation follows); `traders.chart_form` → level line, pattern
+  lines and the yellow square in the trade chart. Tested: breakout candle re-checked on raw prices for 861 of 861 trades.
 - v2.9 (owner — "no half-hearted breakouts"): `cloud_bo` `brk_min` = min. distance (%) of the signal close beyond the cloud edge, ANDed
   into `x_ok` in `Gen._cloud_ind`. Owner's settings: 1D, stop 1.5 %, `conf_n` 1, MACD zero, exit far. BNB has no CME future, so
   what can be shorted at IBKR is BTC / ETH / SOL / XRP (`broker.py` does not send crypto or futures yet).

@@ -430,7 +430,8 @@ TRD_WIN = {"any": "Best of 1, 3 and 6 months", "all": "In all three windows", "1
            "6m": "6 months"}
 TRD_MKT = {"off": "Off", "up": "Only while the Nasdaq 10-day average is above the 20-day and both rise",
            "half": "Full size then, half size when mixed, none when both fall",
-           "not_down": "Only blocked while the 10-day is below the 20-day and both fall"}
+           "not_down": "Only blocked while the 10-day is below the 20-day and both fall",
+           "ema50": "Only while SPY and QQQ close above their 50-day EMA"}                            # v3.0
 TRD_STOP = {"day": "Low / high of the entry day so far", "candle": "Low / high of the signal candle",
             "adr": "X × ADR from the entry"}
 TRD_MA = {"none": "None", "sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
@@ -445,7 +446,18 @@ TRD_TOP = {"off": "Off", "level": "Turned down from the same level on N days", "
 _TOP_ON = ("level", "double", "hs", "any")
 TRD_TOPSIG = {"early": "First red close after the last high", "neck": "Close below the neckline (classic)"}
 TRD_FORM = {"any": "Any base", "triangle": "Triangle: higher lows below a flat top", "contract": "Contraction: the range gets narrower",
-            "flag": "Flag: small pullback after a strong rise", "one": "Triangle, contraction or flag"}
+            "flag": "Flag: small pullback after a strong rise", "one": "Triangle, contraction or flag",
+            # v3.0: aus Swing-Hochs und -Tiefs mit zwei Linien (btlab/bases.py)
+            "real": "Any real pattern (all below except megaphone)", "bull_flag": "Bull flag (parallel, falling)",
+            "pennant": "Pennant (converging, up to 15 days)", "tri_asc": "Ascending triangle", "tri_sym": "Symmetrical triangle",
+            "tri_desc": "Descending triangle", "wedge": "Falling wedge", "rectangle": "Rectangle", "dbl_bottom": "Double bottom",
+            "tpl_bottom": "Triple bottom", "inv_hs": "Inverse head and shoulders", "cup_handle": "Cup and handle",
+            "contract2": "Contraction (second half ≤ 70 % as wide)", "megaphone": "Megaphone (widening)"}
+TRD_LVL = {"top": "Highest high of the base", "body": "Highest candle body (wicks ignored)",
+           "tested": "Tested resistance (2 or more swing highs)", "pivot": "Pivot: last swing high after the low of the base",
+           "line": "Falling formation line"}
+TRD_MOM = {"off": "Off", "macd": "MACD histogram above 0", "rsi60": "RSI (14) at 60 or higher", "wt": "WaveTrend line 1 above line 2",
+           "all": "All three"}
 
 
 def _trd(setup, entry=(), rank=0.0, adr=2.4, dv=10.0, mkt="off", tf="1d", weak=False, stop="day", base=False, x_ma=None,
@@ -556,24 +568,49 @@ _GAPUP = (lambda: _c("gap_up", "The day must open with a gap up", ONOFF, "on",
 PARAM_SPEC.update({
     "qm_breakout": _trd(
         _base_fields(10, 40, 30.0, 25.0) + [
+            _c("gc", "50-day average above the 200-day average", ONOFF, "off", help="v3.0. Long-term trend of the stock."),
             _c("hl", "Higher lows in the base", ONOFF, "off",
                help="On: lowest low of the second half above the lowest low of the first half."),
             _c("form", "Formation", TRD_FORM, "one",
                help="v2.3. Contraction: the second half of the base is at most 70 % as wide as the first. Triangle: a "
                     "contraction with higher lows and at least 2 days near the top (within 0.5 × ADR). Flag: the base gives back "
-                    "at most a third of the rise. The numbers are suggestions."),
+                    "at most a third of the rise. v3.0: the entries from 'Any real pattern' on are drawn from confirmed swing highs "
+                    "and lows with two lines. The numbers are suggestions."),
+            _c("vixfix", "Williams Vix Fix in the base", {"off": "Off", "none": "No panic signal allowed", "has": "Panic signal needed"},
+               "off", help="v3.0. Panic signal = green Vix Fix bar (22, 20, 2.0, 0.85 × 50-day high). A base without one was calm. "
+                           "In the 10-year test 'none' was the best single base filter."),
+            _c("swing", "Last swing low above the one before", {"off": "Off", "hl": "On"}, "off",
+               help="v3.0. Swing low = lower than 2 candles left and right (1 in bases under 12 days). Structure turns up."),
+            _c("squeeze", "Squeeze in the last 10 days of the base", ONOFF, "off",
+               help="v3.0. Bollinger Bands (20, 2) inside the Keltner channel (20, 1.5 × ATR)."),
+            _n("dry_x", "Quiet volume: last 5 base days ≤ X × the 50-day average (0 = off)", 0.0, 5.0, 0.05, 0.0,
+               help="v3.0. O'Neil / Minervini: volume dries up before the breakout. 0.8 in the 10-year test."),
             _n("tight_max", "Tight: 5-day width ≤ X × ADR (0 = off)", 0.0, 10.0, 0.1, 2.5,
                help="Suggestion. A typical S&P 500 stock has 2.3; test 1.5 and 2.0."),
             _c("near_ma", "Rides the averages", {"1020": "10 or 20-day", "102050": "10, 20 or 50-day"}, "1020"),
             _n("near_max", "Near: close ≤ X × ADR from one of them (0 = off)", 0.0, 10.0, 0.1, 1.5, help="Suggestion.")],
         entry=[_n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
                   help="His alert during the day: 0.55."), _CHASE(),
+               _c("lvl_by", "Breakout level", TRD_LVL, "top",
+                  help="v3.0. The candle must CLOSE above this level; a wick alone never counts. Only the first close above it is "
+                       "the breakout. Swing highs count only after they are confirmed. In the 10-year test the highest high of the "
+                       "base was best."),
                _c("green", "Breakout candle must close green", ONOFF, "on",
                   help="v2.3: close above its open and above the previous close."),
                _n("bo_pos", "Close in the upper part of the breakout candle (0 = off)", 0.0, 1.0, 0.05, 0.0,
                   help="v2.3: 0.7 = in the top 30 % of its range. Long upper wicks are typical for fake breakouts. Suggestion."),
                _n("brk_adr", "Close at least X × ADR above the base top (0 = off)", 0.0, 5.0, 0.05, 0.25,
-                  help="v2.3: a breakout of a few cents does not count. Suggestion: 0.25."),
+                  help="v2.3: a breakout of a few cents does not count. Suggestion: 0.25. Measured from the breakout level."),
+               _c("sweep", "A wick above the top without a close above it",
+                  {"off": "Starts a new base", "on": "Keeps the base (liquidity sweep)"}, "off",
+                  help="v3.0. Keeps: a high up to 0.5 × ADR above the older top that closes back below it does not reset the day "
+                       "count; the close must then beat the highest wick. 0.5 is a suggestion."),
+               _n("body_atr", "Strong candle: body ≥ X × ATR 14 (0 = off)", 0.0, 5.0, 0.05, 0.0,
+                  help="v3.0. Displacement: close minus open against the average range before the breakout. 1.0 in the test."),
+               _c("mom", "Momentum on the breakout candle", TRD_MOM, "off",
+                  help="v3.0. MACD 12 / 26 / 9, RSI 14, WaveTrend 10 / 21 on the chosen candle size."),
+               _c("line1", "The falling formation line broke first", ONOFF, "off",
+                  help="v3.0. A falling line over the swing highs of the base was broken by a close on or before the breakout."),
                _i("conf_n", "Confirmation: wait for N more green candles above the top (0 = off)", 0, 5, 1, 1,
                   help="v2.3, since v2.5 for all candle sizes (days, 4 hours, 1 hour …): buys at the open after the Nth green candle "
                        "that closes above the base top. Nobody can know at the open how the bought candle will close — this is "
@@ -1118,6 +1155,7 @@ def nice_val(key, v, strategy=None):
 
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r", "part_unit"),
         "params": ("stop_adr", "part_adr", "tgt_adr", "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n",
+                   "gc", "vixfix", "swing", "squeeze", "dry_x", "lvl_by", "sweep", "body_atr", "mom", "line1",      # v3.0
                    "top", "top_sig", "top_adr", "top_sw", "top_days", "size_1d", "size_4h",      # ab "form": v2.3+
                    "brk_min", "rev_size", "ind", "ind_wait", "tp_struct", "ind_exit", "macd", "macd_lv", "macd_n", "macd_f", "macd_s",
                    "macd_sg", "obos", "obos_by", "obos_n", "rsi_len", "rsi_ob", "rsi_os", "wt_ob", "wt_os", "macd_x")}      # v2.8

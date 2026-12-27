@@ -1,4 +1,33 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v2.9
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.0
+
+## Neu in Backtest Lab v3.0 (Deutsch) — Breakout: Struktur, Formationen und die richtige Ausbruchskerze
+
+Alle neuen Felder stehen bei **Qullamaggie · Breakout** und sind anfangs aus (nur der Marktfilter und die Formation haben neue
+Auswahlpunkte). Alte Läufe behalten Ergebnis und Lauf-Nummer.
+
+- **Setup:** 50-Tage- über 200-Tage-Durchschnitt · Vix Fix in der Basis (kein Panik-Signal erlaubt / nötig) · letztes Swing-Tief
+  höher als das davor · Squeeze (Bollinger im Keltner-Kanal) · ruhiges Volumen am Ende der Basis.
+- **Formation:** 13 echte Formationen aus bestätigten Swing-Hochs und -Tiefs (Flagge, Wimpel, Dreiecke, Keil, Rechteck, Doppel- /
+  Dreifachboden, umgekehrte SKS, Tasse mit Henkel, Kontraktion, Megafon) oder "Any real pattern".
+- **Markt:** "Only while SPY and QQQ close above their 50-day EMA".
+- **Ausbruchskerze:** Niveau wählbar (höchstes Hoch, höchster Kerzenkörper, getesteter Widerstand, Pivot, fallende Formationslinie);
+  ein Docht über das Hoch kann die Basis erhalten statt sie neu zu beginnen; Körper ≥ X × ATR; MACD / RSI / WaveTrend; fallende
+  Linie zuerst gebrochen. Es zählt immer nur der erste **Schluss** über dem Niveau.
+- **Trade-Chart:** gelbes Quadrat = Ausbruchskerze, gelbe gestrichelte Linie = Niveau, violette Linien = Formation. Die Trade-Liste
+  nennt Datum, Abstand, Körper und Volumen der Ausbruchskerze.
+
+Gemeinsame Einstellungen der Tabelle: ganzer US-Markt, Tageskerzen, 10 Jahre, Anstieg ≥ 35 % in 21 Tagen, Basis 5–40 Tage, höchstens
+45 % tief, mindestens 10 Mio. $ pro Tag, Rang / Tight / Near aus, 50 > 200, SPY und QQQ über dem EMA 50, Stop = Tief der Basis, Ziel 3R
+oder Schluss unter dem SMA 20, Risiko 1 % / höchstens 20 % je Position.
+
+| Regel | Trades | Profit-Faktor | 2017–21 | 2022–26 | Konto pro Jahr | Max. Rückgang |
+|---|---|---|---|---|---|---|
+| Grundregel | 963 | 1,54 | 1,87 | 1,27 | 8,6 % | −24 % |
+| + Docht erhält die Basis, MACD > 0, Körper ≥ 1 ATR | 861 | 1,63 | 1,85 | 1,43 | 11,0 % | −21 % |
+| + kein Vix-Fix-Signal in der Basis | 472 | 1,77 | 2,01 | 1,57 | 9,5 % | −13 % |
+
+Rund 250 Varianten wurden auf denselben Daten probiert und die Datei enthält keine gelöschten Aktien: Die echten Zahlen werden
+schlechter sein.
 
 ## Neu in Backtest Lab v2.9 (Deutsch) — Cloud breakout: halbe Ausbrüche auslassen
 

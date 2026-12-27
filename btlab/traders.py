@@ -22,7 +22,7 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from . import strategies as stg
+from . import bases, strategies as stg
 
 QM = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo")
 ML = ("ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
@@ -33,6 +33,9 @@ WARM = 700                                 # Kalendertage vor dem Start (1 Jahr 
 NY = "America/New_York"
 TFS = ("1d", "4h", "1h", "30m", "15m", "5m")
 WINS = {"any": (22, 66, 126), "all": (22, 66, 126), "1m": (22,), "3m": (66,), "6m": (126,)}
+FORM_OLD = ("any", "one", "triangle", "contract", "flag")      # lockere Definitionen aus v2.3
+LVL_TXT = {"top": "the base top", "body": "the top of the candle bodies", "tested": "the tested resistance", "pivot": "the pivot",
+           "line": "the formation line"}
 FORM_TXT = {"triangle": "triangle", "contract": "contraction", "flag": "flag"}
 MIN_RANK = 10                              # weniger Aktien → ein Rang ist bedeutungslos
 MA_NAME = {"sma10": "10-day SMA", "sma20": "20-day SMA", "sma50": "50-day SMA", "ema9": "9-day EMA",
@@ -59,6 +62,19 @@ def market_code(df):
     s[(a > b) & (ua > 0) & (ub > 0)] = 2.0
     s[(a < b) & (ua < 0) & (ub < 0)] = 0.0
     return s.where(ub.notna())
+
+
+def market_50(*dfs):
+    """v3.0: True, wenn alle Indizes (QQQ und SPY; Krypto: Bitcoin) über ihrem 50-Tage-EMA schließen."""
+    out = None
+    for df in dfs:
+        if df is None or not len(df):
+            continue
+        c = df["Close"].astype(float).dropna()
+        ok = (c > c.ewm(span=50, adjust=False).mean()).where(np.arange(len(c)) >= 49).astype(float)
+        out = ok if out is None else out.reindex(out.index.union(ok.index)).ffill(limit=5) * ok.reindex(
+            out.index.union(ok.index)).ffill(limit=5)
+    return out
 
 
 def growth(c, l, n):
@@ -94,10 +110,10 @@ def _thr_market(data, have, P, n, q, cal):
     return pd.Series(np.where(cnt >= MIN_RANK, x + (y - x) * (pos - a), np.nan), index=cal).astype("float32")
 
 
-def scan_ctx(data, have, members, P, mkt_df, weak=False, liq=False):
+def scan_ctx(data, have, members, P, mkt_df, weak=False, liq=False, spy_df=None):
     """→ {"mkt": Series, "thr": {n: Series float32} | None, "tag": str}. thr = Wachstum, ab dem eine Aktie an diesem Tag
     zu den besten (weak: schlechtesten) rank_top % gehört. Nur Schlusskurse bis zu diesem Tag."""
-    out = {"mkt": market_code(mkt_df), "thr": None, "tag": "", "weak": weak}
+    out = {"mkt": market_code(mkt_df), "mkt50": market_50(mkt_df, spy_df), "thr": None, "tag": "", "weak": weak}
     x = float(P.get("rank_top", 0) or 0)
     if x > 0 and len(have) >= MIN_RANK:
         thr = {}
@@ -140,8 +156,8 @@ def pack(scan, end):
     return {"n": [int(k) for k in df.columns], "days": b(days), "thr": b(df.to_numpy("float32")), "weak": scan["weak"]}
 
 
-def unpack(d, mkt_df):
-    out = {"mkt": market_code(mkt_df), "thr": None, "tag": "chart", "weak": bool((d or {}).get("weak"))}
+def unpack(d, mkt_df, spy_df=None):
+    out = {"mkt": market_code(mkt_df), "mkt50": market_50(mkt_df, spy_df), "thr": None, "tag": "chart", "weak": bool((d or {}).get("weak"))}
     if d:
         r = (lambda s, t: np.frombuffer(zlib.decompress(base64.b64decode(s)), dtype=t))
         idx = pd.Timestamp("1970-01-01") + pd.to_timedelta(r(d["days"], "int32"), unit="D")
@@ -235,7 +251,7 @@ class TraderGen(stg._Base):
         self.tf = str(P.get("tf", "1d"))
         self.crypto = str(sym).endswith("-USD")
         ctx = ctx or {}
-        self.sig, self._sc = {}, {}
+        self.sig, self._sc, self._ic = {}, {}, {}
         if self.tf == "1d":
             self.F = Daily(df)
             self.dk = np.arange(self.n)
@@ -253,6 +269,7 @@ class TraderGen(stg._Base):
         f = self.F
         self.valid = np.isfinite(f.adr)
         f._m = {}
+        self._ic = {}
         if self.tf == "1d":
             f.o, f.h, f.l, f.c, f.v = self.o, self.h, self.l, self.c, self.v
         f.adr = f.adr.astype("float32")
@@ -309,7 +326,11 @@ class TraderGen(stg._Base):
             self.half = np.zeros(f.n, bool)
             mode, mk = str(P.get("mkt", "off")), scan.get("mkt")
             m3 = m2.copy()
-            if mode != "off" and mk is not None and len(mk) and f.n:
+            if mode == "ema50":                                  # v3.0: SPY und QQQ über dem 50-Tage-EMA
+                mk = scan.get("mkt50")
+                if mk is not None and len(mk) and f.n:
+                    m3 &= mk.reindex(mk.index.union(f.idx)).ffill(limit=5).reindex(f.idx).to_numpy(float) > 0
+            elif mode != "off" and mk is not None and len(mk) and f.n:
                 code = mk.reindex(mk.index.union(f.idx)).ffill(limit=5).reindex(f.idx).to_numpy(float)
                 m3 &= (code >= 2) if mode == "up" else (code >= 1)
                 self.half = (mode == "half") & (code == 1)
@@ -383,7 +404,7 @@ class TraderGen(stg._Base):
                 self._add(j, i - 1, s, (t[0], t[1] + f" · confirmed by {cn} green day{'s' if cn > 1 else ''} above the top"),
                           self.l[i:j + 1].min(), self.h[i:j + 1].max())
                 if j in self.sig:
-                    self.sig[j]["conf"] = cn
+                    self.sig[j].update(conf=cn, bk=int(i))       # bk = Ausbruchskerze (Chart)
             elif t:
                 self._add(i, i - 1, s, t, self.l[i], self.h[i])
 
@@ -443,7 +464,7 @@ class TraderGen(stg._Base):
                     self._add(k, e, s, (t[0], t[1] + f" · confirmed by {cn} green candle{'s' if cn > 1 else ''} above the top"),
                               min(lo[q], self.l[j:k + 1].min()), max(hi[q], self.h[j:k + 1].max()))
                     if k in self.sig:
-                        self.sig[k]["conf"] = cn
+                        self.sig[k].update(conf=cn, bk=int(j))
                     break                                        # sonst: spätere Kerze desselben Tages darf neu ausbrechen
 
     def _add(self, i, e, s, t, day_lo, day_hi):
@@ -509,6 +530,13 @@ class TraderGen(stg._Base):
         if lo < 1:
             return None
         p = lo + int(np.argmax(h[lo:e + 1]))
+        top = float(h[p])
+        if str(self.P.get("sweep", "off")) == "on" and p > lo:   # v3.0: Docht über das alte Hoch ohne Schluss darüber = kein neuer Beginn
+            c, k = self.F.c, p
+            for j in range(p - 1, lo - 1, -1):
+                if h[j] >= top - 0.5 * self.F.adr[e] / 100.0 * c[e] and not c[j + 1:e + 1].max() > h[j]:
+                    k = j
+            p = k
         n = e - p
         if n < int(bmin) or p == lo:                             # Hoch am Rand → Basis länger als erlaubt
             return None
@@ -516,10 +544,10 @@ class TraderGen(stg._Base):
         q = q0 + int(np.argmin(l[q0:p + 1]))
         mv = (h[p] / l[q] - 1.0) * 100.0
         blo = float(np.min(l[p + 1:e + 1]))
-        dp = (1.0 - blo / h[p]) * 100.0
+        dp = (1.0 - blo / top) * 100.0
         if mv < float(move_min) or dp > float(depth_max):
             return None
-        return {"lvl": float(h[p]), "lo": blo, "hi": float(h[p]), "p": p, "q": q, "n": n, "move": mv, "depth": dp}
+        return {"lvl": top, "lo": blo, "hi": top, "p": p, "q": q, "n": n, "move": mv, "depth": dp}
 
     def _near(self, keys, lim):
         f = self.F
@@ -550,7 +578,10 @@ class TraderGen(stg._Base):
     def _pre_qm_breakout(self):
         P = self.P
         ks = ("sma10", "sma20", "sma50") if str(P.get("near_ma")) == "102050" else ("sma10", "sma20")
-        return self.F.rising("sma20") & self._near(ks, float(P["near_max"])) & self._tight(float(P["tight_max"]))
+        ok = self.F.rising("sma20") & self._near(ks, float(P["near_max"])) & self._tight(float(P["tight_max"]))
+        if str(P.get("gc", "off")) == "on":                      # v3.0: 50-Tage- über 200-Tage-Durchschnitt
+            ok = ok & (self.F.ma("sma50") > self.F.ma("sma200"))
+        return ok
 
     def _setup_qm_breakout(self, e):
         P = self.P
@@ -560,13 +591,77 @@ class TraderGen(stg._Base):
             k = len(b) // 2
             if not b[k:].min() > b[:k].min():
                 return None
+        if s and not self._base_ok(e, s):                        # v3.0
+            return None
         fm = str(P.get("form", "any"))
-        if s and fm != "any":                                    # v2.3
+        if s and fm not in FORM_OLD:                             # v3.0: echte Formationen aus Swing-Hochs und -Tiefs
+            f = self.F
+            got, _ = bases.patterns(f.h, f.l, f.c, s["p"], e, f.adr[e] / 100.0 * f.c[e])
+            if not (any(k in bases.REAL for k in got) if fm == "real" else fm in got):
+                return None
+            s["form"] = " / ".join(bases.NAMES[k] for k in got)
+        elif s and fm != "any":                                  # v2.3
             got = self._forms(s, e)
             if not (got if fm == "one" else fm in got):
                 return None
             s["form"] = " / ".join(FORM_TXT[k] for k in got)
         return s
+
+    def _base_ok(self, e, s):
+        """v3.0: Vix Fix, höhere Tiefs, Volumen und Squeeze der Basis; Ausbruchsniveau (s["lvl"]) nach Wahl."""
+        P, f, p = self.P, self.F, s["p"]
+        w = slice(p + 1, e + 1)
+        vf = str(P.get("vixfix", "off"))
+        if vf != "off":
+            hit = bool(self._ind("vf", lambda: bases.vix_fix(f.l, f.c))[w].any())
+            if hit == (vf == "none"):
+                return False
+        sq = str(P.get("squeeze", "off"))
+        if sq == "on" and not self._ind("sq", lambda: bases.squeeze(f.h, f.l, f.c))[max(p + 1, e - 9):e + 1].any():
+            return False
+        x = float(P.get("dry_x", 0) or 0)
+        if x > 0 and not f.v[max(p + 1, e - 4):e + 1].mean() <= x * f.av50[e]:
+            return False
+        if str(P.get("swing", "off")) == "hl":
+            lo = bases.pivots(f.h, f.l, p, e)[1]
+            if len(lo) < 2 or not f.l[lo[-1]] > f.l[lo[-2]]:
+                return False
+        by = str(P.get("lvl_by", "top"))
+        if by != "top":
+            v = bases.level(by, f.o, f.h, f.l, f.c, p, e, f.adr[e] / 100.0 * f.c[e])
+            if v is None or not f.c[e] <= v:                     # nur der erste Schluss über dem Niveau ist der Ausbruch
+                return False
+            s["lvl"] = v
+        return True
+
+    def _ind(self, k, fn):
+        if k not in self._ic:
+            self._ic[k] = fn()
+        return self._ic[k]
+
+    def _candle_ok(self, j, e, s):
+        """v3.0: Ausbruchskerze j (Kerzen der gewählten Größe) — Körper in ATR, Momentum; Formationslinie vorher gebrochen."""
+        P, f = self.P, self.F
+        x = float(P.get("body_atr", 0) or 0)
+        if x > 0 and not self.c[j] - self.o[j] >= x * self.av[j - 1]:
+            return False
+        m = str(P.get("mom", "off"))
+        if m != "off":
+            mm = self._ind("mm", lambda: bases.momentum(self.h, self.l, self.c))
+            if not all(bool(mm[k][j]) for k in (("macd", "rsi60", "wt") if m == "all" else (m,))):
+                return False
+        if str(P.get("line1", "off")) == "on":
+            if "line1" not in s:
+                s["line1"] = bases.line_first(f.h, f.l, f.c, s["p"], e, f.adr)
+            return s["line1"]
+        return True
+
+    def _brk_txt(self, j, s, adr, vx):
+        """v3.0: Kennzahlen der Ausbruchskerze für Trade-Liste und Chart."""
+        a = self.av[j - 1]
+        return (f" · breakout candle {self.dates[j]:%Y-%m-%d}{'' if self.tf == '1d' else self.dates[j].strftime(' %H:%M UTC')}: closes "
+                f"{(self.c[j] / s['lvl'] - 1) * 100 / adr:.1f} × ADR above {LVL_TXT[str(self.P.get('lvl_by', 'top'))]}"
+                + (f", body {(self.c[j] - self.o[j]) / a:.1f} × ATR" if a > 0 else "") + (f", volume {vx:.1f}×" if vx == vx else ""))
 
     def _forms(self, s, e):
         """v2.3: Formationen der Basis (Tag nach dem Hoch … e) → Liste aus triangle / contract / flag."""
@@ -596,10 +691,11 @@ class TraderGen(stg._Base):
         return not (x > 0 and not c >= lvl * (1.0 + x * adr / 100.0))
 
     def _need_qm_breakout(self):
-        return self.F.h > _prev(self.F.h)
+        return self.F.h > (_prev(self.F.h) if str(self.P.get("lvl_by", "top")) == "top" else _prev(self.F.c))
 
     def _bo_txt(self, s):
-        return (f"close above the base top {s['lvl']:.2f} (+{s['move']:.0f} % before, {s['n']} days sideways, "
+        nm = LVL_TXT[str(self.P.get("lvl_by", "top"))]
+        return (f"close above {nm} {s['lvl']:.2f} (+{s['move']:.0f} % before, {s['n']} days sideways, "
                 f"{s['depth']:.0f} % deep{', ' + s['form'] if s.get('form') else ''})")
 
     def _trig_qm_breakout(self, i, s):
@@ -610,9 +706,10 @@ class TraderGen(stg._Base):
             return None
         if float(P["rng_adr"]) > 0 and not (f.h[i] / f.l[i] - 1) * 100 >= float(P["rng_adr"]) * f.adr[i - 1]:
             return None
-        if not self._solid(f.o[i], f.h[i], f.l[i], f.c[i], f.c[i - 1], s["lvl"], f.adr[i - 1]):
+        if not self._solid(f.o[i], f.h[i], f.l[i], f.c[i], f.c[i - 1], s["lvl"], f.adr[i - 1]) or not self._candle_ok(i, i - 1, s):
             return None
-        return "Breakout", "Daily " + self._bo_txt(s)
+        vx = f.v[i] / f.av50[i - 1] if f.av50[i - 1] > 0 else np.nan
+        return "Breakout", "Daily " + self._bo_txt(s) + self._brk_txt(i, s, f.adr[i - 1], vx)
 
     def _itrig_qm_breakout(self, j, e, s, x):
         f, P = self.F, self.P
@@ -622,9 +719,9 @@ class TraderGen(stg._Base):
             return None
         if float(P["rng_adr"]) > 0 and not (x["hi"] / x["lo"] - 1) * 100 >= float(P["rng_adr"]) * f.adr[e]:
             return None
-        if not self._solid(self.o[j], self.h[j], self.l[j], self.c[j], self.c[j - 1], s["lvl"], f.adr[e]):
+        if not self._solid(self.o[j], self.h[j], self.l[j], self.c[j], self.c[j - 1], s["lvl"], f.adr[e]) or not self._candle_ok(j, e, s):
             return None
-        return "Breakout", f"{stg.TF_NAME[self.tf].capitalize()} " + self._bo_txt(s)
+        return "Breakout", f"{stg.TF_NAME[self.tf].capitalize()} " + self._bo_txt(s) + self._brk_txt(j, s, f.adr[e], x["vx"])
 
     # ---- Kurslücke (EP)
     def _outhi(self):
@@ -1050,6 +1147,23 @@ class TraderGen(stg._Base):
         first = (lambda k: int(np.searchsorted(self.dk, k)) if (self.dk == k).any() else None)
         q, p = first(s["q"]), first(s["p"])
         return q, (p if p is not None else 0), i, s["lo"], s["hi"], float(self.F.l[s["q"]])
+
+
+def chart_form(G, i):
+    """v3.0: Ausbruchskerze, Niveau und Formationslinien des Signals i → {bk, lvl, p, up, dn, name} (nur Breakout)."""
+    sg = G.sig.get(int(i)) if G.key == "qm_breakout" else None
+    s = G._set(int(sg["e"])) if sg else None
+    if not s:
+        return None
+    f, e = G.F, int(sg["e"])
+    out = {"bk": int(sg.get("bk", i)), "lvl": float(s["lvl"]), "p": s["p"], "e": e, "ln": None}
+    if G.tf == "1d":
+        ln = bases.lines(f.h, f.l, f.c, s["p"], e, f.adr[e] / 100.0 * f.c[e])
+        if ln:
+            y = (lambda ab, x: float(ab[1] + ab[0] * x))
+            out["ln"] = [(y(ln[k], s["p"]), y(ln[k], e + 1)) for k in ("up", "dn")]
+            out["name"] = bases.NAMES[ln["name"]]
+    return out
 
 
 def growth_at(f, e, n):

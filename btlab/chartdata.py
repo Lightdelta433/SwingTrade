@@ -356,6 +356,15 @@ def _shapes(key, G, P, i, W, tid):
                                 "p2": float(hi_ if key == "qm_breakout" else G.h[p]), "color": COL["sky"], "width": 2})
                 out.append({"pane": "price", "type": "box", "i1": W.li(max(p, W.i0)), "i2": W.li(e), "lo": lo_, "hi": hi_,
                             "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
+                from . import traders
+                bf = traders.chart_form(G, i)                       # v3.0: Niveau bis zur Ausbruchskerze, Formationslinien
+                if bf:
+                    a, z = W.li(max(p, W.i0)), W.li(bf["bk"])
+                    out.append({"pane": "price", "type": "line", "i1": a, "p1": bf["lvl"], "i2": z, "p2": bf["lvl"],
+                                "color": COL["amber"], "width": 2, "dash": [5, 4], "nodot": True})
+                    for y1, y2 in bf["ln"] or []:
+                        out.append({"pane": "price", "type": "line", "i1": W.li(bf["p"]), "p1": y1, "i2": W.li(bf["e"] + 1), "p2": y2,
+                                    "color": COL["mag"], "width": 1.5, "nodot": True})
     except Exception:
         pass
     for s_ in out:
@@ -423,7 +432,8 @@ def build(rec, sym, trades, source, intraday=None):
         ctx_tag += vx_tag
     if key in stg.TRADERS:                  # v2.0: Rang-Schwellen des Laufs, Tageskerzen für Scan und Setup
         from . import traders
-        ctx.update(scan=traders.unpack((rec.get("scan") or {}).get("thr"), idx_df if crypto else data.get("QQQ")),
+        ctx.update(scan=traders.unpack((rec.get("scan") or {}).get("thr"), idx_df if crypto else data.get("QQQ"),
+                                        None if crypto else data.get("SPY")),
                    daily=data if intr else None)
         ctx_tag += "chart-" + str(rec.get("run_id", ""))
     i0 = int(df.index.searchsorted(start))
@@ -510,6 +520,8 @@ def build(rec, sym, trades, source, intraday=None):
             "mfe": _r(row.mfe_pct, 1),
             "reg": " · ".join(_s(x) for x in (row.reg_trend, row.reg_vol, row.reg_stock) if _s(x)),
         })
+        if key == "qm_breakout" and sg:                         # v3.0: Ausbruchskerze (bei Bestätigung vor dem Signal)
+            out_tr[-1]["bk"] = W.li(int(sg.get("bk", i)))
         tid = len(out_tr) - 1
         shapes += _shapes(key, G, P, i, W, tid)
         if key == "wavetrend":
