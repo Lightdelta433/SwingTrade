@@ -565,9 +565,28 @@ _CHASE = (lambda: _n("chase", "Skip if the entry is more than X × ADR beyond th
 _GAPUP = (lambda: _c("gap_up", "The day must open with a gap up", ONOFF, "on",
                      help="Luk shorts gap-ups; for Qullamaggie a gap is common but not required."))
 
+TRD_DIV = {"off": "Off", "rsi": "RSI (14)", "macd": "MACD histogram", "wt": "WaveTrend", "any": "Any of the three"}
+_CLOSE = [("ent", ("close",))]                                   # v3.1: nur beim Einstieg nach dem Schluss der Ausbruchskerze bekannt
+
 PARAM_SPEC.update({
     "qm_breakout": _trd(
         _base_fields(10, 40, 30.0, 25.0) + [
+            _c("tr21", "Price above the rising 21-day EMA", {"off": "Off", "on": "On the evening before the breakout",
+                                                              "hold": "On every close of the base"}, "off",
+               help="v3.1. Dynamic support for swing continuations. The EMA must be higher than 5 days earlier."),
+            _c("tr50", "50-day average as the floor", {"off": "Off", "sma": "50-day SMA", "ema": "50-day EMA"}, "off",
+               help="v3.1. The average rises and no close of the base was below it."),
+            _n("atr_avg", "Shrinking ATR: ATR 14 ≤ X × its 50-day average (0 = off)", 0.0, 3.0, 0.05, 0.0,
+               help="v3.1. Measured on the evening before the breakout. 1.0 = not above its average, 0.8 = clearly quieter."),
+            _n("atr_rng", "ATR 14 in the lowest X of its 60-day range (0 = off)", 0.0, 1.0, 0.05, 0.0,
+               help="v3.1. 0.25 = the lowest quarter between the smallest and the largest ATR of the last 60 days."),
+            _c("div", "Positive divergence in the base", TRD_DIV, "off",
+               help="v3.1. Compares two swing lows of the base, one after the other, with the indicator on the same days."),
+            _c("div_kind", "… type of divergence", {"both": "Regular or hidden", "regular": "Regular: lower low, indicator higher",
+                                                    "hidden": "Hidden: higher low, indicator lower"}, "both",
+               show=[("div", ("rsi", "macd", "wt", "any"))],
+               help="v3.1. Regular = selling loses power. Hidden = the trend goes on. With 'Last swing low above the one before' the "
+                    "newest pair can only be hidden; a regular one must come from an earlier pair."),
             _c("gc", "50-day average above the 200-day average", ONOFF, "off", help="v3.0. Long-term trend of the stock."),
             _c("hl", "Higher lows in the base", ONOFF, "off",
                help="On: lowest low of the second half above the lowest low of the first half."),
@@ -579,9 +598,10 @@ PARAM_SPEC.update({
             _c("vixfix", "Williams Vix Fix in the base", {"off": "Off", "none": "No panic signal allowed", "has": "Panic signal needed"},
                "off", help="v3.0. Panic signal = green Vix Fix bar (22, 20, 2.0, 0.85 × 50-day high). A base without one was calm. "
                            "In the 10-year test 'none' was the best single base filter."),
-            _c("swing", "Last swing low above the one before", {"off": "Off", "hl": "On"}, "off",
-               help="v3.0. Swing low = lower than 2 candles left and right (1 in bases under 12 days). Structure turns up."),
-            _c("squeeze", "Squeeze in the last 10 days of the base", ONOFF, "off",
+            _c("swing", "Last swing low above the one before", {"off": "Off", "hl": "On"}, "hl",
+               help="v3.0, on by default since v3.1. Swing low = lower than 2 candles left and right (1 in bases under 12 "
+                    "days). Structure turns up."),
+            _c("squeeze", "Squeeze in the last 10 days of the base", ONOFF, "on",
                help="v3.0. Bollinger Bands (20, 2) inside the Keltner channel (20, 1.5 × ATR)."),
             _n("dry_x", "Quiet volume: last 5 base days ≤ X × the 50-day average (0 = off)", 0.0, 5.0, 0.05, 0.0,
                help="v3.0. O'Neil / Minervini: volume dries up before the breakout. 0.8 in the 10-year test."),
@@ -589,7 +609,21 @@ PARAM_SPEC.update({
                help="Suggestion. A typical S&P 500 stock has 2.3; test 1.5 and 2.0."),
             _c("near_ma", "Rides the averages", {"1020": "10 or 20-day", "102050": "10, 20 or 50-day"}, "1020"),
             _n("near_max", "Near: close ≤ X × ADR from one of them (0 = off)", 0.0, 10.0, 0.1, 1.5, help="Suggestion.")],
-        entry=[_n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
+        entry=[_c("ent", "Entry", {"close": "Candle closes above the breakout level (a wick does not count)",
+                                   "stop": "Stop order above the level, sold if the day closes back below it"}, "close",
+                  help="v3.1. Breakout level = highest high of the base. Close: buys at the next open. Stop order: it is placed on the "
+                       "evening before and fills inside the day at the order price, or at the open after a gap; volume and candle "
+                       "size are not known then, so those rules do not apply. Strict invalidation: a close back below the level is "
+                       "sold at the next open."),
+               _n("trig_adr", "Stop order X × ADR above the level", 0.0, 3.0, 0.05, 0.05, show=[("ent", ("stop",))],
+                  help="v3.1. A small distance avoids fills by a wick of a few cents. Suggestion."),
+               _c("zone", "Close outside the compression zone", {"off": "Off", "bb": "Above the upper Bollinger Band (20, 2)",
+                                                                  "kc": "Above the upper Keltner Channel (20, 1.5 × ATR)",
+                                                                  "both": "Above both"}, "off",
+                  help="v3.1. Bands of the breakout candle itself, on the chosen candle size."),
+               _n("tr_atr", "Wide-range candle: true range ≥ X × ATR 14 (0 = off)", 0.0, 10.0, 0.1, 0.0,
+                  help="v3.1. High to low, including a gap, against the average range before the breakout. 1.5 = clearly wider."),
+               _n("rng_adr", "Range of the day ≥ X × ADR (0 = off)", 0.0, 5.0, 0.05, 0.0,
                   help="His alert during the day: 0.55."), _CHASE(),
                _c("lvl_by", "Breakout level", TRD_LVL, "top",
                   help="v3.0. The candle must CLOSE above this level; a wick alone never counts. Only the first close above it is "
@@ -618,7 +652,9 @@ PARAM_SPEC.update({
                _i("conf_wait", "… wait at most X candles for it", 1, 30, 1, 5, show=[("conf_n", "nonzero")],
                   help="v2.6: a red candle is never bought, but the wait goes on while the price stays above the base top. A close "
                        "back inside the base cancels the trade. 1 = only the very next candle. Suggestion.")],
-        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=1.0, fake=True),
+        rank=20.0, mkt="up", base=True, x_ma="sma20", vol=1.0, fake=True) + [
+            _c("vol_n", "… average of the last", {"20": "20 days", "50": "50 days"}, "20", show=[("vol_x", "nonzero")],
+               help="v3.1. The days before the breakout. Smaller candles always use the same time of day in the last 20 sessions.")],
     "qm_ep": _trd(
         [_n("gap_min", "Gap up at the open (%)", 1.0, 100.0, 0.5, 10.0, help="Qullamaggie: 10 % and more."),
          _i("out_n", "Opens above the high of the last N days (0 = off)", 0, 250, 5, 60, help="Suggestion for 'gaps out of "
@@ -671,6 +707,35 @@ PARAM_SPEC.update({
          _n("near_pk", "New base within X % of the old peak", 1.0, 90.0, 1.0, 20.0, help="Suggestion.")],
         dv=100.0, adr=0.0, short=True, or_min=None, tgt="ema21", max_days=3, part_be="off"),
 })
+
+# v3.1 (Wunsch des Besitzers): Reihenfolge und Überschriften des Breakout-Formulars; "fix" = fest eingebaut, nicht mehr wählbar
+BO_FIX = {"lvl_by": "top", "squeeze": "on", "conf_wait": 5, "or_min": 0, "stop_max": 0.0, "stop_adr": 0.0, "hl": "off", "rng_adr": 0.0}
+_BO_ORDER = [
+    ("Prior move and base", "move_min move_n base_min base_max depth_max sweep"),
+    ("Trend alignment", "tr21 tr50 gc near_ma near_max"),
+    ("Volatility contraction", "atr_avg atr_rng tight_max dry_x vixfix"),
+    ("Structure of the base", "swing form line1 div div_kind"),
+    ("Entry: close or stop order", "ent trig_adr green brk_adr bo_pos zone conf_n chase"),
+    ("Expansion on the breakout candle", "vol_x vol_n tr_atr body_atr mom")]
+
+
+def _bo_form(spec):
+    by = {f["key"]: f for f in spec}
+    keys = [k for _, ks in _BO_ORDER for k in ks.split()]
+    for k, v in BO_FIX.items():
+        by[k]["fix"] = v
+    for k in ("green", "brk_adr", "bo_pos", "zone", "conf_n", "vol_x", "vol_n", "tr_atr", "body_atr", "mom"):
+        by[k]["also"] = _CLOSE
+    by["vol_x"].update(label="Breakout RVOL: volume ≥ X × its average (0 = off)",
+                       help="Relative volume of the breakout candle. 1.5–2 = clearly more buyers than usual. Daily candles: the whole "
+                            "day. Smaller candles: volume so far, against the same time of day.")
+    mid = [f for nm, ks in _BO_ORDER for f in _sec(nm, *(by[k] for k in ks.split()))]
+    head = [f for f in spec if f["sec"] in ("Chart view", "Scan (evening before)", "Market")]
+    tail = [f for f in spec if f["key"] not in keys and f not in head and "fix" not in f]
+    return head + mid + tail + [by[k] for k in BO_FIX]
+
+
+PARAM_SPEC["qm_breakout"] = _bo_form(PARAM_SPEC["qm_breakout"])
 
 # ---------------------------------------------------------------- filtreler
 VOLX = "VIX (crypto: 30-day realized volatility, % p.a.)"
@@ -977,7 +1042,9 @@ _OLD_FILTER = {
 
 
 # v2.5: starker Ausbruch ist Standard bei qm_breakout; ältere Läufe (ohne diese Felder oder mit "aus") bleiben, wie sie waren
-BO_OLD = {"form": "any", "green": "off", "bo_pos": 0.0, "brk_adr": 0.0, "conf_n": 0, "conf_wait": 1}
+BO_OLD = {"form": "any", "green": "off", "bo_pos": 0.0, "brk_adr": 0.0, "conf_n": 0, "conf_wait": 1,
+          "squeeze": "off", "swing": "off", "vol_n": "50"}       # v3.1: Squeeze, letztes Swing-Tief und 20-Tage-Volumen waren neu
+BO_V30 = {k: BO_OLD[k] for k in ("squeeze", "swing", "vol_n")}
 
 
 def strong_bo(cfg):
@@ -1019,11 +1086,22 @@ def _compat(cfg):
     if cfg.get("strategy") == "cloud_bo" and "stop_line" not in p and all(k in p for k in ("tenkan", "kijun", "exit")):
         p["stop_line"] = "off"                           # v1.6 kaydı: bulut stopu yoktu
     if cfg.get("strategy") == "qm_breakout" and "green" not in p and all(k in p for k in ("tf", "rank_win", "near_ma", "tight_max")):
-        p.update(BO_OLD)                                 # Lauf vor v2.3
+        p.update({k: v for k, v in BO_OLD.items() if k not in BO_V30})      # Lauf vor v2.3
     if cfg.get("strategy") == "qm_breakout" and "conf_wait" not in p and all(k in p for k in ("conf_n", "rank_win", "near_ma")):
         p["conf_wait"] = max(1, int(_num(p["conf_n"]) or 0))     # Lauf vor v2.6: nur die direkt folgenden Kerzen
+    if cfg.get("strategy") == "qm_breakout" and "vol_n" not in p and all(k in p for k in ("tf", "rank_win", "near_ma", "tight_max")):
+        p.update({k: p.get(k, v) for k, v in BO_V30.items()})    # Lauf vor v3.1: gespeicherte Werte bleiben, fehlende = aus
     cfg["params"] = p
     return cfg
+
+
+def fixed_now(cfg):
+    """v3.1: Einstellungen eines älteren Laufs, die im Formular fehlen und jetzt fest anders sind → [(Name, alt, neu)]."""
+    c = normalize(cfg)
+    if c["strategy"] != "qm_breakout":
+        return []
+    return [(k, c["params"].get(k), v) for k, v in BO_FIX.items()
+            if c["params"].get(k) != v and not (k == "conf_wait" and not c["params"].get("conf_n"))]
 
 
 def default_cfg(**over):
@@ -1105,7 +1183,7 @@ def primary(parent, child, dd=None):
         grp, _, key = k.partition(".")
         if grp in GROUPS or grp == "params":
             f = field(grp, key, b.get("strategy") if grp == "params" else None)
-            if f is not None and f.get("show"):
+            if f is not None and (f.get("show") or f.get("also")):
                 va = visible(f, a.get(grp, {}), ca)
                 vb = visible(f, b.get(grp, {}), cb)
                 if not (va and vb):
@@ -1156,6 +1234,7 @@ def nice_val(key, v, strategy=None):
 _V21 = {"filters": ("earn_in",), "exits": ("lock_r", "lock_back", "earn", "earn_r", "part_unit"),
         "params": ("stop_adr", "part_adr", "tgt_adr", "form", "green", "bo_pos", "brk_adr", "conf_n", "conf_wait", "fake_n",
                    "gc", "vixfix", "swing", "squeeze", "dry_x", "lvl_by", "sweep", "body_atr", "mom", "line1",      # v3.0
+                   "tr21", "tr50", "atr_avg", "atr_rng", "div", "div_kind", "ent", "trig_adr", "zone", "tr_atr", "vol_n",      # v3.1
                    "top", "top_sig", "top_adr", "top_sw", "top_days", "size_1d", "size_4h",      # ab "form": v2.3+
                    "brk_min", "rev_size", "ind", "ind_wait", "tp_struct", "ind_exit", "macd", "macd_lv", "macd_n", "macd_f", "macd_s",
                    "macd_sg", "obos", "obos_by", "obos_n", "rsi_len", "rsi_ob", "rsi_os", "wt_ob", "wt_os", "macd_x")}      # v2.8

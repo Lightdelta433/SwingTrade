@@ -392,7 +392,32 @@ class TraderGen(stg._Base):
                 return m
         return None
 
+    def _orders(self):
+        """v3.1: Einstieg per Stop-Order über dem Niveau. Die Order steht am Schluss der Kerze b fest (Setup des Vorabends) und gilt für
+        die nächste Kerze; mit kleinen Kerzen bis zur ersten, die sie erreicht, höchstens bis zum Ende der Sitzung."""
+        k, done = float(self.P.get("trig_adr", 0) or 0), None
+        for b in range(self.n):
+            if self.tf == "1d":
+                e = b
+            elif self.mins[b] < self.op or self.mins[b] >= self.cl:
+                continue
+            else:
+                e = int(self.dk[b]) if self.eod[b] else int(self.ek[b])
+            if e < 0 or not (e < self.F.n and self.pre[e]):
+                continue
+            s = self._set(e)
+            if s is None:
+                continue
+            t = s["lvl"] * (1.0 + k * self.F.adr[e] / 100.0)
+            if self.tf != "1d" and not self.eod[b]:
+                if done == e or self.h[b] >= t:
+                    done = e
+                    continue
+            self._add(b, e, s, ("Breakout", f"Buy stop {t:.2f} above {self._bo_txt(s)[12:]}"), self.l[b], self.h[b], t)
+
     def _day_daily(self):
+        if self.key == "qm_breakout" and str(self.P.get("ent", "close")) == "stop":
+            return self._orders()
         for i in self.days_needed():
             s = self._set(i - 1)
             t = getattr(self, "_trig_" + self.key)(i, s)
@@ -426,6 +451,8 @@ class TraderGen(stg._Base):
         return out
 
     def _day_intra(self):
+        if self.key == "qm_breakout" and str(self.P.get("ent", "close")) == "stop":
+            return self._orders()
         cn = int(self.P.get("conf_n", 0) or 0) if self.key == "qm_breakout" else 0
         sv = self._slot_vol() if self.key == "qm_breakout" and float(self.P.get("vol_x", 0) or 0) > 0 else None
         for grp in self.groups:
@@ -467,9 +494,9 @@ class TraderGen(stg._Base):
                         self.sig[k].update(conf=cn, bk=int(j))
                     break                                        # sonst: spätere Kerze desselben Tages darf neu ausbrechen
 
-    def _add(self, i, e, s, t, day_lo, day_hi):
+    def _add(self, i, e, s, t, day_lo, day_hi, trig=None):
         P, f, lng = self.P, self.F, self.lng
-        px, adr = self.c[i], f.adr[e]
+        px, adr = self.c[i] if trig is None else trig, f.adr[e]
         mode = str(P.get("stop", "day"))
         k = i if self.tf == "1d" else e                          # Tageswerte, die am Signal bekannt sind
         stop, risk = None, float(P.get("stop_k", 1.0)) * adr / 100.0 * px
@@ -488,6 +515,8 @@ class TraderGen(stg._Base):
         self.sig[int(i)] = {"long": lng, "stop": stop, "risk": risk, "adr": float(adr), "lvl": s.get("lvl"), "e": int(e),
                             "size": 0.5 if self.half[e] else 1.0, "kind": kind,
                             "reason": why + self._scan_txt(e) + (" · half size (mixed market)" if self.half[e] else "")}
+        if trig is not None:
+            self.sig[int(i)]["trig"] = float(trig)
 
     def _scan_txt(self, e):
         f = self.F
@@ -581,6 +610,11 @@ class TraderGen(stg._Base):
         ok = self.F.rising("sma20") & self._near(ks, float(P["near_max"])) & self._tight(float(P["tight_max"]))
         if str(P.get("gc", "off")) == "on":                      # v3.0: 50-Tage- über 200-Tage-Durchschnitt
             ok = ok & (self.F.ma("sma50") > self.F.ma("sma200"))
+        if str(P.get("tr21", "off")) != "off":                   # v3.1: über dem steigenden 21-Tage-EMA
+            ok = ok & (self.F.c > self.F.ma("ema21")) & self.F.rising("ema21")
+        k = {"sma": "sma50", "ema": "ema50"}.get(str(P.get("tr50", "off")))
+        if k:                                                    # v3.1: 50-Tage-Durchschnitt als Boden (Rest in _base_ok)
+            ok = ok & (self.F.c > self.F.ma(k)) & self.F.rising(k)
         return ok
 
     def _setup_qm_breakout(self, e):
@@ -626,6 +660,24 @@ class TraderGen(stg._Base):
             lo = bases.pivots(f.h, f.l, p, e)[1]
             if len(lo) < 2 or not f.l[lo[-1]] > f.l[lo[-2]]:
                 return False
+        w1 = slice(p + 1, e + 1)                                 # v3.1: Trend, Kontraktion, Divergenz
+        if str(P.get("tr21", "off")) == "hold" and not (f.c[w1] >= f.ma("ema21")[w1]).all():
+            return False
+        k = {"sma": "sma50", "ema": "ema50"}.get(str(P.get("tr50", "off")))
+        if k and not (f.c[w1] >= f.ma(k)[w1]).all():
+            return False
+        x, y = float(P.get("atr_avg", 0) or 0), float(P.get("atr_rng", 0) or 0)
+        if x > 0 or y > 0:
+            r1, r2 = self._ind("as", lambda: bases.atr_state(f.h, f.l, f.c))
+            if (x > 0 and not r1[e] <= x) or (y > 0 and not r2[e] <= y):
+                return False
+        dv = str(P.get("div", "off"))
+        if dv != "off":
+            t = bases.divergence(f.h, f.l, f.c, p, e, self._ind("os", lambda: bases.oscillators(f.h, f.l, f.c)), dv,
+                                 str(P.get("div_kind", "both")))
+            if not t:
+                return False
+            s["div"] = t
         by = str(P.get("lvl_by", "top"))
         if by != "top":
             v = bases.level(by, f.o, f.h, f.l, f.c, p, e, f.adr[e] / 100.0 * f.c[e])
@@ -645,6 +697,14 @@ class TraderGen(stg._Base):
         x = float(P.get("body_atr", 0) or 0)
         if x > 0 and not self.c[j] - self.o[j] >= x * self.av[j - 1]:
             return False
+        x = float(P.get("tr_atr", 0) or 0)                       # v3.1: weite Kerze (True Range), Schluss über dem Band
+        if x > 0 and not max(self.h[j], self.c[j - 1]) - min(self.l[j], self.c[j - 1]) >= x * self.av[j - 1]:
+            return False
+        z = str(P.get("zone", "off"))
+        if z != "off":
+            zz = self._ind("zn", lambda: bases.zone(self.h, self.l, self.c))
+            if not all(bool(zz[k][j]) for k in (("bb", "kc") if z == "both" else (z,))):
+                return False
         m = str(P.get("mom", "off"))
         if m != "off":
             mm = self._ind("mm", lambda: bases.momentum(self.h, self.l, self.c))
@@ -696,19 +756,20 @@ class TraderGen(stg._Base):
     def _bo_txt(self, s):
         nm = LVL_TXT[str(self.P.get("lvl_by", "top"))]
         return (f"close above {nm} {s['lvl']:.2f} (+{s['move']:.0f} % before, {s['n']} days sideways, "
-                f"{s['depth']:.0f} % deep{', ' + s['form'] if s.get('form') else ''})")
+                f"{s['depth']:.0f} % deep{', ' + s['form'] if s.get('form') else ''}{', ' + s['div'] if s.get('div') else ''})")
 
     def _trig_qm_breakout(self, i, s):
         f, P = self.F, self.P
         if not f.c[i] > s["lvl"]:
             return None
-        if float(P["vol_x"]) > 0 and not f.v[i] >= float(P["vol_x"]) * f.av50[i - 1]:
+        av = f.av50[i - 1] if str(P.get("vol_n", "50")) == "50" else self._ind("v20", lambda: f.roll(f.v, 20, "mean"))[i - 1]
+        if float(P["vol_x"]) > 0 and not f.v[i] >= float(P["vol_x"]) * av:
             return None
         if float(P["rng_adr"]) > 0 and not (f.h[i] / f.l[i] - 1) * 100 >= float(P["rng_adr"]) * f.adr[i - 1]:
             return None
         if not self._solid(f.o[i], f.h[i], f.l[i], f.c[i], f.c[i - 1], s["lvl"], f.adr[i - 1]) or not self._candle_ok(i, i - 1, s):
             return None
-        vx = f.v[i] / f.av50[i - 1] if f.av50[i - 1] > 0 else np.nan
+        vx = f.v[i] / av if av > 0 else np.nan
         return "Breakout", "Daily " + self._bo_txt(s) + self._brk_txt(i, s, f.adr[i - 1], vx)
 
     def _itrig_qm_breakout(self, j, e, s, x):
@@ -1008,7 +1069,7 @@ class TraderGen(stg._Base):
         if md > 0 and self._held(j, i) >= md:
             return "MaxDays"
         tr, tg, c = str(P.get("x_ma", "none")), str(P.get("tgt_ma", "none")), f.c[k]
-        fn = int(P.get("fake_n", 0) or 0)
+        fn = max(int(P.get("fake_n", 0) or 0), 0 if sg.get("trig") is None else 1)      # v3.1: Stop-Order nur mit Schluss darüber
         if fn > 0 and sg.get("lvl") and self._held(j, i) <= fn and ((c < sg["lvl"]) if lng else (c > sg["lvl"])):
             return "Fakeout"                                     # v2.3: zurück in der Basis
         if lng and str(P.get("top", "off")) != "off":
@@ -1156,7 +1217,8 @@ def chart_form(G, i):
     if not s:
         return None
     f, e = G.F, int(sg["e"])
-    out = {"bk": int(sg.get("bk", i)), "lvl": float(s["lvl"]), "p": s["p"], "e": e, "ln": None}
+    bk = i if sg.get("trig") is None else min(int(i) + 1, G.n - 1)
+    out = {"bk": int(sg.get("bk", bk)), "lvl": float(s["lvl"]), "p": s["p"], "e": e, "ln": None}
     if G.tf == "1d":
         ln = bases.lines(f.h, f.l, f.c, s["p"], e, f.adr[e] / 100.0 * f.c[e])
         if ln:
@@ -1189,7 +1251,10 @@ SRC = "Sources: your video notes and qullamaggie.com. Values marked 'suggestion'
 NOTES = {
     "qm_breakout": "Qullamaggie: a strong stock moves up, rests in a tight base on its rising 10 / 20-day average and closes "
                    "above the top of the base. Stop: low of the breakout day. Exit: first close below the 20-day average. "
-                   "He enters during the day (opening-range high); daily candles enter at the next open.",
+                   "He enters during the day (opening-range high); daily candles enter at the next open. Built in since v3.1: the "
+                   "breakout level is the highest high of the base, the Bollinger Bands (20, 2) were inside the Keltner Channel (20, "
+                   "1.5 × ATR) on at least one of the last 10 days of the base, and the wait for the green confirmation candle ends "
+                   "after 5 candles.",
     "qm_ep": "Qullamaggie, episodic pivot: gap of 10 % or more on very high volume, out of a quiet stock. The lab has no "
              "earnings dates, so every gap with these numbers counts, also takeovers and other news.",
     "qm_bounce": "Qullamaggie, parabolic long: after a crash of 40–60 % in a few days, buy the first green candle. Rare in "

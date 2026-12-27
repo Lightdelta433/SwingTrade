@@ -30,6 +30,15 @@ def _ok(x):
     return x is not None and x == x and bool(np.isfinite(x))
 
 
+def fill_px(G, i, sg):
+    """v3.1: Einstiegskurs in Kerze i + 1 — Eröffnung, oder bei einer Stop-Order (sg["trig"]) die Order bzw. bei einer Kurslücke die
+    Eröffnung darüber. None = Order nicht erreicht. Die Order steht am Schluss von i fest."""
+    px, t = float(G.o[i + 1]), sg.get("trig")
+    if t is None:
+        return px
+    return px if px >= t else (float(t) if G.h[i + 1] >= t else None)
+
+
 def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     """→ (parts, xi, stop0, sd) veya None (geçersiz plan) · parts = [(j, fiyat, oran, neden, gap, stop_seviyesi|None)]
     last: son kullanılabilir mum (geliştirme dönemi sonu) — açık pozisyon orada kapanışta kapanır ("End").
@@ -41,7 +50,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
     better = max if lng else min
-    entry = float(o[ei])
+    entry = float(o[ei]) if sg.get("trig") is None else float(fill_px(G, i, sg))
     a = G.atr_at(i)
 
     def atr_at(nn, j):

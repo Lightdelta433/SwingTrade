@@ -1,4 +1,34 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.0
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.1
+
+## Neu in Backtest Lab v3.1 (Deutsch) — Breakout: Trend, Kontraktion, Divergenz, Expansion; aufgeräumtes Formular
+
+Alles betrifft **Qullamaggie · Breakout**. Gespeicherte Läufe behalten Ergebnis und Lauf-Nummer.
+
+- **Neu wählbar:** Kurs über dem steigenden 21-Tage-EMA · 50-Tage-SMA / -EMA als Boden · schrumpfende ATR (gegen ihren 50-Tage-Schnitt
+  oder ihre 60-Tage-Spanne) · positive Divergenz in der Basis (RSI, MACD, WaveTrend; normal oder versteckt) · Schluss über dem oberen
+  Bollinger- / Keltner-Band · RVOL gegen 20 oder 50 Tage · weite Kerze (True Range ≥ X × ATR 14) · Einstieg per Stop-Order über dem
+  Niveau, verkauft bei einem Schluss zurück darunter.
+- **Fest eingebaut, kein Feld mehr:** Squeeze (Bollinger im Keltner-Kanal) in den letzten 10 Tagen der Basis · Ausbruchsniveau = höchstes
+  Hoch der Basis · höchstens 5 Kerzen Warten auf die Bestätigung.
+- **Entfernt:** Eröffnungsspanne, Stop weiter / näher als X × ADR, "Higher lows in the base" (doppelt mit dem Swing-Tief), "Range of the
+  day ≥ X × ADR" (ersetzt durch die weite Kerze).
+- **Standardmäßig an:** letztes Swing-Tief höher als das davor.
+- Das Formular ist nach Themen sortiert: Trend, Kontraktion, Struktur, Einstieg, Expansion.
+
+Einzeltests (ganzer US-Markt, Tageskerzen, 10 Jahre, Risiko 1 %; Ausgangsregel = v3.0 mit Ausbruchskerzen-Regeln, ohne Squeeze):
+
+| Regel | Trades | Profit-Faktor | 2017–21 | 2022–26 | Konto pro Jahr | Max. Rückgang |
+|---|---|---|---|---|---|---|
+| Ausgangsregel | 861 | 1,63 | 1,85 | 1,43 | 11,0 % | −21 % |
+| + RVOL ≥ 2 (20 Tage) | 428 | 1,85 | 2,19 | 1,56 | 8,9 % | −16 % |
+| + ATR ≤ 50-Tage-Schnitt | 225 | 1,92 | 2,30 | 1,55 | 4,4 % | −12 % |
+| + normale Divergenz | 114 | 2,17 | 1,82 | 2,39 | 2,3 % | −6 % |
+| + 21-EMA, RVOL ≥ 1,5, kein Vix Fix | 322 | 1,94 | 2,20 | 1,72 | 8,2 % | −12 % |
+| + Squeeze (fest eingebaut) | 287 | 1,71 | 1,48 | 1,98 | 3,9 % | −15 % |
+| + Squeeze und höheres Swing-Tief | 157 | 1,58 | 1,54 | 1,62 | 1,9 % | −8 % |
+| Stop-Order statt Schlusskurs | 7.297 | 1,24 | 1,45 | 1,09 | −3,7 % | −66 % |
+
+Rund 300 Varianten auf denselben Daten, ohne gelöschte Aktien: Die echten Zahlen werden schlechter sein.
 
 ## Neu in Backtest Lab v3.0 (Deutsch) — Breakout: Struktur, Formationen und die richtige Ausbruchskerze
 

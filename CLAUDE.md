@@ -512,7 +512,14 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v3.0)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.1)
+- v3.1 (owner — trend, contraction, divergence, expansion; remove clutter): new `qm_breakout` params `tr21`, `tr50`, `atr_avg`, `atr_rng`,
+  `div` / `div_kind`, `zone`, `tr_atr`, `vol_n` (RVOL 20 / 50 days, default 20), `ent` close | stop with `trig_adr` (`TraderGen._orders`,
+  signal carries `trig`; `exits.fill_px` = order price, open after a gap, or None = not filled; a close back below the level sells at the
+  next open). Fields with `"fix"` in the spec are built in and not shown (`config.BO_FIX`: squeeze on, level = base top, confirmation wait 5,
+  no opening range / stop width limits, `hl`, `rng_adr`) — the owner removed them, do not bring them back unasked. `swing` is on by default.
+  Older records keep their stored values (`_compat`, `BO_V30`; hashes unchanged); `config.fixed_now` lists what differs when such a run is
+  the parent. Form order: `config._BO_ORDER`. Tested: the squeeze removes about two thirds of the trades, the stop order loses money.
 - v3.0 (owner — selectable breakout conditions, "find the breakout candle correctly"): `btlab/bases.py` = structure of the base
   (`pivots` confirmed swing highs / lows, `lines` two fitted lines, `patterns` + `REAL` / `NAMES`, `level`, `line_first`, `vix_fix`,
   `squeeze`, `momentum`), all causal up to evening e. New `qm_breakout` params, all off by default and in `config._V21` (old hashes

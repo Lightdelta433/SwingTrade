@@ -490,7 +490,8 @@ def build(rec, sym, trades, source, intraday=None):
         Gt = subs.get(_s(row.setup), subs.get(_s(row.setup).rsplit(" · ", 1)[-1], G))
         sg = Gt.at(i)
         if sg and bool(sg["long"]) == long_:
-            sd, tp1, tp2 = Gt.plan(sg, Gt.o[ei])
+            px0 = ext.fill_px(Gt, i, sg)
+            sd, tp1, tp2 = Gt.plan(sg, px0) if px0 is not None else (0.0, None, None)
             if sd > 0:
                 res = ext.simulate(Gt, i, sg, sd, tp1, tp2, cfg["exits"], last=cap,
                                    opp=(lambda j, _l=sg["long"], _g=Gt: _g.opposite(j, _l)), trace=tr_)
@@ -521,7 +522,7 @@ def build(rec, sym, trades, source, intraday=None):
             "reg": " · ".join(_s(x) for x in (row.reg_trend, row.reg_vol, row.reg_stock) if _s(x)),
         })
         if key == "qm_breakout" and sg:                         # v3.0: Ausbruchskerze (bei Bestätigung vor dem Signal)
-            out_tr[-1]["bk"] = W.li(int(sg.get("bk", i)))
+            out_tr[-1]["bk"] = W.li(int(sg.get("bk", i if sg.get("trig") is None else ei)))
         tid = len(out_tr) - 1
         shapes += _shapes(key, G, P, i, W, tid)
         if key == "wavetrend":
@@ -534,7 +535,7 @@ def build(rec, sym, trades, source, intraday=None):
         if i in in_trade or i in sig_dates:
             continue
         sg = G.at(i)
-        if not sg:
+        if not sg or ext.fill_px(G, i, sg) is None:
             continue
         a_i = G.atr_at(i)
         gap_atr = (G.o[i + 1] - G.c[i]) / a_i if a_i > 0 else 0.0

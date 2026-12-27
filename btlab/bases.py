@@ -157,8 +157,50 @@ def squeeze(h, l, c):
     return 2.0 * pd.Series(c).rolling(20, min_periods=20).std(ddof=0).to_numpy(float) < 1.5 * _roll(tr, 20, "mean")
 
 
+def atr14(h, l, c):
+    """Wilder-ATR(14) wie TradingView und wie in der Engine."""
+    pc = np.r_[c[:1], c[:-1]]
+    return pd.Series(np.maximum(h, pc) - np.minimum(l, pc)).ewm(alpha=1 / 14, adjust=False, min_periods=14).mean().to_numpy(float)
+
+
+def atr_state(h, l, c):
+    """v3.1: ATR 14 ÷ ihr 50-Tage-Schnitt und Lage der ATR 14 in ihrer 60-Tage-Spanne (0 = engster Wert, 1 = weitester)."""
+    a = atr14(h, l, c)
+    lo, hi = _roll(a, 60, "min"), _roll(a, 60, "max")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return a / _roll(a, 50, "mean"), (a - lo) / (hi - lo)
+
+
+def zone(h, l, c):
+    """v3.1: Schluss über dem oberen Bollinger- (20, 2) / Keltner-Band (20, 1,5 × ATR) derselben Kerze → {bb, kc}."""
+    pc = np.r_[c[:1], c[:-1]]
+    m, s = _roll(c, 20, "mean"), pd.Series(c).rolling(20, min_periods=20).std(ddof=0).to_numpy(float)
+    with np.errstate(invalid="ignore"):
+        return {"bb": c > m + 2.0 * s, "kc": c > m + 1.5 * _roll(np.maximum(h, pc) - np.minimum(l, pc), 20, "mean")}
+
+
+def oscillators(h, l, c):
+    """v3.1: Werte für die Divergenz-Suche → {rsi, macd (Histogramm), wt}."""
+    m = momentum(h, l, c)
+    return {"rsi": m["_rsi"], "macd": m["_hist"], "wt": m["_wt"]}
+
+
+def divergence(h, l, c, p, e, osc, by="any", kind="both"):
+    """v3.1: positive Divergenz zwischen zwei aufeinanderfolgenden bestätigten Swing-Tiefs der Basis. regular = Kurs tieferes Tief,
+    Indikator höheres Tief · hidden = Kurs höheres Tief, Indikator tieferes Tief. → Text oder None."""
+    lo = pivots(h, l, p, e)[1]
+    for a, b in zip(lo[-2::-1], lo[:0:-1]):
+        for k in (("rsi", "macd", "wt") if by == "any" else (by,)):
+            x, y = osc[k][a], osc[k][b]
+            if kind != "hidden" and l[b] < l[a] and y > x:
+                return f"regular {k.upper()} divergence"
+            if kind != "regular" and l[b] > l[a] and y < x:
+                return f"hidden {k.upper()} divergence"
+    return None
+
+
 def momentum(h, l, c):
-    """→ {macd: Histogramm > 0, rsi60: RSI 14 ≥ 60, wt: WaveTrend 1 über 2} je Kerze."""
+    """→ {macd: Histogramm > 0, rsi60: RSI 14 ≥ 60, wt: WaveTrend 1 über 2} je Kerze, dazu die Rohwerte (_hist, _rsi, _wt)."""
     import engine as en
     s = pd.Series(c)
     ew = (lambda n: s.ewm(span=n, adjust=False, min_periods=n).mean())
@@ -170,4 +212,5 @@ def momentum(h, l, c):
     with np.errstate(divide="ignore", invalid="ignore"):
         rsi = np.where(w > 0, 100.0 - 100.0 / (1.0 + u / np.where(w > 0, w, 1.0)), np.where(u > 0, 100.0, np.nan))
         a, b = en.wavetrend(pd.DataFrame({"High": h, "Low": l, "Close": c}))
-        return {"macd": hist > 0, "rsi60": rsi >= 60.0, "wt": a.to_numpy(float) > b.to_numpy(float)}
+        return {"macd": hist > 0, "rsi60": rsi >= 60.0, "wt": a.to_numpy(float) > b.to_numpy(float), "_hist": hist, "_rsi": rsi,
+                "_wt": a.to_numpy(float)}

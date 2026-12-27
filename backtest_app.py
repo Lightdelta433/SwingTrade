@@ -377,6 +377,9 @@ def group_inputs(spec, cur, crypto, prefix, fv, preset=None):
     for f in spec:
         if f["key"] in (preset or {}):
             continue
+        if "fix" in f:                                   # v3.1: fest eingebaut, kein Feld
+            vals[f["key"]] = f["fix"]
+            continue
         if not C.visible(f, vals, crypto):
             vals[f["key"]] = f["default"]
             continue
@@ -453,6 +456,11 @@ def form(ledger):
             st.info("**Strong breakout is switched on** (that run had it off): green candle, close at least 0.25 × ADR above the base, "
                     "volume at least average, one more green candle before buying, only from a formation. You can change it in "
                     "Strategy parameters → Entry.")
+        fx = C.fixed_now(load_rec(ss.parent_id)["cfg"]) if ss.get("parent_id") and c["strategy"] == "qm_breakout" and \
+            load_rec(ss.parent_id) else []
+        if fx:                                           # v3.1
+            st.info("**Built in now, no longer a choice:** " + " · ".join(C.describe("params." + k, a, b, "qm_breakout")
+                                                                         for k, a, b in fx))
         crypto = C.is_crypto(c)
         p_cur = cur["params"] if cur["strategy"] == c["strategy"] else C.PARAM_DEFAULTS.get(c["strategy"], {})
         pre = {}

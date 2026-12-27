@@ -334,7 +334,8 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
             i = i0
             while i < G.n - 1:
                 sg = G.at(i)
-                if not sg:
+                px = ext.fill_px(G, i, sg) if sg else None
+                if px is None:                               # kein Signal, oder die Stop-Order wurde nicht erreicht (v3.1)
                     i += 1
                     continue
                 is_dev = i + 1 <= cap
@@ -377,7 +378,6 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                         bl["earn_in"] = bl.get("earn_in", 0) + 1
                         i += 1
                         continue
-                px = G.o[i + 1]
                 sd, tp1, tp2 = G.plan(sg, px)
                 if sd <= 0:
                     bl["plan"] = bl.get("plan", 0) + 1
@@ -676,7 +676,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
     ei = i + 1
-    entry = float(G.o[ei])
+    entry, trig = float(ext.fill_px(G, i, sg)), sg.get("trig")
     sz = cfg["sizing"]
     qty = float(sz["amount"]) / entry
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
@@ -721,7 +721,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         b0, b1 = d[xi].strftime("%H:%M"), (d[xi] + pd.Timedelta(seconds=tfi["sec"])).strftime("%H:%M")
         xt = (f"{b0}–{b1} UTC (at the close)" if last[3] in ("Open", "End", "Session", "Earnings") else
               f"{b0} UTC (open)" if at_open else f"{b0}–{b1} UTC (inside the candle)")
-        et = d[ei].strftime("%H:%M UTC (open)")
+        et = d[ei].strftime("%H:%M UTC (open)" if trig is None or entry > trig else "%H:%M UTC (stop order)")
     else:
         if last[3] in ("Open", "End", "Earnings"):
             xt = "23:59 UTC (close)" if crypto else "16:00 (close)"
@@ -729,7 +729,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
             xt = "00:00 UTC (open)" if crypto else "09:30 (open)"
         else:
             xt = "intraday"
-        et = "00:00 UTC (open)" if crypto else "09:30 (open)"
+        et = "intraday (stop order)" if trig is not None and entry <= trig else "00:00 UTC (open)" if crypto else "09:30 (open)"
     hi = float(np.nanmax(G.h[ei:xi + 1]))
     lo = float(np.nanmin(G.l[ei:xi + 1]))
     mfe = (hi / entry - 1) * 100 if lng else (1 - lo / entry) * 100
@@ -780,7 +780,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "taken": True, "_atr": atr_i if atr_i == atr_i else 0.0,
         "vol_entry": vol_e, "_sig": sig_map, "_held0": held0,
         "_entry_ts": day(d[ei]), "_exit_ts": day(d[xi]), "_parts": pp, "_costs": costs, "_stop_exit": stop_exit,
-        "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
+        "_trig": trig, "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
         "_ebar": d[ei] if seq else None, "_sbar": d[i] if seq else None, "_xbars": xb if seq else None,
         "_xend": d[xi] if seq else None, "_sub": G.P.get("sub") if isinstance(getattr(G, "P", None), dict) else None,
     }
