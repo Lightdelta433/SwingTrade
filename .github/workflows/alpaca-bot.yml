@@ -1,5 +1,6 @@
 # Pulse → Alpaca (nur Paper / Spielgeld): Dip- und Breakout-Strategie aus dem Backtest Lab, siehe alpaca_bot.py.
 # Läuft nach dem US-Schluss; die späteren Läufe holen nach, was beim ersten noch fehlte — doppelte Orders sind ausgeschlossen.
+# GitHub startet geplante Läufe hier oft Stunden zu spät und lässt manche ganz aus, deshalb fünf Termine vor der nächsten US-Eröffnung.
 # Braucht zwei Secrets (Settings → Secrets and variables → Actions): ALPACA_KEY_ID und ALPACA_SECRET_KEY (Paper-Schlüssel).
 # Pause: Variable BOT_STOP = 1 (nur keine neuen Käufe) oder den Workflow hier abschalten ("Disable workflow").
 name: alpaca-bot
@@ -15,6 +16,8 @@ on:
   schedule:
     - cron: "37 21 * * 1-5"
     - cron: "37 23 * * 1-5"
+    - cron: "37 1 * * 2-6"
+    - cron: "37 3 * * 2-6"
     - cron: "7 6 * * 2-6"
 
 permissions:
