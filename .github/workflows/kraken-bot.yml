@@ -1,0 +1,39 @@
+# Pulse → Kraken-Papierkonto: Ichimoku + Donchian auf BTC, ETH, SOL, XRP (kraken_bot.py). Nur öffentliche Kraken-Daten, kein Konto,
+# kein Schlüssel, keine Orders. Die Tageskerze schließt um 00:00 UTC; der zweite Lauf ist Reserve.
+# Ergebnis: Seite des Laufs unter "Summary".
+name: kraken-bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = paper account report · check = test Kraken data"
+        type: choice
+        options: [run, check]
+        default: run
+  schedule:
+    - cron: "12 0 * * *"
+    - cron: "42 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kraken-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" requests
+      - name: Bot
+        env:
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python kraken_bot.py "$MODE"

@@ -1,0 +1,245 @@
+"""
+========================================================================
+ PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.0 · nur Papierkonto
+========================================================================
+Führt "Ichimoku cloud + Donchian ATR in one account" (btlab/own.py,
+trend_duo) auf den Kursen der Kraken-Perpetuals: BTC, ETH, SOL, XRP,
+long und short, höchstens 100 % des Kontos investiert (kein Hebel).
+
+Kraken hat für EU-Kunden kein festes Übungskonto. Deshalb rechnet der Bot
+sein Papierkonto selbst: bei jedem Lauf vom festen Startdatum an neu, aus
+den öffentlichen Tageskerzen und Funding-Sätzen von Kraken. Kein Konto,
+kein Schlüssel, kein Speicher nötig — und der Bot sendet nirgends Orders.
+
+Regeln, Größen und Kosten sind dieselben Funktionen wie im Backtest Lab;
+dazu kommt das Funding, das Kraken stündlich abrechnet. Trades zählen erst
+ab dem Startdatum, eine schon laufende Bewegung wird nicht nachgekauft.
+
+  python kraken_bot.py check    Kraken-Daten und Kontraktgrößen prüfen
+  python kraken_bot.py run      Papierkonto berechnen und Bericht zeigen
+"""
+import json
+import os
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from btlab import config as C            # noqa: E402
+from btlab import metrics as mt          # noqa: E402
+from btlab import sim as S               # noqa: E402
+
+BOT_VERSION = "1.0"
+API = "https://futures.kraken.com"
+COINS = {"BTC-USD": "PF_XBTUSD", "ETH-USD": "PF_ETHUSD", "SOL-USD": "PF_SOLUSD", "XRP-USD": "PF_XRPUSD"}
+SIZING = dict(model="risk", risk_pct=2.0, max_pos=25.0, max_gross=100.0)      # wie im Lab: 2 % Risiko, höchstens 25 % je Position
+YEARS = 2                               # Vorlauf der Simulation, damit laufende Bewegungen erkannt werden
+WARM = 470                              # Tage Anlauf für Durchschnitte und Wolke
+
+
+class BotError(RuntimeError):
+    pass
+
+
+# ================================================================ Kraken (nur öffentliche Daten)
+def get(path, **params):
+    import requests
+    last = ""
+    for k in range(5):
+        try:
+            r = requests.get(API + path, params=params, timeout=40, headers={"User-Agent": "pulse-paper-bot"})
+            if r.status_code == 200:
+                return r.json()
+            last = f"HTTP {r.status_code}"
+        except Exception as ex:
+            last = type(ex).__name__
+        time.sleep(3 * (k + 1))
+    raise BotError(f"Kraken did not answer ({path}): {last}")
+
+
+def candles(contract, start):
+    """Tageskerzen (UTC) seit start, die laufende Kerze von heute ist die letzte."""
+    rows, a = {}, int(pd.Timestamp(start).timestamp())
+    for _ in range(20):
+        j = get(f"/api/charts/v1/trade/{contract}/1d", **{"from": a, "to": int(time.time())})
+        got = j.get("candles") or []
+        for x in got:
+            rows[int(x["time"]) // 86400000] = [float(x[k]) for k in ("open", "high", "low", "close", "volume")]
+        if not j.get("more_candles") or not got:
+            break
+        a = int(got[-1]["time"]) // 1000 + 86400
+    if not rows:
+        raise BotError(f"No candles for {contract}")
+    d = sorted(rows)
+    df = pd.DataFrame([rows[k] for k in d], index=pd.DatetimeIndex(np.asarray(d, "datetime64[D]").astype("datetime64[ns]")),
+                      columns=["Open", "High", "Low", "Close", "Volume"])
+    return df[(df["Open"] > 0) & (df["Low"] > 0)]
+
+
+def funding(contract, start):
+    """Summe der stündlichen Funding-Sätze je UTC-Tag (positiv: Longs zahlen an Shorts)."""
+    r = get("/derivatives/api/v3/historical-funding-rates", symbol=contract).get("rates") or []
+    d = pd.DatetimeIndex([pd.Timestamp(x["timestamp"]).tz_convert("UTC").tz_localize(None).normalize() for x in r])
+    s = pd.Series([float(x["relativeFundingRate"]) for x in r], index=d, dtype=float)
+    s = s[s.index >= pd.Timestamp(start)]
+    return s.groupby(level=0).sum()
+
+
+class Source:
+    """Kursquelle für btlab.sim.run."""
+    name = "kraken"
+
+    def __init__(self, data):
+        self.data = data
+
+    def load(self, tickers, start, end, progress=None):
+        a, b = pd.Timestamp(start), pd.Timestamp(end)
+        return {t: df[(df.index >= a) & (df.index <= b)] for t, df in self.data.items() if t in tickers}
+
+    def last_date(self):
+        return max(df.index[-1] for df in self.data.values())
+
+
+# ================================================================ Signale und Papierkonto
+def raw_trades(data):
+    """Alle Trades der Regel mit den internen Feldern des Labs (Teilverkäufe, Tageswerte, Stop-Abstand)."""
+    got, keep = {}, S.mt.side_returns
+
+    def tap(trades, cal, sz):
+        got.update(trades=trades, sz=dict(sz))
+        return keep(trades, cal, sz)
+
+    cfg = C.default_cfg(strategy="trend_duo", universe="custom", tickers=list(COINS), years=YEARS, holdout=0, sizing=SIZING)
+    S.mt.side_returns = tap
+    try:
+        S.run(cfg, Source(data), fetch_universe=False, run_checks=False)
+    finally:
+        S.mt.side_returns = keep
+    return got["trades"], got["sz"]
+
+
+def account(trades, days, sz, fund=None):
+    """Tagesweises Konto wie metrics.risk_returns (Modell "risk"), dazu Funding → (Kontostand, offene Positionen, Trades, Funding)."""
+    risk, mx, gross = (float(sz[k]) / 100.0 for k in ("risk_pct", "max_pos", "max_gross"))
+    by = {}
+    for t in trades:
+        by.setdefault(t["_entry_ts"], []).append(t)
+    eq, op, out, book, paid = 1.0, [], [], [], 0.0
+    for d in days:
+        for t in mt.rank_day(by.get(d, []), sz.get("rank", "mom_vol")):
+            sd = t["_sd"] / t["entry_price"]
+            w = (min(mx, risk / sd) if sd > 0 else mx) * t.get("invest_frac", 1.0)
+            w = max(0.0, min(w, gross - sum(o["val"] for o in op) / eq))
+            if w > 1e-6:
+                op.append({"t": t, "cap": w * eq, "val": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
+                book.append(op[-1])
+        pnl = 0.0
+        for o in op:
+            t, r = o["t"], o["path"].get(d, 0.0)
+            x = o["cap"] * r
+            f = 0.0
+            if fund is not None and not (t["_exit_ts"] == d and t.get("_planned")):      # zur Eröffnung verkauft: kein Funding mehr
+                f = -o["val"] * (1.0 if t["side"] == "Long" else -1.0) * float(fund.get(t["ticker"], {}).get(d, 0.0))
+            o["pl"] += x + f
+            o["fund"] += f
+            paid += f
+            pnl += x + f
+            o["val"] = max(0.0, o["val"] + x * (1.0 if t["side"] == "Long" else -1.0))
+        eq = max(1e-9, eq + pnl)
+        out.append(eq)
+        op = [o for o in op if o["t"]["_exit_ts"] > d or (o["t"]["_exit_ts"] == d and is_open(o["t"]) and d == days[-1])]
+    return pd.Series(out, index=pd.DatetimeIndex(days)), op, book, paid
+
+
+def is_open(t):
+    return str(t.get("exit_reason") or "").startswith("Still open")
+
+
+def report(cfg, data, fund):
+    start, cap = pd.Timestamp(cfg["start"]), float(cfg["capital"])
+    trades, sz = raw_trades(data)
+    days = [d for d in data["BTC-USD"].index if d >= start]
+    now = data["BTC-USD"].index[-1]
+    if not days:
+        return {"wait": str(start.date())}
+    mine = [t for t in trades if t["_entry_ts"] >= start]
+    eq, op, book, paid = account(mine, days, sz, fund)
+    e = np.r_[1.0, eq.to_numpy()]
+    rows = []
+    for o in op:
+        t = o["t"]
+        rows.append({"coin": t["ticker"].split("-")[0], "side": t["side"], "rule": "Ichimoku" if "Cloud" in t["setup"] else "Donchian",
+                     "since": str(t["_entry_ts"].date()), "entry": t["entry_price"], "last": float(data[t["ticker"]]["Close"].iloc[-1]),
+                     "money": o["val"] * cap, "pl": o["pl"] * cap})
+    done = [o for o in book if not is_open(o["t"])]
+    return {"day": str(now.date()), "start": str(start.date()), "capital": cap, "equity": float(eq.iloc[-1]) * cap,
+            "dd": float((e / np.maximum.accumulate(e)).min() - 1.0) * 100.0, "open": rows, "closed": len(done),
+            "won": sum(o["pl"] > 0 for o in done), "funding": paid * cap}
+
+
+def text(r):
+    if "wait" in r:
+        return f"The paper account starts on {r['wait']} (UTC) — nothing to report yet."
+    px = (lambda x: f"{x:,.0f}" if x >= 1000 else f"{x:,.2f}" if x >= 10 else f"{x:,.4f}")
+    out = [f"**{r['day']}** · paper account since {r['start']} · Ichimoku + Donchian on Kraken prices, no real orders", "",
+           "| Account | Change | Largest drop | Closed trades | Winners | Funding |", "|---|---|---|---|---|---|",
+           f"| {r['equity']:,.0f} $ | {(r['equity'] / r['capital'] - 1) * 100:+.1f} % | {r['dd']:.1f} % | {r['closed']} | {r['won']} | "
+           f"{r['funding']:+,.0f} $ |", ""]
+    if not r["open"]:
+        return "\n".join(out + ["No open position — waiting for the next signal."])
+    out += ["| Coin | Direction | Rule | Since | Entry | Now | Size | Profit |", "|---|---|---|---|---|---|---|---|"]
+    for x in r["open"]:
+        out.append(f"| {x['coin']} | {x['side']} | {x['rule']} | {x['since']} | {px(x['entry'])} | {px(x['last'])} | "
+                   f"{x['money']:,.0f} $ | {x['pl']:+,.0f} $ |")
+    return "\n".join(out)
+
+
+def load():
+    a = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.DateOffset(years=YEARS) - pd.Timedelta(days=WARM)
+    data = {t: candles(c, a) for t, c in COINS.items()}
+    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    late = [t for t, df in data.items() if (today - df.index[-1]).days > 1 or len(df) < 560]
+    if late:
+        raise BotError("Candles are missing or old: " + ", ".join(late))
+    end = min(df.index[-1] for df in data.values())
+    return {t: df[df.index <= end] for t, df in data.items()}
+
+
+def main(argv=None):
+    mode = ((argv or sys.argv[1:]) or ["run"])[0]
+    if mode not in ("check", "run"):
+        sys.exit(__doc__)
+    with open(os.path.join(HERE, "kraken_bot.json"), encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    try:
+        data = load()
+        fund = {t: funding(c, pd.Timestamp(cfg["start"]) - pd.Timedelta(days=30)) for t, c in COINS.items()}
+        if mode == "check":
+            ins = {x["symbol"]: x for x in get("/derivatives/api/v3/instruments").get("instruments", [])}
+            for t, c in COINS.items():
+                df, x = data[t], ins.get(c, {})
+                lot = 10.0 ** -float(x.get("contractValueTradePrecision", 0))
+                last = float(df["Close"].iloc[-1])
+                print(f"{t}: {len(df)} days {df.index[0].date()} – {df.index[-1].date()} · price {last:,.4f} · smallest order {lot:g} = "
+                      f"{lot * last:,.2f} $ · funding last 30 days {fund[t].tail(30).sum() * 100:+.2f} %")
+            return 0
+        r = report(cfg, data, fund)
+    except BotError as ex:
+        print(f"Stopped: {ex}")
+        return 1
+    txt = text(r)
+    print(txt)
+    f = os.environ.get("GITHUB_STEP_SUMMARY")
+    if f:
+        with open(f, "a", encoding="utf-8") as fh:
+            fh.write("## Kraken paper bot\n\n" + txt + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
