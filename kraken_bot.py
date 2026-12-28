@@ -150,7 +150,7 @@ def account(trades, days, sz, fund=None):
             w = (min(mx, risk / sd) if sd > 0 else mx) * t.get("invest_frac", 1.0)
             w = max(0.0, min(w, gross - sum(o["lab"] for o in op) / eq))
             if w > 1e-6:
-                op.append({"t": t, "cap": w * eq, "val": w * eq, "lab": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
+                op.append({"t": t, "w": w, "cap": w * eq, "val": w * eq, "lab": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
                 book.append(op[-1])
         pnl = 0.0
         for o in op:

@@ -1,5 +1,15 @@
 # Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
 
+## Neu: OKX-Demo-Bot v1.0 (Deutsch) — Ichimoku und Donchian mit echten Demo-Orders
+
+- **`okx_bot.py`** handelt beide Krypto-Regeln getrennt auf einem Demo-Konto von OKX Europe (X-Perps auf BTC, ETH, SOL, XRP, long und short).
+  Jede Regel bekommt die Hälfte des Demo-Guthabens; zusammen nie mehr als das Guthaben (kein Hebel). Nur Spielgeld.
+- **Läuft auf GitHub** (`.github/workflows/okx-bot.yml`) täglich um 00:15 und 06:45 UTC. Braucht drei Secrets: `OKX_DEMO_KEY`, `OKX_DEMO_SECRET`,
+  `OKX_DEMO_PASSPHRASE`. Ohne Schlüssel tut der Bot nichts. Pause für neue Einstiege: Variable `OKX_STOP` = 1.
+- **Verbindung testen:** Actions → okx-bot → Run workflow → `test` (öffnet und schließt die kleinste Demo-Order).
+- **Geprüft:** vier Jahre Tag für Tag gegen ein nachgebautes OKX-Konto, alle vergleichbaren Trades wie im Lab, keine doppelten Orders. Gegen das
+  echte OKX-Demo-Konto noch nicht.
+
 ## Neu: Kraken-Papierkonten v1.1 (Deutsch) — Ichimoku, Donchian und beide zusammen, getrennt getestet
 
 - **`kraken_bot.py`** führt drei getrennte Konten mit je 40.000 $ Spielgeld auf den Kursen der Kraken-Perpetuals (BTC, ETH, SOL, XRP): nur Ichimoku,

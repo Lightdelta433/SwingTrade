@@ -1,0 +1,44 @@
+# Pulse → OKX Europe (nur Demo / Spielgeld): Ichimoku und Donchian auf BTC, ETH, SOL, XRP, siehe okx_bot.py.
+# Die Tageskerze schließt um 00:00 UTC; der zweite Lauf holt nach, was beim ersten fehlte — doppelte Orders sind ausgeschlossen.
+# Braucht drei Secrets (Settings → Secrets and variables → Actions): OKX_DEMO_KEY, OKX_DEMO_SECRET, OKX_DEMO_PASSPHRASE.
+# Pause: Variable OKX_STOP = 1 (nur keine neuen Einstiege) oder den Workflow hier abschalten ("Disable workflow").
+name: okx-bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = connection + smallest demo order · check = connection only · run = daily run"
+        type: choice
+        options: [test, check, run]
+        default: test
+  schedule:
+    - cron: "15 0 * * *"
+    - cron: "45 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: okx-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" requests
+      - name: Bot
+        env:
+          OKX_DEMO_KEY: ${{ secrets.OKX_DEMO_KEY }}
+          OKX_DEMO_SECRET: ${{ secrets.OKX_DEMO_SECRET }}
+          OKX_DEMO_PASSPHRASE: ${{ secrets.OKX_DEMO_PASSPHRASE }}
+          OKX_STOP: ${{ vars.OKX_STOP }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python okx_bot.py "$MODE"

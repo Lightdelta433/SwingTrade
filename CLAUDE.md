@@ -741,6 +741,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   1e-15 without funding). `YEARS` must be a value of `config.YEARS`.
 - Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
 
+## OKX demo bot (`okx_bot.py`, v1.0 — owner, 28 Dec 2026)
+- Kraken closed its public futures demo, so real (demo) orders go to OKX Europe (`https://eea.okx.com`), X-Perps = `instType=FUTURES`, `ruleType=xperp`;
+  the demo lists its own ids, always look them up. Demo only: every request sends `x-simulated-trading: 1` — never remove it or accept live keys unasked.
+- Two rules side by side (`I` = `cloud_bo`, `D` = `donch_atr`), each half of the demo money (`box_max` in `okx_bot.json`), total ≤ 97 % of it. Signals,
+  sizes and stops come from `kraken_bot.py` (`lab()` taps `exits.simulate` for today's stop).
+- State = the open stop order at OKX: `algoClOrdId` `p<I|D><coin><yymmdd><L|S>`; entry `e…`, exit `x…`. Do not change this format while positions
+  are open. Orders are sent once; after a lost answer the order is looked up by its name. Entries only on the signal day before 08:00 UTC.
+- Needs long / short position mode, Futures mode, a key with Trade and the market "Expiry" (else error 50124). Secrets `OKX_DEMO_KEY`,
+  `OKX_DEMO_SECRET`, `OKX_DEMO_PASSPHRASE`; variable `OKX_STOP` = 1 stops new entries. Repo and logs are public: never print balances or keys.
+
 ## Data and safety
 - Storage: kv stores `auth`, `profiles`, `demo`, `state`, `shortint` — local `DATA_DIR`, or the private GitHub data
   repo through `[pulse_store]` (files under `pulse/`). One writer per store: never run the Cloud app and a local / VPS
