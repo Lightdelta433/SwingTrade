@@ -1,5 +1,21 @@
 # Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
 
+## Neu: Alpaca-Bot v1.0 (Deutsch) — Dip und Breakout handeln automatisch mit Spielgeld
+
+- **`alpaca_bot.py`** handelt die Regeln "Strong-stock dip" und "Breakout" (die gespeicherten Läufe aus dem Lab) auf einem
+  **Paper-Konto** bei Alpaca. Er läuft als GitHub Action nach dem US-Schluss, ein eigener Computer oder Server ist nicht nötig.
+- **Eigene Kasse je Strategie** (`alpaca_bot.json`, anfangs 5.000 $ Dip und 2.000 $ Breakout). Dip: 5 Plätze zu je 20 % der Kasse.
+  Breakout: 1,5 % Risiko je Trade, höchstens 20 % je Position.
+- **Ablauf:** Kurse laden → Verkäufe für die nächste Eröffnung → Schutz-Stops als GTC-Order bei Alpaca → neue Käufe. Drei Läufe je Nacht;
+  der zweite und dritte holen nur nach, was fehlte. Positionen und Kassen werden jedes Mal aus den Orders bei Alpaca berechnet.
+- **Nur Spielgeld:** Die Adresse des Echtgeld-Servers steht nicht im Programm, andere Schlüssel als Paper-Schlüssel (PK…) lehnt er ab.
+- **Einrichten:** Paper-Konto bei Alpaca anlegen, API-Schlüssel erzeugen, im Repo unter *Settings → Secrets and variables → Actions* als
+  `ALPACA_KEY_ID` und `ALPACA_SECRET_KEY` speichern, dann *Actions → alpaca-bot → Run workflow* mit "check".
+- **Pause:** Repo-Variable `BOT_STOP` = 1 (keine neuen Käufe) oder den Workflow abschalten.
+- **Geprüft:** 10 Jahre Tag für Tag mit einem nachgebauten Alpaca-Konto gespielt: 822 von 835 Dip-Trades und 361 von 362 Breakout-Trades wie
+  im Lab. Unterschiede: Alpaca verbietet Kauf- und Verkaufsorder in derselben Aktie zugleich (38-mal in 10 Jahren), und ein Breakout wird
+  auch gekauft, wenn er unter dem Ausbruchsniveau eröffnet (5-mal). Mit echten Alpaca-Daten ist der Bot noch nicht gelaufen.
+
 ## Neu in Backtest Lab v3.3 (Deutsch) — drei neue Strategien aus der eigenen Suche
 
 - **Strong-stock dip · limit orders** (Universum "Whole US market"): Abends die 5 % Aktien mit der besten 12-Monats-Rendite, ADR ≥ 4 %,

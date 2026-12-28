@@ -718,6 +718,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - CLI: `python -m btlab.cli run|ledger|show|compare|holdout … --github owner/repo` (token from `GITHUB_TOKEN` or
   `gh auth token`); prices via `--yahoo` (often blocked in Claude's sandbox) or `--pickle FILE`.
 
+## Alpaca bot (`alpaca_bot.py`, v1.0 — owner, 28 Dec 2026)
+- Paper money only: Dip (`btlab/own.py`) and Breakout (`btlab/traders.py`, params `BRK` = run 20261227-210745) on an Alpaca paper account, run by
+  `.github/workflows/alpaca-bot.yml` after the US close (3 runs a night, idempotent). Never add the live address or accept live keys unasked.
+- One virtual cash box per strategy (`alpaca_bot.json`), no lending between boxes. Stateless: `ledger()` rebuilds positions and boxes from
+  Alpaca's order history; `client_order_id` = `pulse_<dip|brk>_<B|S|X>_<signal day>_<symbol>…` — never change this format while positions are open.
+- Order types: dip = day limit with attached stop (OTO), breakout = market bracket; the evening run replaces the day legs by a GTC stop / OCO.
+  Exits = market order for the next open. Whole shares only.
+- Signals come from the same functions as the lab (`dip_ctx`, `DipGen`, `scan_ctx`, `TraderGen`), so a rule change in the lab changes the bot.
+- The repo and its action logs are public: the log prints counts only (`BOT_LOG=full` for local use), never keys or symbols.
+- Checked: 10-year replay against a simulated account = 822 of 835 dip and 361 of 362 breakout trades of the lab; 31 random evenings with
+  truncated 420-day data gave identical signals. Not yet run against the real Alpaca API.
+
 ## Data and safety
 - Storage: kv stores `auth`, `profiles`, `demo`, `state`, `shortint` — local `DATA_DIR`, or the private GitHub data
   repo through `[pulse_store]` (files under `pulse/`). One writer per store: never run the Cloud app and a local / VPS

@@ -1,0 +1,44 @@
+# Pulse → Alpaca (nur Paper / Spielgeld): Dip- und Breakout-Strategie aus dem Backtest Lab, siehe alpaca_bot.py.
+# Läuft nach dem US-Schluss; die späteren Läufe holen nach, was beim ersten noch fehlte — doppelte Orders sind ausgeschlossen.
+# Braucht zwei Secrets (Settings → Secrets and variables → Actions): ALPACA_KEY_ID und ALPACA_SECRET_KEY (Paper-Schlüssel).
+# Pause: Variable BOT_STOP = 1 (nur keine neuen Käufe) oder den Workflow hier abschalten ("Disable workflow").
+name: alpaca-bot
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = test the connection · run = evening run"
+        type: choice
+        options: [check, run]
+        default: check
+  schedule:
+    - cron: "37 21 * * 1-5"
+    - cron: "37 23 * * 1-5"
+    - cron: "7 6 * * 2-6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alpaca-bot
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" requests
+      - name: Bot
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          BOT_STOP: ${{ vars.BOT_STOP }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python alpaca_bot.py "$MODE"

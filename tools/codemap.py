@@ -18,6 +18,7 @@ FILES = [
     ("econ.py", "Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank"),
     ("worker.py", "24/7-Worker für einen PC / VPS (Shared mode)"),
     ("broker.py", "Broker-Anbindung"),
+    ("alpaca_bot.py", "Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)"),
     ("ai_help.py", "Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar"),
     ("backtest_app.py", "Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/"),
     ("btlab/config.py", "Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)"),

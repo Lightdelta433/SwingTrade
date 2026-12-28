@@ -142,6 +142,10 @@ Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF
 Broker-Anbindung
 - L1 Anfang: cfg():34 · enabled():53 · kill_switch():58 · ib_contract_spec():62 · _log():76 · _count_ok():86 · _ib():97 · _ib_place():116 · mirror():131 · read_summary():183 · _write_status():202 · _status_loop():216 · install():240
 
+## alpaca_bot.py — 675 Zeilen · BOT_VERSION 1.0
+Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
+- L1 Anfang: BotError [class]:69 · dip_params():73 · brk_params():77 · Alpaca [class]:82 · session():192 · universe():206 · load_prices():222 · check_prices():245 · dip_signals():257 · brk_signals():273 · signals():297 · exit_due():301 · fnum():324 · cid():331 · parse():335 · flat():342 · ledger():348 · splits():382 · equity():407 · last_close():418 · cents():423 · px_s():429 · Desk [class]:433 · targets():478 · protect():490 · run():511 · buy_dip():570 · buy_brk():593 · load_cfg():611 · summary():616 · main():631
+
 ## ai_help.py — 471 Zeilen · AI_VERSION 5.75
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar
 - L42 yardımcılar: _key():43 · configured():51 · _cool():56 · _cooling():61 · status():66 · _err_text():76 · _retry_after():86 · _handle_fail():96 · _model_bad():111 · _mark_bad():115
