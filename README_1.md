@@ -4,7 +4,7 @@
 
 - **`alpaca_bot.py`** handelt die Regeln "Strong-stock dip" und "Breakout" (die gespeicherten Läufe aus dem Lab) auf einem
   **Paper-Konto** bei Alpaca. Er läuft als GitHub Action nach dem US-Schluss, ein eigener Computer oder Server ist nicht nötig.
-- **Eigene Kasse je Strategie** (`alpaca_bot.json`, anfangs 5.000 $ Dip und 2.000 $ Breakout). Dip: 5 Plätze zu je 20 % der Kasse.
+- **Eigene Kasse je Strategie** (`alpaca_bot.json`, je 40.000 $ für Dip und Breakout, vom Paper-Konto mit 100.000 $). Dip: 5 Plätze zu je 20 % der Kasse.
   Breakout: 1,5 % Risiko je Trade, höchstens 20 % je Position.
 - **Ablauf:** Kurse laden (Alpaca; bei reinen Paper-Konten Yahoo wie im Lab) → Verkäufe für die nächste Eröffnung → Schutz-Stops als GTC-Order bei Alpaca → neue Käufe. Drei Läufe je Nacht;
   der zweite und dritte holen nur nach, was fehlte. Positionen und Kassen werden jedes Mal aus den Orders bei Alpaca berechnet.
