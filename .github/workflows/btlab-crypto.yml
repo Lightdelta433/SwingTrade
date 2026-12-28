@@ -1,0 +1,33 @@
+# Backtest-Forschung: Krypto-Archiv (Binance, auch gelöschte Coins) + ETFs. Schreibt nur den Branch "btlab-crypto"; main bleibt unberührt.
+name: btlab-crypto
+on:
+  push:
+    branches: [btlab-crypto-fetch]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" requests
+      - run: python3 src/tools/fetch_crypto.py out
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b btlab-crypto
+          git add .
+          git commit -q -m "Crypto archive $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" btlab-crypto
