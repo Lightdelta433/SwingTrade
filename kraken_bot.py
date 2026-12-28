@@ -1,10 +1,15 @@
 """
 ========================================================================
- PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.0 · nur Papierkonto
+ PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.1 · nur Papierkonto
 ========================================================================
-Führt "Ichimoku cloud + Donchian ATR in one account" (btlab/own.py,
-trend_duo) auf den Kursen der Kraken-Perpetuals: BTC, ETH, SOL, XRP,
-long und short, höchstens 100 % des Kontos investiert (kein Hebel).
+Drei getrennte Papierkonten auf den Kursen der Kraken-Perpetuals (BTC,
+ETH, SOL, XRP, long und short, höchstens 100 % investiert, kein Hebel):
+
+  ichimoku  nur Ichimoku-Wolke        (Lab: cloud_bo)
+  donchian  nur Donchian ATR          (Lab: donch_atr)
+  duo       beide in einem Konto, je zur Hälfte (Lab: trend_duo)
+
+So zeigt sich, ob jede Regel für sich trägt und ob das Zusammenlegen hilft.
 
 Kraken hat für EU-Kunden kein festes Übungskonto. Deshalb rechnet der Bot
 sein Papierkonto selbst: bei jedem Lauf vom festen Startdatum an neu, aus
@@ -34,10 +39,17 @@ from btlab import config as C            # noqa: E402
 from btlab import metrics as mt          # noqa: E402
 from btlab import sim as S               # noqa: E402
 
-BOT_VERSION = "1.0"
+BOT_VERSION = "1.1"
 API = "https://futures.kraken.com"
 COINS = {"BTC-USD": "PF_XBTUSD", "ETH-USD": "PF_ETHUSD", "SOL-USD": "PF_SOLUSD", "XRP-USD": "PF_XRPUSD"}
 SIZING = dict(model="risk", risk_pct=2.0, max_pos=25.0, max_gross=100.0)      # wie im Lab: 2 % Risiko, höchstens 25 % je Position
+RULES = {                               # dieselben Einstellungen, die trend_duo für seine beiden Hälften benutzt
+    "ichimoku": ("Ichimoku only", "cloud_bo", dict(tf="1d", mode="any", min_in=0, exit="far", stop_line="near", stop_pct=1.5,
+                                                   stop_trail="on", conf_n=1, brk_min=1.5, macd="zero"), {}),
+    "donchian": ("Donchian only", "donch_atr", dict(n_entry=55, ema_n=50, atr_n=14, atr_avg_n=50, atr_ratio=0.8, stop_k=2.0),
+                 dict(trail="channel", ch_n=20)),
+    "duo": ("Both together", "trend_duo", {}, {}),
+}
 YEARS = 2                               # Vorlauf der Simulation, damit laufende Bewegungen erkannt werden
 WARM = 470                              # Tage Anlauf für Durchschnitte und Wolke
 
@@ -106,7 +118,7 @@ class Source:
 
 
 # ================================================================ Signale und Papierkonto
-def raw_trades(data):
+def raw_trades(data, rule="duo"):
     """Alle Trades der Regel mit den internen Feldern des Labs (Teilverkäufe, Tageswerte, Stop-Abstand)."""
     got, keep = {}, S.mt.side_returns
 
@@ -114,7 +126,9 @@ def raw_trades(data):
         got.update(trades=trades, sz=dict(sz))
         return keep(trades, cal, sz)
 
-    cfg = C.default_cfg(strategy="trend_duo", universe="custom", tickers=list(COINS), years=YEARS, holdout=0, sizing=SIZING)
+    _, key, par, ex = RULES[rule]
+    cfg = C.default_cfg(strategy=key, universe="custom", tickers=list(COINS), years=YEARS, holdout=0, sizing=SIZING, params=par, exits=ex,
+                        direction="both")
     S.mt.side_returns = tap
     try:
         S.run(cfg, Source(data), fetch_universe=False, run_checks=False)
@@ -134,9 +148,9 @@ def account(trades, days, sz, fund=None):
         for t in mt.rank_day(by.get(d, []), sz.get("rank", "mom_vol")):
             sd = t["_sd"] / t["entry_price"]
             w = (min(mx, risk / sd) if sd > 0 else mx) * t.get("invest_frac", 1.0)
-            w = max(0.0, min(w, gross - sum(o["val"] for o in op) / eq))
+            w = max(0.0, min(w, gross - sum(o["lab"] for o in op) / eq))
             if w > 1e-6:
-                op.append({"t": t, "cap": w * eq, "val": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
+                op.append({"t": t, "cap": w * eq, "val": w * eq, "lab": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
                 book.append(op[-1])
         pnl = 0.0
         for o in op:
@@ -149,7 +163,8 @@ def account(trades, days, sz, fund=None):
             o["fund"] += f
             paid += f
             pnl += x + f
-            o["val"] = max(0.0, o["val"] + x * (1.0 if t["side"] == "Long" else -1.0))
+            o["val"] = max(0.0, o["val"] + x * (1.0 if t["side"] == "Long" else -1.0))       # Kontraktwert, Grundlage des Fundings
+            o["lab"] += x                                                                   # belegtes Geld, gezählt wie im Lab
         eq = max(1e-9, eq + pnl)
         out.append(eq)
         op = [o for o in op if o["t"]["_exit_ts"] > d or (o["t"]["_exit_ts"] == d and is_open(o["t"]) and d == days[-1])]
@@ -160,9 +175,9 @@ def is_open(t):
     return str(t.get("exit_reason") or "").startswith("Still open")
 
 
-def report(cfg, data, fund):
+def report(cfg, data, fund, rule="duo"):
     start, cap = pd.Timestamp(cfg["start"]), float(cfg["capital"])
-    trades, sz = raw_trades(data)
+    trades, sz = raw_trades(data, rule)
     days = [d for d in data["BTC-USD"].index if d >= start]
     now = data["BTC-USD"].index[-1]
     if not days:
@@ -173,7 +188,8 @@ def report(cfg, data, fund):
     rows = []
     for o in op:
         t = o["t"]
-        rows.append({"coin": t["ticker"].split("-")[0], "side": t["side"], "rule": "Ichimoku" if "Cloud" in t["setup"] else "Donchian",
+        name = "Donchian" if rule == "donchian" or "Donchian" in t["setup"] else "Ichimoku"
+        rows.append({"coin": t["ticker"].split("-")[0], "side": t["side"], "rule": name,
                      "since": str(t["_entry_ts"].date()), "entry": t["entry_price"], "last": float(data[t["ticker"]]["Close"].iloc[-1]),
                      "money": o["val"] * cap, "pl": o["pl"] * cap})
     done = [o for o in book if not is_open(o["t"])]
@@ -182,27 +198,34 @@ def report(cfg, data, fund):
             "won": sum(o["pl"] > 0 for o in done), "funding": paid * cap}
 
 
-def text(r):
-    if "wait" in r:
-        return f"The paper account starts on {r['wait']} (UTC) — nothing to report yet."
+def text(reps):
+    """Bericht: Vergleich der Konten, darunter die offenen Positionen je Konto."""
+    first = next(iter(reps.values()))
+    if "wait" in first:
+        return f"The paper accounts start on {first['wait']} (UTC) — nothing to report yet."
     px = (lambda x: f"{x:,.0f}" if x >= 1000 else f"{x:,.2f}" if x >= 10 else f"{x:,.4f}")
-    out = [f"**{r['day']}** · paper account since {r['start']} · Ichimoku + Donchian on Kraken prices, no real orders", "",
-           "| Account | Change | Largest drop | Closed trades | Winners | Funding |", "|---|---|---|---|---|---|",
-           f"| {r['equity']:,.0f} $ | {(r['equity'] / r['capital'] - 1) * 100:+.1f} % | {r['dd']:.1f} % | {r['closed']} | {r['won']} | "
-           f"{r['funding']:+,.0f} $ |", ""]
-    if not r["open"]:
-        return "\n".join(out + ["No open position — waiting for the next signal."])
-    out += ["| Coin | Direction | Rule | Since | Entry | Now | Size | Profit |", "|---|---|---|---|---|---|---|---|"]
-    for x in r["open"]:
-        out.append(f"| {x['coin']} | {x['side']} | {x['rule']} | {x['since']} | {px(x['entry'])} | {px(x['last'])} | "
-                   f"{x['money']:,.0f} $ | {x['pl']:+,.0f} $ |")
+    out = [f"**{first['day']}** · paper accounts since {first['start']}, {first['capital']:,.0f} $ each · Kraken prices, no real orders",
+           "",
+           "| Account | Money | Change | Largest drop | Closed trades | Winners | Open | Funding |", "|---|---|---|---|---|---|---|---|"]
+    for k, r in reps.items():
+        out.append(f"| {RULES[k][0]} | {r['equity']:,.0f} $ | {(r['equity'] / r['capital'] - 1) * 100:+.1f} % | {r['dd']:.1f} % | "
+                   f"{r['closed']} | {r['won']} | {len(r['open'])} | {r['funding']:+,.0f} $ |")
+    for k, r in reps.items():
+        out += ["", f"**{RULES[k][0]} — open positions**", ""]
+        if not r["open"]:
+            out.append("None — waiting for the next signal.")
+            continue
+        out += ["| Coin | Direction | Rule | Since | Entry | Now | Size | Profit |", "|---|---|---|---|---|---|---|---|"]
+        for x in r["open"]:
+            out.append(f"| {x['coin']} | {x['side']} | {x['rule']} | {x['since']} | {px(x['entry'])} | {px(x['last'])} | "
+                       f"{x['money']:,.0f} $ | {x['pl']:+,.0f} $ |")
     return "\n".join(out)
 
 
 def load():
     a = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.DateOffset(years=YEARS) - pd.Timedelta(days=WARM)
     data = {t: candles(c, a) for t, c in COINS.items()}
-    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()          # fehlt eine Kerze, lieber abbrechen als falsch rechnen
+    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()      # fehlt eine Kerze: abbrechen statt falsch rechnen
     late = [t for t, df in data.items() if (today - df.index[-1]).days > 1 or len(df) < 560]
     if late:
         raise BotError("Candles are missing or old: " + ", ".join(late))
@@ -228,20 +251,22 @@ def main(argv=None):
                 last = float(df["Close"].iloc[-1])
                 print(f"{t}: {len(df)} days {df.index[0].date()} – {df.index[-1].date()} · price {last:,.4f} · smallest order {lot:g} = "
                       f"{lot * last:,.2f} $ · funding last 30 days {fund[t].tail(30).sum() * 100:+.2f} %")
-            r = report(dict(cfg, start=str(back.date())), data, fund)
-            print(f"Look back only, not the paper account: since {r['start']} {(r['equity'] / r['capital'] - 1) * 100:+.1f} %, largest drop "
-                  f"{r['dd']:.1f} %, {r['closed']} closed trades, {len(r['open'])} open, funding {r['funding']:+,.0f} $")
+            print("Look back only, not the paper accounts:")
+            for k in RULES:
+                r = report(dict(cfg, start=str(back.date())), data, fund, k)
+                print(f"  {RULES[k][0]}: since {r['start']} {(r['equity'] / r['capital'] - 1) * 100:+.1f} %, largest drop {r['dd']:.1f} %, "
+                      f"{r['closed']} closed trades, {len(r['open'])} open, funding {r['funding']:+,.0f} $")
             return 0
-        r = report(cfg, data, fund)
+        reps = {k: report(cfg, data, fund, k) for k in RULES}
     except BotError as ex:
         print(f"Stopped: {ex}")
         return 1
-    txt = text(r)
+    txt = text(reps)
     print(txt)
     f = os.environ.get("GITHUB_STEP_SUMMARY")
     if f:
         with open(f, "a", encoding="utf-8") as fh:
-            fh.write("## Kraken paper bot\n\n" + txt + "\n")
+            fh.write("## Kraken paper accounts\n\n" + txt + "\n")
     return 0
 
 

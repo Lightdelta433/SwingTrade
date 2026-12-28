@@ -1,13 +1,13 @@
 # Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
 
-## Neu: Kraken-Papierkonto v1.0 (Deutsch) — Ichimoku + Donchian auf BTC, ETH, SOL, XRP
+## Neu: Kraken-Papierkonten v1.1 (Deutsch) — Ichimoku, Donchian und beide zusammen, getrennt getestet
 
-- **`kraken_bot.py`** führt "Ichimoku cloud + Donchian ATR in one account" mit 40.000 $ Spielgeld auf den Kursen der Kraken-Perpetuals, long und
-  short, höchstens 100 % investiert (kein Hebel). Start: 29.12.2026 (`kraken_bot.json`).
+- **`kraken_bot.py`** führt drei getrennte Konten mit je 40.000 $ Spielgeld auf den Kursen der Kraken-Perpetuals (BTC, ETH, SOL, XRP): nur Ichimoku,
+  nur Donchian, beide zusammen. Long und short, höchstens 100 % investiert (kein Hebel). Start: 29.12.2026 (`kraken_bot.json`).
 - **Kein Konto, kein Schlüssel, keine Orders.** Kraken hat für EU-Kunden kein festes Übungskonto. Der Bot rechnet das Papierkonto deshalb bei jedem
   Lauf ab dem Startdatum neu, aus öffentlichen Tageskerzen und Funding-Sätzen. Kosten wie im Lab (0,15 % je Seite) plus Funding.
 - **Ansehen:** GitHub → *Actions → kraken-bot* → letzter Lauf → *Summary*. Er läuft täglich kurz nach 00:00 UTC.
-- **Geprüft:** Kontoverlauf über 5 Jahre gleich dem Lab (276 Trades). Echte Orders bei Kraken wären ein eigener, späterer Schritt.
+- **Geprüft:** Alle drei Kontoverläufe über 5 und 10 Jahre gleich dem Lab. Echte Orders bei Kraken wären ein eigener, späterer Schritt.
 
 ## Neu: Alpaca-Bot v1.0 (Deutsch) — Dip und Breakout handeln automatisch mit Spielgeld
 
