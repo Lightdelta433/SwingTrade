@@ -30,6 +30,10 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "crypto_trend": ("Crypto trend ensemble (Zarattini 2025)", ("long",)),
     "cloud_bo": ("Cloud breakout · only Leading Span A / B", ("long", "short")),
     # v1.8 — aus den Studien des Besitzers (nur im Lab)
+    # v3.3 — eigene Suche (btlab/own.py)
+    "dip_limit": ("Strong-stock dip · limit orders", ("long",)),
+    "nq_trend": ("Nasdaq trend + dip (3× ETF)", ("long",)),
+    "trend_duo": ("Ichimoku cloud + Donchian ATR in one account", ("long", "short")),
     "vix_etn": ("VIX ETN · eVRP + term structure (Zarattini 2025)", ("long", "short")),
     "orb_retest": ("Opening-range retest (Pineda 2026, intraday)", ("long", "short")),
     "vp_macd": ("VP-MACD · volume-price MACD + λ (Wang 2026)", ("long",)),
@@ -44,7 +48,8 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
 }
 TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",
            "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
-STRAT_ORDER = TRADERS + ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
+OWN = ("dip_limit", "nq_trend", "trend_duo")                 # v3.3
+STRAT_ORDER = TRADERS + OWN + ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
                "vix_etn", "orb_retest", "vp_macd", "kama",
                "rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
@@ -52,7 +57,7 @@ STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "lo
              "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
              "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both",
              "rsi2": "long", "double7": "long", "ibs": "long", "turn_month": "long", "sector_trend": "long",
-             "ath_trend": "long",
+             "ath_trend": "long", "dip_limit": "long", "nq_trend": "long", "trend_duo": "both",
              "qm_breakout": "long", "qm_ep": "long", "qm_bounce": "long", "qm_parabolic": "short", "qm_lostmo": "short",
              "ml_pullback": "long", "ml_bounce": "long", "ml_parabolic": "short", "ml_pullshort": "short",
              "ml_fakeout": "short"}
@@ -737,6 +742,65 @@ def _bo_form(spec):
 
 
 PARAM_SPEC["qm_breakout"] = _bo_form(PARAM_SPEC["qm_breakout"])
+# ---------------------------------------------------------------- v3.3: eigene Suche (btlab/own.py)
+PARAM_SPEC.update({
+    "dip_limit": [
+        *_sec("Evening scan",
+              _n("rank_top", "12-month return among the best (% of all liquid stocks)", 1.0, 50.0, 1.0, 5.0,
+                 help="Compared with every stock that trades at least 10M $ a day on that day (index universe: its members)."),
+              _n("min_adr", "Min. ADR (%)", 0.0, 20.0, 0.5, 4.0, help="Average daily range of the last 20 days."),
+              _n("min_dv", "Min. dollar volume (M $ a day)", 0.0, 1000.0, 5.0, 20.0),
+              _n("min_px", "Min. price ($)", 0.0, 1000.0, 1.0, 5.0),
+              _i("trend_n", "Close above its N-day average (0 = off)", 0, 400, 10, 200),
+              _n("rsi_max", "RSI(2) below", 1.0, 60.0, 1.0, 10.0, help="A sharp drop of one to three days.")),
+        *_sec("Orders for the next day",
+              _n("lim_atr", "Limit order X × ATR below the close (0 = buy at the open)", 0.0, 3.0, 0.05, 0.75,
+                 help="The heart of the strategy: without the limit it loses its edge."),
+              _i("slots", "Places = max. positions and orders", 1, 30, 1, 5,
+                 help="Each position gets 100 % ÷ places. More places: smaller drawdown, less return.")),
+        *_sec("Sale",
+              _c("exit", "Sell at the open after", {"prev_high": "the first close above the previous day's high",
+                                                    "sma5": "the first close above the 5-day average"}, "prev_high"),
+              _i("max_days", "At the latest after … trading days (0 = no limit)", 0, 60, 1, 10),
+              _n("stop_atr", "Emergency stop X × ATR below the entry (0 = off)", 0.0, 10.0, 0.5, 4.0,
+                 help="Tight stops cost return here: a dip often goes a little deeper before it turns.")),
+    ],
+    "nq_trend": [
+        *_sec("Instrument",
+              _c("etf", "ETFs", {"3x": "3× (TQQQ, UPRO, TNA, SOXL)", "2x": "2× (QLD, SSO, UWM, USD)", "1x": "1× (QQQ, SPY, IWM, SMH)"}, "3x"),
+              _c("extra", "More trades: dips in other indices with free cash",
+                 {"off": "Off — Nasdaq only", "spy_iwm": "S&P 500 + Russell 2000 (RSI(2) dips)", "smh": "Semiconductors (same dip rule)",
+                  "all": "All three"}, "spy_iwm",
+                 help="Four to six times as many dip trades. Tested back to 2001: about the same return as Nasdaq only, deeper drawdown.")),
+        *_sec("Trend part",
+              _c("trend", "Trend part", ONOFF, "on"),
+              _i("sma_n", "QQQ above its N-day average", 20, 400, 10, 200, show=[("trend", ("on",))]),
+              _n("trend_vol", "Target volatility (% p.a.)", 5.0, 100.0, 5.0, 30.0, show=[("trend", ("on",))],
+                 help="Size = target ÷ (leverage × volatility of QQQ), at most 100 %.")),
+        *_sec("Dip part",
+              _c("dip", "Dip part", ONOFF, "on"),
+              _n("dip_vol", "Target volatility in a dip (% p.a.)", 5.0, 150.0, 5.0, 45.0),
+              _n("dip_k", "Close below the 10-day high by X average ranges", 0.5, 6.0, 0.25, 2.5, show=[("dip", ("on",))]),
+              _n("dip_ibs", "Close in the lowest … of the day's range", 0.05, 1.0, 0.05, 0.3, show=[("dip", ("on",))])),
+        *_sec("Size",
+              _i("vol_n", "Volatility window (days)", 5, 120, 5, 20),
+              _n("step", "Size steps (% points)", 5.0, 50.0, 5.0, 10.0, help="Larger steps = fewer orders.")),
+    ],
+    "trend_duo": [
+        _n("share", "Share of the cloud rule (% of a coin's position, the rest is Donchian)", 5.0, 95.0, 5.0, 50.0),
+        *_sec("Cloud breakout (Leading Span A / B)",
+              _n("stop_pct", "Stop-loss X % beyond the cloud line", 0.0, 20.0, 0.25, 1.5),
+              _i("conf_n", "Wait N days outside the cloud", 0, 10, 1, 1),
+              _n("brk_min", "Close at least X % beyond the cloud", 0.0, 20.0, 0.25, 1.5),
+              _c("macd", "MACD", {"off": "Off", "zero": "Above the zero line (short: below)"}, "zero")),
+        *_sec("Donchian breakout",
+              _i("n_entry", "Channel (days)", 5, 250, 1, 55),
+              _i("ema_n", "On the right side of the EMA (days, 0 = off)", 0, 400, 5, 50),
+              _n("atr_ratio", "ATR at least X × its 50-day average", 0.0, 3.0, 0.05, 0.8),
+              _n("stop_k", "Stop-loss X × ATR", 0.5, 10.0, 0.25, 2.0),
+              _i("trail_ch", "Trailing stop at the N-day low / high", 2, 200, 1, 20)),
+    ],
+})
 
 # ---------------------------------------------------------------- filtreler
 VOLX = "VIX (crypto: 30-day realized volatility, % p.a.)"
@@ -1277,6 +1341,9 @@ def summary(cfg):
     uni_ = UNIVERSES[c['universe']]
     if c["strategy"] == "vix_etn":                    # v1.8: Instrument ersetzt das Universum
         uni_ = "VIX ETNs (" + str(c["params"].get("pair", "vixy")).replace("_", " + ").upper() + ")"
+    if c["strategy"] == "nq_trend":                   # v3.3
+        from . import own
+        uni_ = " + ".join(own.nq_symbols(c["params"]))
     return (f"{strat_label(c['strategy'])} · {uni_} · {c['years']}y · hold-out {c['holdout']} % · "
             f"{c['direction']} · params [{p}] · filters [{', '.join(fl) or 'none'}] · exits [{', '.join(ex) or 'strategy'}]"
             + (f" · sizing/costs [{', '.join(sz)}]" if sz else ""))

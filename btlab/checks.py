@@ -96,8 +96,10 @@ def lookahead_market(build, idx_df, n_cut=3):
                      "LOOKAHEAD in the regime filters")}
 
 
-def _entry_bad(t, o, h):
+def _entry_bad(t, o, h, lo=None):
     """Einstieg = Eröffnung; bei einer Stop-Order (v3.1) die Order selbst oder die höhere Eröffnung, und nur wenn das Hoch sie erreicht."""
+    if t.get("_lim") is not None:                # v3.3: Limit-Order oder die tiefere Eröffnung
+        return abs(min(o, t["_lim"]) - t["entry_price"]) > 1e-6 * max(1.0, o) or (lo is not None and lo > t["_lim"])
     g = t.get("_trig")
     want = o if g is None else max(o, g)
     return abs(want - t["entry_price"]) > 1e-6 * max(1.0, o) or (g is not None and h < g)
@@ -129,7 +131,7 @@ def execution(trades, data):
             bad.append(f"{t['ticker']} {t['entry_date']}: entry not after the signal")
             continue
         o = float(df.at[ed, "Open"])
-        if _entry_bad(t, o, float(df.at[ed, "High"])):
+        if _entry_bad(t, o, float(df.at[ed, "High"]), float(df.at[ed, "Low"])):
             bad.append(f"{t['ticker']} {t['entry_date']}: entry price is not the open")
         if xd < ed:
             bad.append(f"{t['ticker']}: exit before entry")
@@ -140,7 +142,8 @@ def execution(trades, data):
         if len(bad) > 20:
             break
     return {"ok": not bad, "issues": bad[:10],
-            "text": (("Entries at the next open" if not any(t.get("_trig") is not None for t in trades) else
+            "text": (("Entries at the limit order (or the open below it)" if any(t.get("_lim") is not None for t in trades) else
+                      "Entries at the next open" if not any(t.get("_trig") is not None for t in trades) else
                       "Entries at the stop order (or the open above it)") + ", exits inside the candle's range" if not bad
                      else f"{len(bad)} execution issue(s)")}
 

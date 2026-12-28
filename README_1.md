@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.2.1
+# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
+
+## Neu in Backtest Lab v3.3 (Deutsch) — drei neue Strategien aus der eigenen Suche
+
+- **Strong-stock dip · limit orders** (Universum "Whole US market"): Abends die 5 % Aktien mit der besten 12-Monats-Rendite, ADR ≥ 4 %,
+  über dem 200-Tage-Schnitt, RSI(2) < 10. Für die 5 am stärksten überverkauften eine Limit-Order 0,75 × ATR unter dem Schluss, nie mehr
+  Orders als freie Plätze (je 20 %). Verkauf zur Eröffnung nach dem ersten Schluss über dem Vortageshoch, spätestens nach 10 Tagen,
+  Not-Stop 4 × ATR. **10 Jahre: 40 % pro Jahr, größter Rückgang −29 %, 835 Trades, Trefferquote 63 %, Profit-Faktor 1,74.**
+  Ehrlich dazu: aus rund 3.700 Varianten gewählt; alle 897 Nachbarn verdienten Geld (Median 19 %). Das nicht zur Suche benutzte Jahr 2016
+  verlor 27 %. Muss der Kurs 0,5 % unter das Limit fallen, bleiben 29 %. Gelöschte Aktien fehlen: live wird es schlechter.
+- **Nasdaq trend + dip (3× ETF)**: TQQQ über dem 200-Tage-Schnitt des QQQ, Größe nach Zielvolatilität; dazu Dip-Käufe. Neu gegenüber der
+  ersten Fassung: Dips im S&P 500 und Russell 2000 mit freiem Geld (258 statt 136 Trades). 10 Jahre: 34 % pro Jahr, −40 %. Trend- und
+  Dip-Teil stehen als eigene Positionen im Trade-Log. Einen Stop gibt es nicht; jeder getestete Stop kostete Rendite.
+- **Ichimoku cloud + Donchian ATR in one account** (Krypto): je Coin eine Netto-Position, jede Regel führt ihre Hälfte. In den Tests
+  standen die beiden Regeln nie gegeneinander. Rendite wie Ichimoku allein, etwas kleinerer Rückgang bei 4–5 Coins.
+- Der Trade-Chart zeichnet keinen Stop mehr, wenn eine Strategie keinen hat. Alte Läufe bleiben gleich (20 Läufe verglichen).
 
 ## Neu in Backtest Lab v3.2 (Deutsch) — Squeeze wieder wählbar; Breakout-Regel mit über 20 % pro Jahr im Test
 

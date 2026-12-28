@@ -33,7 +33,9 @@ def _ok(x):
 def fill_px(G, i, sg):
     """v3.1: Einstiegskurs in Kerze i + 1 — Eröffnung, oder bei einer Stop-Order (sg["trig"]) die Order bzw. bei einer Kurslücke die
     Eröffnung darüber. None = Order nicht erreicht. Die Order steht am Schluss von i fest."""
-    px, t = float(G.o[i + 1]), sg.get("trig")
+    px, t, lim = float(G.o[i + 1]), sg.get("trig"), sg.get("lim")
+    if lim is not None:                          # v3.3: Limit-Order — gefüllt nur, wenn der Kurs darunter handelt
+        return px if px <= lim else (float(lim) if G.l[i + 1] < lim * (1 - 1e-4) else None)
     if t is None:
         return px
     return px if px >= t else (float(t) if G.h[i + 1] >= t else None)
@@ -50,7 +52,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
     better = max if lng else min
-    entry = float(o[ei]) if sg.get("trig") is None else float(fill_px(G, i, sg))
+    entry = float(o[ei]) if sg.get("trig") is None and sg.get("lim") is None else float(fill_px(G, i, sg))
     a = G.atr_at(i)
 
     def atr_at(nn, j):
@@ -107,9 +109,13 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
     # ---- trailing
     trmode = ex.get("trail", "strategy")
     struct = trmode == "strategy"
+    ch_n = int(ex.get("ch_n") or 20)
+    rz = getattr(G, "resize", None)              # v3.3: nq_trend — Größe ändert sich in der laufenden Position
     tk, tn, tstart = float(ex.get("trail_k", 3.0)), int(ex.get("trail_n", 14)), ex.get("trail_start", "now")
     if struct and key == "donch_atr":
         trmode, tk, tn, tstart = "atr_close", float(P.get("trail_k", 2.5)), int(P.get("atr_n", 14)), "now"
+        if P.get("trail_ch"):                    # v3.3: trend_duo — Kanal-Stop
+            trmode, ch_n = "channel", int(P["trail_ch"])
         struct = False
     be = ex.get("breakeven", "strategy")
     rv = ex.get("reverse", "strategy")
@@ -177,6 +183,11 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if cl is not None and cl["add_at"] == j:   # aşama 2: kırılım kapanışından sonraki açılışta kalan pay
             parts.append((j, o[j], -cl["add"], "Add", False, None))
             qty += cl["add"]
+        if rz is not None and j > ei:
+            f_ = rz(j, i)
+            if abs(f_) > 1e-9:
+                parts.append((j, o[j], f_, "Trim" if f_ > 0 else "AddTo", False, None))
+                qty -= f_
         if t_end is not None and dates[j] >= t_end and not (t_tp1 and done1):     # v1.7: no_tp1 = nur ohne TP1
             parts.append((j, o[j], qty, "Time", False, None))
             return parts, j, stop0, sd
@@ -277,7 +288,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
             elif trmode == "supertrend":
                 lvl = (h[j] + l[j]) / 2.0 - sgn * float(ex["st_k"]) * atr_at(ex["st_n"], j)
             elif trmode == "channel":
-                k0 = max(0, j - int(ex["ch_n"]) + 1)
+                k0 = max(0, j - ch_n + 1)
                 lvl = float(np.nanmin(l[k0:j + 1])) if lng else float(np.nanmax(h[k0:j + 1]))
             elif trmode == "psar":
                 step, amax = float(ex["psar_step"]), float(ex["psar_max"])
@@ -397,12 +408,17 @@ WHY_TEXT = {
     "Z": "z-score back at the exit level — closed at the next open",
     # v2.0
     "Part": "Partial sale at the open",
+    # v3.3 (own.py)
+    "Bounce": "Close above the previous day's high — sold at the next open",
+    "Flat": "Target size 0 % — closed at the next open",
+    "Trim": "Size down", "AddTo": "Size up",
     "MaxDays": "Maximum holding time reached — closed at the next open",
     "Earnings": "Sold before the earnings report — at the close of the last candle before it",
     "Session": "Session close (16:00 New York) — closed at the candle's close",
 }
 # kapanış esaslı çıkış: aynı kapanıştaki yeni sinyal aynı açılışta girer (v1.8: + Signal / Resize / Cross / Z)
 RESUME = ("Reverse", "Momentum", "CloudFail", "CloudExit", "Signal", "Resize", "Cross", "Z", "Rule",
+          "Bounce", "Flat",      # v3.3
           "MaxDays", "Fakeout", "LevelTop", "DoubleTop", "TripleTop", "HeadShoulders")  # v2.3: + Fakeout · v2.4: + Topbildung
 
 
@@ -421,6 +437,8 @@ def _trail_name(key, ex, P):
         if key == "ichimoku":
             return "Kijun stop"
         if key == "donch_atr":
+            if P.get("trail_ch"):
+                return f"Channel stop ({int(P['trail_ch'])}-day low / high)"
             return f"Trailing stop close − {_g(P.get('trail_k', 2.5))} × ATR({int(P.get('atr_n', 14))})"
         if key == "crypto_trend":
             return f"Channel-midpoint stop ({int(P.get('n', 20))} days, on the close)"
@@ -456,6 +474,7 @@ def why_text(key, why, ex, P=None, long_=True):
                 return ("Stop-loss — " + _cloud_stop_name(P)) if P.get("stop_line", "off") != "off" \
                     else "Stop-loss (Kijun or cloud edge)"
             return {"donchian2": "Stop-loss (exit-channel low)", "ichimoku": "Stop-loss (Kijun)",
+                    "dip_limit": f"Emergency stop {_g(P.get('stop_atr', 4))} × ATR below the entry",
                     "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})",
                     "orb_retest": ("Stop-loss — other side of the opening range" if P.get("stop", "or") == "or"
                                    else f"Stop-loss {_g(P.get('stop_pct'))} % beyond the level")}.get(key, "Stop-loss")

@@ -936,7 +936,7 @@ button:hover{border-color:#3B4350;background:#171B21}
     D.trades.forEach(t => {
       if (i < t.i1 || i > t.i2) return;
       const sv = stopAt(t, i),
-        risk = Math.abs(t.entry - t.stop0),
+        risk = t.stop0 === null ? 0 : Math.abs(t.entry - t.stop0),
         L = t.side === "Long";
       const r = risk > 0 ? (L ? c.close - t.entry : t.entry - c.close) / risk : null;
       h +=
@@ -957,7 +957,7 @@ button:hover{border-color:#3B4350;background:#171B21}
           (e.t.side === "Long" ? "ok" : "bad") +
           '">' +
           (e.t.side === "Long" ? "▲ Buy" : "▼ Short") +
-          " at the open " +
+          (e.t.et || " at the open ") +
           fmt(e.t.entry) +
           "</b> · " +
           esc(e.t.setup) +

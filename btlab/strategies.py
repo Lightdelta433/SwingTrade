@@ -15,6 +15,7 @@ if _ROOT not in sys.path:
 import engine as en  # noqa: E402
 
 AI_WIN = 252
+OWN = ("dip_limit", "nq_trend", "trend_duo")      # v3.3: btlab/own.py
 PUBLIC = ("rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")     # v1.9: btlab/public.py
 TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",       # v2.0: btlab/traders.py
            "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
@@ -47,6 +48,10 @@ def variants(key, P):
         lb = str(P.get("lookbacks", "paper"))
         ns = CT_LOOKBACKS if lb == "paper" else (int(lb),)
         return [dict(P, n=int(k)) for k in ns]
+    if key == "trend_duo":                       # v3.3: Wolke und Donchian ATR, je eigener Anteil am selben Coin
+        return list(P["_subs"])
+    if key == "nq_trend":                        # v3.3: Trendteil und Dip-Teil als eigene Positionen
+        return [dict(P, sub="trend"), dict(P, sub="dip")]
     if key == "cloud_bo" and P.get("mix"):       # v2.7: 4-Stunden- und Tageswolke nebeneinander, je eigene Position
         return [dict(P, sub="4h", size=P["size_4h"]), dict(P, sub="1d", tf="1d", size=P["size_1d"])]
     return [P]
@@ -74,6 +79,9 @@ def strat_params(key, sym, cfg_params):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):     # v1.8: Studien-Strategien (btlab/paper.py)
         from . import paper
         return paper.params(key, p)
+    if key in OWN:                    # v3.3: eigene Suche (btlab/own.py)
+        from . import own
+        return own.params(key, p)
     if key in PUBLIC:                 # v1.9: öffentlich getestete Strategien (btlab/public.py)
         from . import public
         return public.params(key, p)
@@ -114,6 +122,9 @@ def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):
         from . import paper
         return paper.PaperGen(df, key, P, direction, sym, ctx)
+    if key in OWN:
+        from . import own
+        return own.make(key, df, sym, P, direction, ctx, i_from)
     if key in PUBLIC:
         from . import public
         return public.PubGen(df, key, P, direction, sym)

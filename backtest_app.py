@@ -22,7 +22,7 @@ import streamlit.components.v1 as components
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
 _BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.usmarket", "btlab.universe", "btlab.earnings",
                "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.bases", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders",
+               "btlab.store", "btlab.filters", "btlab.bases", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders", "btlab.own",
                "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
 
@@ -56,6 +56,7 @@ from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
 from btlab import earnings as ern
+from btlab import own as own_mod
 from btlab import public as pub
 from btlab import sim
 from btlab import store as S
@@ -524,6 +525,8 @@ def form(ledger):
                            "candidate. 'Trend' mode is the classic KAMA crossover for comparison.")
             if c["strategy"] in pub.NOTES:          # v1.9: öffentlich getestete Strategien
                 st.caption(pub.NOTES[c["strategy"]])
+            if c["strategy"] in own_mod.NOTES:      # v3.3: eigene Suche
+                st.caption(own_mod.NOTES[c["strategy"]])
             if c["strategy"] in trd.NOTES:          # v2.0: Qullamaggie / Martin Luk
                 st.caption(trd.NOTES[c["strategy"]] + " " + trd.SRC)
             c["params"] = group_inputs(C.PARAM_SPEC.get(c["strategy"], []), p_cur, crypto, f"p_{c['strategy']}", fv, pre)
@@ -566,14 +569,19 @@ def form(ledger):
                            "did what:\n\n" + "\n".join("• " + C.describe(*x, cfg["strategy"]) for x in dd))
                 ok_run = st.checkbox("Run anyway (marked as not comparable)", key=f"w_force_{fv}")
         if cfg["universe"] == "us_all":                      # v2.2
-            if cfg["strategy"] not in C.TRADERS:
-                st.error("The whole US market works only with the Qullamaggie and Martin Luk strategies — they filter by price "
-                         "and dollar volume every day. Pick one of them or another universe.")
+            if cfg["strategy"] not in C.TRADERS + ("dip_limit",):
+                st.error("The whole US market works only with the Qullamaggie and Martin Luk strategies and the strong-stock dip — they "
+                         "filter by price and dollar volume every day. Pick one of them or another universe.")
                 ok_run = False
             else:
                 st.caption("🇺🇸 Every common stock on NYSE, Nasdaq and NYSE American that trades enough on that day (Min. dollar "
                            "volume). Growth rank is among those stocks. Prices come from a file that GitHub refreshes every "
                            "Saturday (history since 2015). Delisted stocks are missing, so results look better than reality.")
+        if cfg["strategy"] == "dip_limit" and cfg["universe"] != "us_all":                                    # v3.3
+            st.info("This strategy was built for the whole US market. Few large companies move enough — in an index universe expect far "
+                    "fewer trades.")
+        if cfg["strategy"] == "trend_duo" and not C.is_crypto(cfg):
+            st.info("Tested only on crypto. Set Universe to Crypto majors, Bitcoin or a custom list such as BTC-USD, ETH-USD, SOL-USD.")
         if cfg["strategy"] == "cloud_bo" and cfg["params"].get("tf") == "4h1d" and not C.is_crypto(cfg):      # v2.7
             st.error("Timeframe 'Both' needs crypto. Set Universe to Bitcoin or Crypto majors.")
             ok_run = False
@@ -710,7 +718,7 @@ def regime_tables(rec):
                                     "Share of the side's losses %": "{:.0f}"}), hide_index=True, width="stretch")
     if rec.get("blocked"):
         names = dict({f["key"]: f["label"] for f in C.FILTER_SPEC}, plan="No valid trade plan (stop / target)",
-                     not_in_index="Not in the index on that day")
+                     not_in_index="Not in the index on that day", no_free_place="Listed that evening, but no free place for the order")
         st.markdown("#### Signals removed by filters")
         st.dataframe(pd.DataFrame([{"Reason": names.get(k, k), "Signals": v} for k, v in rec["blocked"].items()]),
                      hide_index=True, width="stretch")
@@ -853,6 +861,12 @@ def model_note(c, ex):
                 f"{sz.get('vt_lev')}× per slot, max. {sz.get('vt_gross')} % in total, {rs}); slots = symbols × "
                 f"sub-positions. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. "
                 f"{fmt(ex.get('max_gross'), '{:.0f}')} %).")
+    if c["strategy"] in C.OWN and sz.get("model", "equal") == "equal" and ex.get("avg_gross") is not None:           # v3.3
+        w = {"dip_limit": f"each position gets {100 / max(1, c['params'].get('slots', 5)):.0f} % of the account, never more orders than "
+                          "free places",
+             "nq_trend": "the rule sets the size itself, 100 % at most", "trend_duo": "each coin gets the same share, split between the "
+             "two rules"}[c["strategy"]]
+        return f"Returns: {w}. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %)."
     if c["strategy"] == "cloud_bo" and sz.get("model", "equal") == "equal" and ex.get("avg_gross") is not None:      # v2.7
         p = c["params"]
         w = (f"a 1-day trade gets {p.get('size_1d', 70):g} % and a 4-hour trade {p.get('size_4h', 30):g} %" if p.get("tf") == "4h1d"

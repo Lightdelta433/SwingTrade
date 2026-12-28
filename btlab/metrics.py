@@ -154,6 +154,17 @@ def _unit_path(t):
     return out
 
 
+def _val_path(t):
+    """v3.3: Wert der Position am Tagesende je 1 $ Einstieg — nur wenn die Stückzahl unterwegs wächst (nq_trend)."""
+    ex_, out, left = {}, {}, float(t.get("_held0", 1.0))
+    for (d, _px, fr) in t["_parts"]:
+        ex_[d] = ex_.get(d, 0.0) + fr
+    for d, close in t["_path"]:
+        left -= ex_.get(d, 0.0)
+        out[d] = max(0.0, left) * close / t["entry_price"]
+    return out
+
+
 def _num(v):
     try:
         v = float(v)
@@ -166,6 +177,8 @@ def rank_day(group, how):
     """Aynı gün gelen sinyallerin sırası (hesapta yer azsa ilk gelen alır). alpha = eski davranış (A–Z);
     momentum / volume / mom_vol = sinyal günü kapanışına kadarki veriyle (geleceğe bakmaz). Eksik değer sona."""
     g = sorted(group, key=lambda x: x["ticker"])
+    if how == "ord":                 # v3.3: dip_limit — Platz auf der Liste des Vorabends
+        return sorted(g, key=lambda x: x.get("_ord") or 0)
     if how == "alpha" or len(g) < 2:
         return g
     mom = [_num(t.get("mom_63")) for t in g]
@@ -234,17 +247,19 @@ def risk_returns(trades, cal, sz, taken=None):
                 room = heat - sum(o[4] for o in live) / eq
                 w = max(0.0, min(w, room / sd_pct))
             if w > 1e-6:
-                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq, w * eq * sd_pct, t])
+                open_.append([w * eq, _unit_path(t), t["_exit_ts"], w * eq, w * eq * sd_pct, t, _val_path(t) if t.get("_rz") else None])
                 if taken is not None:
                     taken.add(id(t))
         pnl = 0.0
         for o in open_:
             r_ = o[1].get(d, 0.0)
             pnl += o[0] * r_
-            o[3] += o[0] * r_
+            o[3] = o[3] + o[0] * r_ if o[6] is None else o[0] * o[6].get(d, o[3] / o[0])
         new_eq = eq + pnl
         rets[k] = pnl / eq if eq > 0 else 0.0
-        gross[k] = _gross(open_, lambda o: abs(o[3]), lambda o: o[5]) / eq * 100.0 if eq > 0 else 0.0
+        gone = (lambda o: o[5].get("_ord") is not None and o[5]["_exit_ts"] == d and o[5]["_planned"])      # v3.3: zur Eröffnung verkauft
+        gross[k] = _gross([o for o in open_ if not gone(o)], lambda o: abs(o[3]), lambda o: o[5]) / \
+            max(1e-9, new_eq if how == "ord" else eq) * 100.0 if eq > 0 else 0.0
         eq = max(new_eq, 1e-9)
         peak = max(peak, eq)
         open_ = [o for o in open_ if o[2] > d]
@@ -342,6 +357,22 @@ def vol_returns(trades, cal, sz, taken=None):
     return pd.Series(rets, index=cal), pd.Series(gross, index=cal)
 
 
+def plan_returns(trades, cal, sz, taken=None):
+    """v3.3 — nq_trend: die Regel führt ein eigenes Konto (own.nq_plan). Jeder Trade trägt seinen Gewinn in Anteilen dieses Kontos
+    bei: Stücke × Kursänderung − Kosten, geteilt durch das Konto vom Vortag. → (Tagesrendite, investiert in %)"""
+    rets, gross = pd.Series(0.0, index=cal), pd.Series(0.0, index=cal)
+    for t in trades:
+        base, eq = t["_plan"]
+        up, val = _unit_path(t), _val_path(t)
+        for d, x in up.items():
+            if d in rets.index:
+                rets[d] += x * base / eq[d][0]
+                gross[d] += val.get(d, 0.0) * base / eq[d][1] * 100.0
+        if taken is not None:
+            taken.add(id(t))
+    return rets, gross
+
+
 def side_returns(trades, cal, sz):
     """Seçilen modele göre all / long / short günlük getiriler + (risk modelinde) brüt pozisyon % + hesabın gerçekten
     açtığı işlemler {yön: [işlem]} (eşit modelde her sinyal açılır → bütün işlemler)."""
@@ -350,8 +381,8 @@ def side_returns(trades, cal, sz):
     if model == "equal" and (sz or {}).get("_acct"):       # v2.7: Cloud breakout — echtes Konto: jeder Trade kauft seinen Anteil
         model = "pct"                                      # und hält ihn. Vorher zählte am Tag eines Wechsels Kapital doppelt
         sz = dict(sz, model="pct", pos_pct=100.0 / max(1, int(sz.get("_slots", 1))), max_gross=float(sz["_acct"]))
-    if model in ("risk", "vol", "fixed", "pct"):           # v1.7: fixed / pct laufen über risk_returns (eigene Größe)
-        fn = vol_returns if model == "vol" else risk_returns
+    if model in ("risk", "vol", "fixed", "pct", "plan"):   # v1.7: fixed / pct laufen über risk_returns (eigene Größe)
+        fn = vol_returns if model == "vol" else plan_returns if model == "plan" else risk_returns
         out, gross, taken = {}, None, {}
         for s in ("all", "long", "short"):
             ids = set()
@@ -411,6 +442,8 @@ def exposure(trades, cal):
     seen = set()
     for t in trades:
         for d, _c in t["_path"]:
+            if t.get("_ord") is not None and t["_planned"] and d == t["_exit_ts"]:      # v3.3: am Morgen verkauft
+                continue
             k = pos.get(d)
             if k is not None:
                 if t.get("_ebar") is not None:

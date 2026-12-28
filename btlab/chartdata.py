@@ -150,6 +150,25 @@ def _indicators(key, G, P, W, fl, day=None):
         ov.append({"id": id_, "name": name, "color": color, "width": width, "style": style, "visible": visible,
                    "data": W.ser(arr)})
 
+    if key == "trend_duo":                           # v3.3: beide Regeln übereinander
+        a = _indicators("cloud_bo", G["Cloud"], G["Cloud"].P, W, fl)
+        b = _indicators("donch_atr", G["Donchian"], G["Donchian"].P, W, dict(fl, stock_trend="off", atr_regime="off"))
+        return a[0] + [x for x in b[0] if x["id"] != "sma200"], a[1] + b[1], a[2] + b[2]
+    if key in ("dip_limit", "nq_trend"):
+        for id_, nm, arr, col in G.chart_lines():
+            line(id_, nm, arr, col, 1.5)
+    if key == "dip_limit":
+        mx = float(P.get("rsi_max", 10))
+        panes.append({"id": "dr", "name": f"RSI(2) — orders need a value below {mx:g}",
+                      "series": [{"id": "dr_l", "name": "RSI", "type": "line", "color": COL["sky"], "data": W.ser(G.r2, 1)}],
+                      "levels": [{"value": mx, "color": "rgba(46,189,133,0.7)", "label": "order"}]})
+    if key == "nq_trend":
+        panes.append({"id": "nw", "name": "Target size of this part (% of the account)", "levels": [],
+                      "series": [{"id": "nw_l", "name": "Size", "type": "line", "color": COL["sky"], "data": W.ser(G.w * 100.0, 0)}]})
+        if G.uc is not None:
+            panes.append({"id": "nu", "name": f"{G.und} and its {int(P.get('sma_n', 200))}-day average", "levels": [], "series": [
+                {"id": "nu_c", "name": G.und, "type": "line", "color": COL["violet"], "data": W.ser(G.uc, 2)},
+                {"id": "nu_m", "name": "Average", "type": "line", "color": COL["amber"], "data": W.ser(G.um, 2)}]})
     if key == "donchian2":
         s = G.s
         ne, nx, nt = int(P["n_entry"]), int(P["n_exit"]), int(P["n_trend"])
@@ -398,6 +417,9 @@ def build(rec, sym, trades, source, intraday=None):
         source = um.PackSource()
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or key in stg.TRADERS else []) + \
         (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])
+    if key == "nq_trend":
+        from . import own
+        extra += own.nq_under(cfg["params"]) + own.nq_symbols(cfg["params"])
     data = source.load(list(dict.fromkeys([sym] + extra)), warm, end)
     df = data.get(sym)
     if df is None or len(df) < 60:
@@ -430,6 +452,16 @@ def build(rec, sym, trades, source, intraday=None):
         vxc, vx_tag = paper.vix_ctx(data)
         ctx.update(vxc)
         ctx_tag += vx_tag
+    if key == "nq_trend":                   # v3.3
+        from . import own
+        nqc, t_ = own.nq_ctx(data, cfg["params"])
+        ctx.update(nqc)
+        ctx_tag += t_
+    if key == "dip_limit":                  # v3.3: Plätze der Orders stehen im Trade ("Dip · order 2")
+        tq = trades[trades["ticker"] == sym]
+        dy_ = (lambda x: int(pd.Timestamp(str(x)).to_datetime64().astype("datetime64[D]").astype("int64")))
+        ctx["dip"] = {"ord": {sym: {dy_(a): (int(str(b).rsplit(" ", 1)[-1]), ()) for a, b in zip(tq["signal_date"], tq["setup"])}}}
+        ctx_tag += "chart-" + str(rec.get("run_id", ""))
     if key in stg.TRADERS:                  # v2.0: Rang-Schwellen des Laufs, Tageskerzen für Scan und Setup
         from . import traders
         ctx.update(scan=traders.unpack((rec.get("scan") or {}).get("thr"), idx_df if crypto else data.get("QQQ"),
@@ -447,6 +479,14 @@ def build(rec, sym, trades, source, intraday=None):
     if key == "crypto_trend":
         for Pv in stg.variants(key, P):
             subs[f"N={int(Pv['n'])}"] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+    if key == "trend_duo":                  # v3.3: Trade-Name endet auf Cloud oder Donchian
+        for Pv in stg.variants(key, P):
+            subs[sim.SUB_NAME[Pv["sub"]]] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+    if key == "nq_trend":
+        for Pv in stg.variants(key, P):
+            g_ = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
+            subs[f"{'Trend' if Pv['sub'] == 'trend' else 'Dip'} · {g_.und}"] = g_
+        G = next((g_ for g_ in subs.values() if g_.w.any()), G)
     if key == "cloud_bo" and P.get("mix"):  # v2.7: Trade-Name endet auf 4H oder 1D
         for Pv in stg.variants(key, P):
             subs[Pv["sub"].upper()] = sim._gen(key, df, sym, Pv, cfg["direction"], ctx, i0, ctx_tag)
@@ -473,7 +513,7 @@ def build(rec, sym, trades, source, intraday=None):
     volume = [{"time": W.times[k], "value": float(G.v[j]),
                "color": "rgba(46,189,133,0.28)" if G.c[j] >= G.o[j] else "rgba(246,70,93,0.28)"}
               for k, j in enumerate(range(i0, i1 + 1))]
-    ov, bands, panes = _indicators(key, G, P, W, fl, subs.get("1D"))
+    ov, bands, panes = _indicators(key, subs if key == "trend_duo" else G, P, W, fl, subs.get("1D"))
 
     # ---- işlemler (koşunun kayıtları + aynı kodla yeniden hesaplanan yol)
     tt = trades[trades["ticker"] == sym].sort_values("entry_date") if len(trades) else trades
@@ -506,17 +546,19 @@ def build(rec, sym, trades, source, intraday=None):
             tr_ = {}
         xi = parts[-1][0]
         in_trade.update(range(i + 1, xi - (1 if parts[-1][3] in ext.RESUME else 0)))
+        nostop_ = bool(sg and sg.get("nostop")) and cfg["exits"].get("stop", "strategy") == "strategy"      # v3.3: keinen Stop zeichnen
         win = _fin(row.pnl) and float(row.pnl) > 0
         out_tr.append({
             "id": len(out_tr), "side": row.side, "setup": _s(row.setup), "i1": W.li(ei), "i2": W.li(xi),
             "t1": W.lab(ei) or str(row.entry_date), "t2": W.lab(xi) or str(row.exit_date),
             "sig": _s(row.signal_date) or W.lab(i),
-            "entry": _r(row.entry_price, nd), "exit": _r(row.exit_price, nd), "stop0": _r(row.stop, nd),
+            "entry": _r(row.entry_price, nd), "exit": _r(row.exit_price, nd), "stop0": None if nostop_ else _r(row.stop, nd),
             "tp1": _r(tr_.get("tp1"), nd), "tp2": _r(tr_.get("tp2"), nd), "full": _r(tr_.get("full"), nd),
             "parts": [{"i": W.li(j), "p": _r(px, nd), "q": round(float(q), 3), "why": why, "gap": bool(gap)}
-                      for (j, px, q, why, gap, _lvl) in parts],
+                      for (j, px, q, why, gap, _lvl) in parts if why not in ("Trim", "AddTo")],
             "stops": stops, "r": _r(row.r_mult, 2), "pct": _r(row.pnl_pct, 2),
             "days": (_r(row.days, 2) if intr else int(row.days)) if _fin(row.days) else 0, "win": bool(win),
+            "et": next((f" at the {x} " for x in ("limit order", "stop order") if x in _s(row.entry_time)), None),
             "er": _s(row.entry_reason), "xr": _s(row.exit_reason), "mae": _r(row.mae_pct, 1),
             "mfe": _r(row.mfe_pct, 1),
             "reg": " · ".join(_s(x) for x in (row.reg_trend, row.reg_vol, row.reg_stock) if _s(x)),

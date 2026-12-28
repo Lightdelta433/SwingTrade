@@ -512,7 +512,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v3.2)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.3)
+- v3.3 (owner — new stock strategy > 30 %, Nasdaq rule in the lab, Ichimoku + Donchian combined): `btlab/own.py` (keys `strategies.OWN` /
+  `config.OWN`). `dip_limit`: `dip_ctx` ranks all stocks every evening (12-month return percentile among ≥ 10M $ stocks, then lowest RSI(2)),
+  signal carries `lim` (`exits.fill_px`: filled only when the price trades below), `ord` and `ahead`; every evening is simulated
+  (`overlap`), then `take_orders` keeps only orders the account could place (free places, no second order in a held stock). `nq_trend`:
+  `nq_plan` = one account for all parts (trend / dip on TQQQ, extra dips on UPRO / TNA / SOXL), units change inside a trade
+  (`G.resize` → parts `Trim` / `AddTo`), returns via `metrics.plan_returns` (sizing model equal → `plan`); the ETF replaces the universe.
+  `trend_duo`: `variants` = cloud and Donchian generator, each with its share (`sg["size"]`), Donchian trails at the N-day channel
+  (`trail_ch`). Checked: 835 of 835 dip trades equal a separate fast engine, Nasdaq daily returns equal the plan, 20 old runs unchanged.
+  Do not tune `dip_limit` further on the same data (≈ 3,700 variants tried, 2016 lost 27 %); next step is a forward test.
 - v3.2 (owner): `squeeze` is an ordinary choice again (default off, removed from `BO_FIX`). Rule search for ≥ 20 % a year: selected on one
   half of the years, checked on the other; free searches collapse to 0–6 % out of sample, only the RVOL ≥ 3 / wide-candle / day-low stop /
   5R family held in both halves (README "v3.2" has the settings). Do not tune it further on the same data; next step is a forward test.

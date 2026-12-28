@@ -28,6 +28,7 @@ from . import strategies as stg
 from . import universe as unv
 from .data import TF_LABEL, TF_SEC, IntradaySource, calendar, fingerprint
 
+SUB_NAME = {"cloud": "Cloud", "donch": "Donchian"}      # v3.3: trend_duo
 WARMUP_DAYS = 460          # SMA200, 250 günlük kanal, Pattern breakout'un 252 mumluk penceresi
 _GEN_CACHE = {}            # sinyal motoru önbelleği: yalnız filtre / çıkış değişirse sinyaller yeniden hesaplanmaz
 _GEN_MAX = 1500
@@ -159,8 +160,8 @@ def warm_bars(key, P):
 
 def warm_days(key):
     """v1.9: Aufwärmphase in Kalendertagen — das Allzeithoch braucht mehr Historie."""
-    from . import public, traders
-    return traders.WARM if key in traders.KEYS else public.WARM.get(key, WARMUP_DAYS)
+    from . import own, public, traders
+    return traders.WARM if key in traders.KEYS else own.WARM.get(key) or public.WARM.get(key, WARMUP_DAYS)
 
 
 def mday(ts):
@@ -185,9 +186,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     cfg = C.normalize(cfg)
     key = cfg["strategy"]
     if cfg["universe"] == "us_all":                              # v2.2: eigenes Kurspaket (Aktien + Index, gleicher Stand)
-        if key not in stg.TRADERS:
-            raise ValueError("The whole US market works only with the Qullamaggie and Martin Luk strategies — they filter by "
-                             "price and dollar volume every day")
+        if key not in stg.TRADERS + ("dip_limit",):
+            raise ValueError("The whole US market works only with the Qullamaggie and Martin Luk strategies and the strong-stock "
+                             "dip — they filter by price and dollar volume every day")
         from . import usmarket as um
         source = um.PackSource(lambda f, s: prog(0.02 * f, s))
     end = pd.Timestamp(source.last_date()).normalize()
@@ -200,6 +201,13 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                    name="VIX ETNs (" + ", ".join(pap.vix_symbols(cfg["params"])) + ")", source="Yahoo (ETN prices)",
                    survivorship="Listed ETNs — VXX / SVIX start late, SVXY changed from −1× to −0.5× in Feb 2018.")
         uni["n"] = len(uni["tickers"])
+    own_ex = []
+    if key == "nq_trend":                # v3.3: der ETF ersetzt das Universum
+        from . import own
+        sy_ = own.nq_symbols(cfg["params"])
+        uni = dict(uni, tickers=sy_, members=None, pit=False, index="QQQ", key="nq_trend", name=" + ".join(sy_), n=len(sy_),
+                   source="Yahoo (ETF prices)", survivorship="Listed ETFs — TQQQ exists since February 2010.")
+        own_ex = own.nq_under(cfg["params"])
     tickers = list(uni.get("tickers") or [])
     crypto = bool(tickers) and all(t.endswith("-USD") for t in tickers)
     idx_sym = "BTC-USD" if crypto else uni["index"]
@@ -207,7 +215,7 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
     trd_on = key in stg.TRADERS                                 # v2.0: Qullamaggie / Martin Luk (Scan am Vorabend)
     need3m = (fl["vix_term"] != "off" or cfg["sizing"].get("volscale") == "regime" or key == "vix_etn") and not crypto
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or trd_on else []) + \
-        (["^VIX3M"] if need3m else [])
+        (["^VIX3M"] if need3m else []) + own_ex
     warm = start - pd.Timedelta(days=warm_days(key))
     tf = stg.timeframe(key, cfg["params"])                       # v1.6: Cloud breakout gün içi mumlarla
     prog(0.05, f"Prices for {len(tickers)} symbols")
@@ -268,6 +276,15 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         from . import paper as pap
         vxc, vx_tag = pap.vix_ctx(data)
         ctx.update(vxc)
+    if key == "nq_trend":                # v3.3: Index- und ETF-Kurse für Ziel- und Stückzahlen
+        from . import own
+        nqc, vx_tag = own.nq_ctx(data, cfg["params"])
+        ctx.update(nqc)
+    if key == "dip_limit":               # v3.3: Rangliste jedes Abends über alle Aktien
+        from . import own
+        ctx["dip"] = own.dip_ctx(data, have, members, stg.strat_params(key, "", cfg["params"]),
+                                 lambda f: prog(0.30 + 0.10 * f, f"Evening ranking of {len(have)} stocks"))
+        vx_tag = ctx["dip"]["tag"]
     cal = pd.DatetimeIndex([]) if big else calendar({s_: data[s_] for s_ in have}, start, end)
     if not len(cal):
         cal = idx_df.index[(idx_df.index >= start) & (idx_df.index <= end)]
@@ -397,11 +414,22 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                 tr["period"] = "dev" if is_dev else "holdout"
                 trades.append(tr)
                 # ters sinyal / kapanış esaslı bulut çıkışı: aynı kapanıştaki yeni sinyal aynı açılışta girer
+                if getattr(G, "overlap", False):             # v3.3: jeder Abend zählt — das Konto entscheidet (own.take_orders)
+                    i += 1
+                    continue
                 i = (xi - 1) if parts[-1][3] in ext.RESUME else max(xi, i + 1)
     if len(failed) > max(3, len(have) // 2):                     # v3.2.1: Programmfehler zeigen statt still 0 Signale
         raise RuntimeError(f"The rules could not be computed for {len(failed)} of {len(have)} symbols — {failed[0][:200]}")
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
+    if key == "dip_limit":                                       # v3.3: nur Orders, die das Konto an dem Abend aufgeben konnte
+        from . import own
+        ns_ = int(cfg["params"].get("slots", 5))
+        n_fill = sum(1 for t in trades if t["period"] == "dev")
+        trades = own.take_orders([t for t in trades if t["period"] == "dev"], ns_) + \
+            own.take_orders([t for t in trades if t["period"] == "holdout"], ns_)
+        n_sig, h_sig = (sum(1 for t in trades if t["period"] == p_) for p_ in ("dev", "holdout"))
+        blocked["no_free_place"] = n_fill - n_sig
     dev = [t for t in trades if t["period"] == "dev"]
     hold = [t for t in trades if t["period"] == "holdout"]
     ann = 365 if crypto else 252
@@ -622,6 +650,14 @@ def _sizing_run(cfg, key, have):
     if key == "cloud_bo":                        # v2.7: siehe metrics.side_returns; über 100 % nur, wenn die Größen es so wollen
         p = cfg["params"]
         out["_acct"] = max(100.0, float(p["size_1d"]) + float(p["size_4h"])) if p.get("tf") == "4h1d" else 100.0
+    if key == "trend_duo":                       # v3.3: ein Slot je Coin, die Teilgrößen stehen im Trade
+        out.update(_slots=max(1, len(have)), _acct=100.0)
+    if key == "dip_limit":
+        out["rank"] = "ord"
+        if out.get("model") == "equal":
+            out.update(model="pct", pos_pct=100.0 / max(1, int(cfg["params"].get("slots", 5))), max_gross=100.0)
+    if key == "nq_trend" and out.get("model") == "equal":      # die Regel bestimmt die Größe selbst (metrics.plan_returns)
+        out["model"] = "plan"
     return out
 
 
@@ -674,13 +710,14 @@ def _when(ts, intr):
 
 def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None, tfi=None):
     d = G.dates
-    seq = tfi is not None or G.key == "cloud_bo"  # v2.7: auch mit Tageskerzen — Wechsel Long → Short am selben Open
+    seq = tfi is not None or G.key in ("cloud_bo", "nq_trend", "dip_limit")  # v2.7: auch mit Tageskerzen — Wechsel Long → Short am selben Open
     intr = tfi is not None                       # v1.6: gün içi mumlar — metrikler için her şey güne çevrilir
     day = (lambda x: x.normalize()) if intr else (lambda x: x)
     lng = sg["long"]
     sgn = 1.0 if lng else -1.0
     ei = i + 1
-    entry, trig = float(ext.fill_px(G, i, sg)), sg.get("trig")
+    entry, trig, lim = float(ext.fill_px(G, i, sg)), sg.get("trig"), sg.get("lim")
+    nrz, sub_ = 0, G.P.get("sub") if isinstance(getattr(G, "P", None), dict) else None
     sz = cfg["sizing"]
     qty = float(sz["amount"]) / entry
     inv = flt.vol_scale(ms, crypto, sz["vs_target_rv"] if crypto else sz["vs_target"]) if sz["volscale"] == "on" else 1.0
@@ -701,6 +738,14 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         costs.append((day(d[j]), rate * qty * abs(q) * px))
         pp.append((day(d[j]), float(px), float(q)))
         xb.append((d[j], float(px), float(q)))
+        if why in ("Trim", "AddTo"):             # v3.3: nq_trend — Größe geändert, im Text nur gezählt
+            nrz += 1
+            if q < 0:
+                notional += qty * -q * px
+            else:
+                xp_sum += q * px
+                q_sum += q
+            continue
         if q < 0:                                # ekleme (aşama 2)
             notional += qty * -q * px
             txt.append(f"Stage 2: +{-q * 100:.0f} % added @ {px:.2f} ({_when(d[j], intr)})")
@@ -717,6 +762,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
             if gap and lvl is not None:
                 gap_exit = True
                 extra += sgn * qty * q * (px - lvl)
+    if nrz:
+        txt.insert(0, f"Size changed {nrz} times")
     cost = sum(c_ for _, c_ in costs)
     pnl = gross - cost
     last = parts[-1]
@@ -734,6 +781,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         else:
             xt = "intraday"
         et = "intraday (stop order)" if trig is not None and entry <= trig else "00:00 UTC (open)" if crypto else "09:30 (open)"
+        if lim is not None and entry >= lim - 1e-12:             # v3.3
+            et = "intraday (limit order)"
     hi = float(np.nanmax(G.h[ei:xi + 1]))
     lo = float(np.nanmin(G.l[ei:xi + 1]))
     mfe = (hi / entry - 1) * 100 if lng else (1 - lo / entry) * 100
@@ -747,6 +796,9 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
                            .to_numpy(float), kd, lng) if kd >= 0 else (None, None)
     else:
         mom, rv = _rank_inputs(G, i, lng)
+    xe_ = d[xi]                                  # v3.3: ein Verkauf zur Eröffnung macht das Geld am selben Tag frei, ein Stop nicht
+    if G.key in ("nq_trend", "dip_limit") and last[3] not in ext.RESUME:
+        xe_ = d[xi] + pd.Timedelta(hours=12)
     try:
         atr_i = float(G.atr_at(i))
     except Exception:
@@ -766,7 +818,8 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         sig_map = None if sig is None else {d[j]: _vol_at(sig, j - 1) for j in range(ei, xi + 1)}
         days = int((d[xi] - d[ei]).days)
     return {
-        "ticker": sym, "side": "Long" if lng else "Short", "setup": sg.get("kind") or "",
+        "ticker": sym, "side": "Long" if lng else "Short",
+        "setup": (sg.get("kind") or "") + (" · " + SUB_NAME[sub_] if sub_ in SUB_NAME else ""),
         "signal_date": _when(d[i], intr),
         "entry_date": str(d[ei].date()), "entry_time": et,
         "entry_price": entry, "entry_reason": sg.get("reason") or "",
@@ -784,9 +837,12 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         "taken": True, "_atr": atr_i if atr_i == atr_i else 0.0,
         "vol_entry": vol_e, "_sig": sig_map, "_held0": held0,
         "_entry_ts": day(d[ei]), "_exit_ts": day(d[xi]), "_parts": pp, "_costs": costs, "_stop_exit": stop_exit,
-        "_trig": trig, "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
+        "_lim": lim, "_ord": sg.get("ord"), "_ahead": sg.get("ahead") or (), "_rz": nrz > 0,
+        "_planned": last[3] in ext.RESUME,
+        "_plan": (float(G.u[ei] * entry), {d[j]: (float(G.eqp[j - 1]), float(G.eqp[j])) for j in range(ei, xi + 1)})
+        if G.key == "nq_trend" else None, "_trig": trig, "_sd": float(sd), "_gap_extra": float(extra), "_path": path,
         "_ebar": d[ei] if seq else None, "_sbar": d[i] if seq else None, "_xbars": xb if seq else None,
-        "_xend": d[xi] if seq else None, "_sub": G.P.get("sub") if isinstance(getattr(G, "P", None), dict) else None,
+        "_xend": xe_ if seq else None, "_sub": sub_,
     }
 
 
