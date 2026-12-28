@@ -731,6 +731,15 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Checked: 10-year replay against a simulated account = 822 of 835 dip and 361 of 362 breakout trades of the lab; 31 random evenings with
   truncated 420-day data gave identical signals. Not yet run against the real Alpaca API.
 
+## Kraken paper account (`kraken_bot.py`, v1.0 — owner, 28 Dec 2026)
+- `trend_duo` (Ichimoku + Donchian, risk 2 %, max 25 %, gross 100 %) on Kraken perpetual candles (`PF_XBTUSD` …), run by
+  `.github/workflows/kraken-bot.yml` daily after 00:00 UTC. Public data only: no account, no key, sends no orders anywhere.
+- Stateless: every run recomputes the account from `kraken_bot.json` `start` (2026-12-29); only trades entered from that day on count. Changing
+  the rule, the start or the capital rewrites the whole forward test — do not do it while the test runs.
+- `raw_trades` taps `metrics.side_returns` inside `sim.run` to get the lab's own trades; `account` = `risk_returns` + funding (equal to the lab to
+  1e-15 without funding). `YEARS` must be a value of `config.YEARS`.
+- Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
+
 ## Data and safety
 - Storage: kv stores `auth`, `profiles`, `demo`, `state`, `shortint` — local `DATA_DIR`, or the private GitHub data
   repo through `[pulse_store]` (files under `pulse/`). One writer per store: never run the Cloud app and a local / VPS

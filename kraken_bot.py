@@ -202,7 +202,7 @@ def text(r):
 def load():
     a = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize() - pd.DateOffset(years=YEARS) - pd.Timedelta(days=WARM)
     data = {t: candles(c, a) for t, c in COINS.items()}
-    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()          # fehlt eine Kerze, lieber abbrechen als falsch rechnen
     late = [t for t, df in data.items() if (today - df.index[-1]).days > 1 or len(df) < 560]
     if late:
         raise BotError("Candles are missing or old: " + ", ".join(late))
@@ -218,7 +218,8 @@ def main(argv=None):
         cfg = json.load(fh)
     try:
         data = load()
-        fund = {t: funding(c, pd.Timestamp(cfg["start"]) - pd.Timedelta(days=30)) for t, c in COINS.items()}
+        back = data["BTC-USD"].index[-1] - pd.Timedelta(days=270)            # Rückblick zur Kontrolle der Daten (check)
+        fund = {t: funding(c, back if mode == "check" else cfg["start"]) for t, c in COINS.items()}
         if mode == "check":
             ins = {x["symbol"]: x for x in get("/derivatives/api/v3/instruments").get("instruments", [])}
             for t, c in COINS.items():
@@ -227,6 +228,9 @@ def main(argv=None):
                 last = float(df["Close"].iloc[-1])
                 print(f"{t}: {len(df)} days {df.index[0].date()} – {df.index[-1].date()} · price {last:,.4f} · smallest order {lot:g} = "
                       f"{lot * last:,.2f} $ · funding last 30 days {fund[t].tail(30).sum() * 100:+.2f} %")
+            r = report(dict(cfg, start=str(back.date())), data, fund)
+            print(f"Look back only, not the paper account: since {r['start']} {(r['equity'] / r['capital'] - 1) * 100:+.1f} %, largest drop "
+                  f"{r['dd']:.1f} %, {r['closed']} closed trades, {len(r['open'])} open, funding {r['funding']:+,.0f} $")
             return 0
         r = report(cfg, data, fund)
     except BotError as ex:

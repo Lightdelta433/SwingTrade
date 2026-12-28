@@ -146,6 +146,10 @@ Broker-Anbindung
 Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
 - L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · signals():344 · exit_due():348 · fnum():371 · cid():378 · parse():382 · flat():389 · ledger():395 · splits():429 · equity():454 · last_close():465 · cents():470 · px_s():476 · Desk [class]:480 · targets():525 · protect():537 · run():558 · buy_dip():617 · buy_brk():640 · load_cfg():658 · summary():663 · scan_only():678 · main():691
 
+## kraken_bot.py — 250 Zeilen · BOT_VERSION 1.0
+Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
+- L1 Anfang: BotError [class]:45 · get():50 · candles():65 · funding():84 · Source [class]:93 · raw_trades():109 · account():126 · is_open():159 · report():163 · text():185 · load():202 · main():213
+
 ## ai_help.py — 471 Zeilen · AI_VERSION 5.75
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar
 - L42 yardımcılar: _key():43 · configured():51 · _cool():56 · _cooling():61 · status():66 · _err_text():76 · _retry_after():86 · _handle_fail():96 · _model_bad():111 · _mark_bad():115
