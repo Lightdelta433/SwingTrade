@@ -143,11 +143,13 @@ def num(x, d=0.0):
         return d
 
 
-def contracts(api, private=True):
-    """X-Perp je Coin → {coin: Instrument}. Die Demo führt eigene Kennungen, deshalb nie fest eintragen."""
+def contracts(api, private=True, seen=None):
+    """X-Perp je Coin → {coin: Instrument}. Die Demo führt eigene Kennungen, deshalb nie fest eintragen. seen: alle X-Perps."""
     path = "/api/v5/account/instruments" if private else "/api/v5/public/instruments"
     rows = api.get(path, private=private, instType="FUTURES")
     out = {}
+    if seen is not None:
+        seen += [f"{x.get('instId')} ({x.get('state')})" for x in rows if x.get("ruleType") == "xperp" or "XPERP" in str(x.get("instId"))]
     for t in K.COINS:
         c = t.split("-")[0]
         g = [x for x in rows if x.get("ruleType") == "xperp" and x.get("ctValCcy") == c and x.get("state", "live") == "live"
@@ -534,9 +536,11 @@ def main(argv=None):
     out = []
     try:
         if mode in ("check", "test"):
-            pub = contracts(Okx(), private=False)
+            seen = []
+            pub = contracts(Okx(), private=False, seen=seen)
             ids = ", ".join(f"{c} ({x['instId']})" for c, x in pub.items())
             out.append("OKX Europe demo answers. Contracts: " + (ids or "none listed"))
+            print("All X-Perps in the demo: " + (", ".join(sorted(seen)) or "none"))
         if miss:
             out.append("Not connected yet, missing secret: " + ", ".join(miss))
             show("OKX demo bot", out)
