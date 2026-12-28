@@ -727,6 +727,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Exits = market order for the next open. Whole shares only.
 - Signals come from the same functions as the lab (`dip_ctx`, `DipGen`, `scan_ctx`, `TraderGen`), so a rule change in the lab changes the bot.
 - The repo and its action logs are public: the log prints counts only (`BOT_LOG=full` for local use), never keys or symbols.
+- Prices: Alpaca SIP bars when the account may read them, else `yahoo_prices` (paper-only accounts get IEX only, useless for volume).
 - Checked: 10-year replay against a simulated account = 822 of 835 dip and 361 of 362 breakout trades of the lab; 31 random evenings with
   truncated 420-day data gave identical signals. Not yet run against the real Alpaca API.
 

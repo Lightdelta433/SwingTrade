@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = test the connection · run = evening run"
+        description: "check = test the connection · scan = prices and signals only · run = evening run"
         type: choice
-        options: [check, run]
+        options: [check, scan, run]
         default: check
   schedule:
     - cron: "37 21 * * 1-5"
@@ -27,14 +27,14 @@ concurrency:
 jobs:
   bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install
-        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" requests
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" lxml requests
       - name: Bot
         env:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}

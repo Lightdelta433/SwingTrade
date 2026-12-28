@@ -13,7 +13,7 @@ bleiben in der Kasse, Kassen leihen einander nichts.
 
 Ablauf: läuft an jedem Handelstag nach dem US-Schluss (GitHub Action
 .github/workflows/alpaca-bot.yml, kein eigener Computer nötig):
-  1. Tageskurse aller US-Aktien laden (Alpaca, konsolidiertes Band)
+  1. Tageskurse aller US-Aktien laden (Alpaca, sonst Yahoo)
   2. Verkäufe beschließen  → Marktorder für die nächste Eröffnung
   3. Schutz-Stops prüfen   → liegen als GTC-Order bei Alpaca
   4. neue Käufe            → Orders für den nächsten Handelstag
@@ -27,6 +27,7 @@ Schlüssel, die nicht mit "PK" (Paper) beginnen, werden abgelehnt.
 BOT_STOP=1 → keine neuen Käufe (Verkäufe und Stops laufen weiter).
 
   python alpaca_bot.py check    Verbindung prüfen, keine Order
+  python alpaca_bot.py scan     nur Kurse (Yahoo) und Signale prüfen, ohne Schlüssel, keine Order
   python alpaca_bot.py plan     zeigen, was der Bot tun würde, keine Order
   python alpaca_bot.py run      Orders senden (Paper)
 """
@@ -156,6 +157,16 @@ class Alpaca:
         except Exception:
             pass
 
+    def full_tape(self, day):
+        """Darf dieses Konto die Kurse aller Börsen (SIP) abrufen? Reine Paper-Konten dürfen es nach Alpacas Angaben nicht."""
+        try:
+            a, b = ((day - pd.Timedelta(days=k)).strftime("%Y-%m-%d") for k in (12, 2))
+            return bool(self.bars(["SPY"], a, b))
+        except BotError as ex:
+            if "HTTP 403" in str(ex) or "HTTP 401" in str(ex):
+                return False
+            raise
+
     def bars(self, symbols, start, end, chunk=180):
         """Tageskerzen {Symbol: DataFrame}, split-bereinigt wie im Lab (Dividenden nicht)."""
         rows = {}
@@ -219,9 +230,45 @@ def universe():
     return names
 
 
+def yahoo_prices(day, held=()):
+    """Ersatzquelle: reine Paper-Konten bekommen bei Alpaca nur Kurse einer einzigen Börse (IEX) — deren Umsatz taugt für den Scan
+    nicht. Dann Yahoo wie im Lab, vorausgewählt nach dem wöchentlichen Kurspaket (Umsatz), in Runden wegen Yahoos Sperren."""
+    from btlab import data as D
+    from btlab import usmarket as M
+    pk, want = M.pack(), []
+    for s in pk.pos:
+        if s in M.INDEX:
+            continue
+        f = pk.frame(s, pk.cal[-1] - np.timedelta64(50, "D"), pk.cal[-1])
+        dv = (f["Close"].astype(float) * f["Volume"].astype(float)).rolling(20, min_periods=20).mean().tail(10)
+        if len(dv) and np.nanmax(np.r_[0.0, dv.to_numpy(float)]) >= POOL_MIN_DV / 2:
+            want.append(s)
+    want = ["SPY", "QQQ"] + sorted(set(want) | {s.replace(".", "-") for s in held})
+    out, a, t0 = {}, day - pd.Timedelta(days=int(BARS * 1.46) + 12), time.time()
+    fresh = (lambda t: t in out and out[t].index[-1] == day)
+    for size, pause in ((100, 1.0), (40, 3.0), (20, 3.0), (10, 2.0)):
+        left = [t for t in want if not fresh(t)]
+        if len(left) < 0.02 * len(want) or time.time() - t0 > 900:
+            break
+        src = D.YahooSource(chunk=size)
+        for k in range(0, len(left), size):
+            out.update(src.load(left[k:k + size], a, day))
+            time.sleep(pause)
+            if time.time() - t0 > 1100:
+                break
+    res = {}
+    for t, df in out.items():
+        df = df[df.index <= day].astype(float)
+        if len(df):
+            res[t.replace("-", ".")] = df if t in ("SPY", "QQQ") else M.scrub(df)
+    return res
+
+
 def load_prices(api, day, now, held=(), names=None):
     """→ {Symbol: DataFrame bis Tag D} für alles, was in den letzten 10 Tagen genug Umsatz hatte, plus gehaltene Aktien."""
     from btlab import usmarket as M
+    if not api.full_tape(day):
+        return yahoo_prices(day, held)
     names = list(names or universe())
     alp = (lambda s: s.replace("-", "."))
     end = (min(now, pd.Timestamp.now(tz=NY)) - pd.Timedelta(minutes=17)).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -628,10 +675,25 @@ def summary(rep):
                                 f"{rep['stocks']} stocks scanned"])
 
 
+def scan_only():
+    """Probelauf ohne Konto: Kurse laden und Signale rechnen, nur Anzahlen ausgeben."""
+    from btlab import data as D
+    now, t0 = pd.Timestamp.now(tz=NY), time.time()
+    d = now.tz_localize(None).normalize()
+    ix = D.YahooSource().load(["SPY"], d - pd.Timedelta(days=12), d)["SPY"].index
+    day = ix[-1] if ix[-1] < d or now.hour * 60 + now.minute >= 985 else ix[-2]
+    data = yahoo_prices(day)
+    n, sig = check_prices(data, day), signals(data, day)
+    print(f"Scan OK · {day.date()} · {n} stocks · signals: dip {len(sig['dip'])}, breakout {len(sig['brk'])} · {time.time() - t0:.0f} s")
+    return 0
+
+
 def main(argv=None):
     mode = ((argv or sys.argv[1:]) or ["check"])[0]
-    if mode not in ("check", "plan", "run"):
+    if mode not in ("check", "scan", "plan", "run"):
         sys.exit(__doc__)
+    if mode == "scan":
+        return scan_only()
     full = os.environ.get("BOT_LOG", "short") == "full"              # öffentliches Protokoll: sonst nur Anzahlen, keine Symbole
 
     def log(txt, public=""):
@@ -647,10 +709,9 @@ def main(argv=None):
         if mode == "check":
             a, now = api.account(), api.now()
             day = now.normalize().tz_localize(None)
-            px = api.bars(["SPY", "QQQ"], (day - pd.Timedelta(days=12)).strftime("%Y-%m-%d"),
-                          (now - pd.Timedelta(minutes=17)).tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%SZ"))
-            print(f"Connection OK · paper account {a.get('status')} · equity {fnum(a.get('equity')):,.0f} $ · last SPY candle "
-                  f"{px['SPY'].index[-1].date()} · New York time {now:%Y-%m-%d %H:%M}")
+            src = "Alpaca" if api.full_tape(day) else "Yahoo (this account gets only part of the prices from Alpaca)"
+            print(f"Connection OK · paper account {a.get('status')} · equity {fnum(a.get('equity')):,.0f} $ · prices from {src} · "
+                  f"New York time {now:%Y-%m-%d %H:%M}")
             need = sum(float(v) for v in load_cfg()["kassen"].values())
             if fnum(a.get("equity")) < need:
                 print(f"The strategies are set to {need:,.0f} $, the account holds less — lower alpaca_bot.json or "
