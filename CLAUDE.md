@@ -743,7 +743,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 
 ## OKX demo bot (`okx_bot.py`, v1.0 — owner, 28 Dec 2026)
 - Kraken closed its public futures demo, so real (demo) orders go to OKX Europe (`https://eea.okx.com`), X-Perps = `instType=FUTURES`, `ruleType=xperp`;
-  the demo lists its own ids, always look them up. Demo only: every request sends `x-simulated-trading: 1` — never remove it or accept live keys unasked.
+  the demo lists its own ids, always look them up
+  (28 Dec 2026: no SOL in the demo; missing coins are skipped). Demo only: every request sends `x-simulated-trading: 1` — never remove it or accept live keys unasked.
 - Two rules side by side (`I` = `cloud_bo`, `D` = `donch_atr`), each half of the demo money (`box_max` in `okx_bot.json`), total ≤ 97 % of it. Signals,
   sizes and stops come from `kraken_bot.py` (`lab()` taps `exits.simulate` for today's stop).
 - State = the open stop order at OKX: `algoClOrdId` `p<I|D><coin><yymmdd><L|S>`; entry `e…`, exit `x…`. Do not change this format while positions

@@ -3,7 +3,8 @@
  PULSE → OKX BOT  (okx_bot.py)  —  v1.0 · nur Demo (Spielgeld)
 ========================================================================
 Handelt die beiden Krypto-Regeln aus dem Backtest Lab auf einem Demo-Konto
-von OKX Europe (X-Perps auf BTC, ETH, SOL, XRP, long und short):
+von OKX Europe (X-Perps auf BTC, ETH, SOL, XRP, long und short; ein Coin,
+den die Demo nicht führt — Ende 2026 SOL —, wird ausgelassen):
 
   ichimoku  nur Ichimoku-Wolke   · Kasse 1 = halbes Demo-Guthaben
   donchian  nur Donchian ATR     · Kasse 2 = halbes Demo-Guthaben
@@ -302,7 +303,8 @@ class Desk:
         x = self.ins[coin]
         self.api.post("/api/v5/trade/order-algo", {
             "instId": x["instId"], "tdMode": "cross", "side": "sell" if side == "long" else "buy", "posSide": side,
-            "ordType": "conditional", "sz": fmt(sz, x["lotSz"]), "algoClOrdId": name, "slTriggerPx": stop, "slOrdPx": "-1", "slTriggerPxType": "last"})
+            "ordType": "conditional", "sz": fmt(sz, x["lotSz"]), "algoClOrdId": name,
+            "slTriggerPx": stop, "slOrdPx": "-1", "slTriggerPxType": "last"})
         h = stops(self.api, self.ins).get(name)
         if not h:
             raise BotError(f"{coin} {side}: the stop order is missing at OKX")
@@ -440,7 +442,7 @@ def run(api, want, cfg, now, stop_buys=False, day=None):
         if abs(s - pos.get(k, 0.0)) > 1e-9:
             log.append(f"Look at {k[0]} {k[1]}: position and stop orders do not match")
             desk.bad += 1
-    gone = [n for n, w in want.items() if n not in held and w["day"] < day]
+    gone = [n for n, w in want.items() if n not in held and w["day"] < day and w["coin"] in ins]
     rep = {"open": held, "gone": len(gone), **cnt}
     return log, desk.bad, rep
 
