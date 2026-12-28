@@ -1,5 +1,6 @@
 # Pulse → OKX Europe (nur Demo / Spielgeld): Ichimoku und Donchian auf BTC, ETH, SOL, XRP, siehe okx_bot.py.
-# Die Tageskerze schließt um 00:00 UTC; der zweite Lauf holt nach, was beim ersten fehlte — doppelte Orders sind ausgeschlossen.
+# Die Tageskerze schließt um 00:00 UTC. GitHub startet geplante Läufe oft Stunden zu spät, deshalb sind mehrere geplant: die abends warten
+# bis 00:05 UTC, die nachts holen nach, was fehlte — doppelte Orders sind ausgeschlossen.
 # Braucht drei Secrets (Settings → Secrets and variables → Actions): OKX_DEMO_KEY, OKX_DEMO_SECRET, OKX_DEMO_PASSPHRASE.
 # Pause: Variable OKX_STOP = 1 (nur keine neuen Einstiege) oder den Workflow hier abschalten ("Disable workflow").
 name: okx-bot
@@ -13,20 +14,24 @@ on:
         options: [test, check, run]
         default: test
   schedule:
+    - cron: "10 17 * * *"
+    - cron: "10 19 * * *"
+    - cron: "10 21 * * *"
     - cron: "15 0 * * *"
+    - cron: "45 3 * * *"
     - cron: "45 6 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: okx-bot
+  group: okx-bot-${{ inputs.mode || 'run' }}        # ein Test muss nicht auf den wartenden Nachtlauf warten
   cancel-in-progress: false
 
 jobs:
   bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,4 +46,5 @@ jobs:
           OKX_DEMO_PASSPHRASE: ${{ secrets.OKX_DEMO_PASSPHRASE }}
           OKX_STOP: ${{ vars.OKX_STOP }}
           MODE: ${{ inputs.mode || 'run' }}
+          OKX_WAIT: ${{ github.event_name == 'schedule' && '1' || '' }}
         run: python okx_bot.py "$MODE"

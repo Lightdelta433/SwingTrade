@@ -741,7 +741,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   1e-15 without funding). `YEARS` must be a value of `config.YEARS`.
 - Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
 
-## OKX demo bot (`okx_bot.py`, v1.0 — owner, 28 Dec 2026)
+## OKX demo bot (`okx_bot.py`, v1.1 — owner, 28 Dec 2026)
+- GitHub starts scheduled runs of this repo 0.5–10 h late: evening crons wait until 00:05 UTC (`wait_night`, `OKX_WAIT`), night crons catch up.
 - Kraken closed its public futures demo, so real (demo) orders go to OKX Europe (`https://eea.okx.com`), X-Perps = `instType=FUTURES`, `ruleType=xperp`;
   the demo lists its own ids, always look them up
   (28 Dec 2026: no SOL in the demo; missing coins are skipped). Demo only: every request sends `x-simulated-trading: 1` — never remove it or accept live keys unasked.

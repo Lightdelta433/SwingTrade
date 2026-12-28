@@ -150,9 +150,9 @@ Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
 Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
 - L1 Anfang: BotError [class]:57 · get():62 · candles():77 · funding():96 · Source [class]:105 · raw_trades():121 · account():140 · is_open():174 · report():178 · text():201 · load():225 · main():236
 
-## okx_bot.py — 583 Zeilen · BOT_VERSION 1.0
+## okx_bot.py — 599 Zeilen · BOT_VERSION 1.1
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)
-- L1 Anfang: BotError [class]:77 · OkxError [class]:81 · sign():89 · Okx [class]:94 · num():140 · contracts():147 · prepare():163 · money():183 · settle():197 · positions():209 · stops():219 · fmt():236 · Desk [class]:244 · lab():328 · stop_now():361 · run():375 · enter():450 · probe():476 · keys():505 · today_data():511 · show():521 · main():530
+- L1 Anfang: BotError [class]:77 · OkxError [class]:81 · sign():89 · Okx [class]:94 · num():140 · contracts():147 · prepare():163 · money():183 · settle():197 · positions():209 · stops():219 · fmt():236 · Desk [class]:244 · lab():328 · stop_now():361 · run():375 · enter():450 · probe():476 · keys():505 · wait_night():511 · today_data():520 · show():530 · main():539
 
 ## ai_help.py — 471 Zeilen · AI_VERSION 5.75
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar

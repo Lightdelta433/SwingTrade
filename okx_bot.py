@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → OKX BOT  (okx_bot.py)  —  v1.0 · nur Demo (Spielgeld)
+ PULSE → OKX BOT  (okx_bot.py)  —  v1.1 · nur Demo (Spielgeld)
 ========================================================================
 Handelt die beiden Krypto-Regeln aus dem Backtest Lab auf einem Demo-Konto
 von OKX Europe (X-Perps auf BTC, ETH, SOL, XRP, long und short; ein Coin,
@@ -51,7 +51,7 @@ if HERE not in sys.path:
 
 import kraken_bot as K                  # noqa: E402
 
-BOT_VERSION = "1.0"
+BOT_VERSION = "1.1"
 API = "https://eea.okx.com"             # OKX Europe; my.okx.com ist nur die Webseite
 RULES = {"I": "ichimoku", "D": "donchian"}
 NAMES = {"I": "Ichimoku", "D": "Donchian"}
@@ -508,6 +508,15 @@ def keys():
     return v, miss
 
 
+def wait_night(now):
+    """Geplanter Lauf: GitHub startet oft Stunden zu spät, deshalb sind Läufe schon abends geplant und warten hier auf 00:05 UTC.
+    → Sekunden bis dahin; 0 = gleich arbeiten; None = zu früh, ein späterer Lauf übernimmt."""
+    if now.hour < 18:
+        return 0
+    left = 86400 + 300 - (now.hour * 3600 + now.minute * 60 + now.second)
+    return left if left <= 5.5 * 3600 else None
+
+
 def today_data(now):
     """Kraken-Tageskerzen; die Kerze von heute muss schon da sein (Einstieg = Eröffnung von heute)."""
     for k in range(6):
@@ -560,6 +569,13 @@ def main(argv=None):
                 out.append("All good: the bot can trade the demo account.")
             show("OKX demo bot — connection", out)
             return 0
+        if os.environ.get("OKX_WAIT", "").strip() == "1":
+            left = wait_night(now)
+            if left is None:
+                show("OKX demo bot", ["Too early — a later run trades after 00:00 UTC."])
+                return 0
+            time.sleep(left)
+            now = datetime.now(timezone.utc)
         data = today_data(now)
         fund = {t: K.funding(c, cfg["start"]) for t, c in K.COINS.items()}
         want = lab(data, cfg["start"], fund)
