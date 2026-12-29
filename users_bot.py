@@ -13,7 +13,9 @@ genau den Anteilen, die im gespeicherten Plan stehen. Läuft als GitHub Action (
     es für die Statuszeile). So gibt es je Datei genau einen Schreiber.
   * Echte Konten ("…:real") kommen hier nie an: connect.bot_accounts liefert nur Demo-Verbindungen, und alpaca_bot / okx_bot kennen
     nur Demo-Adressen.
-  * Das Konto, das schon der Bot des Besitzers handelt, und ein doppelt verbundenes Konto werden ausgelassen.
+  * Das Konto, das schon der Bot des Besitzers handelt, und ein doppelt verbundenes Konto werden ausgelassen. Lehnt Alpaca den Schlüssel
+    des Besitzer-Bots ab (HTTP 401, zweimal) oder fehlt er, handelt dieser Bot auch das Besitzer-Konto nach dem Plan aus Pulse und
+    übergibt die Dip-Signale an das Nachrichten-Tagebuch (gleiche Order-Namen, offene Trades laufen weiter).
   * Öffentliches Protokoll: nur Anzahlen, keine Schlüssel, Namen, Aktien oder Beträge.
 
 Secrets: PULSE_STORE_REPO und PULSE_STORE_TOKEN (dieselben Werte wie [pulse_store] in den Streamlit Secrets), dazu PULSE_VAULT_KEY,
@@ -34,6 +36,7 @@ import connect as cx                    # noqa: E402
 
 USERS_BOT_VERSION = "5.77"
 MAX_SEC = 32 * 60                       # danach übernimmt der nächste Lauf den Rest
+KEY_RETRY = 20                          # Sekunden zwischen zwei Prüfungen des Besitzer-Schlüssels
 AGAIN = "The bot could not finish. It tries again at the next run."
 OWNER = "This account is already traded by the bot of the Pulse owner."
 TWICE = "This account is linked twice. The bot trades it only once."
@@ -121,12 +124,22 @@ def run_alpaca(accs, old, say, now=None, provider=None, api_of=None):
     api_of = api_of or (lambda c: B.Alpaca(c["key"], c["secret"]))
     own_, mine = None, None
     k, s = os.environ.get("ALPACA_KEY_ID", "").strip(), os.environ.get("ALPACA_SECRET_KEY", "").strip()
-    if k and s:
+    for wait in (KEY_RETRY, 0):
+        if not (k and s) or mine:
+            break
         try:
             own_ = B.Alpaca(k, s)
             mine = own_.account().get("account_number")
-        except Exception:
+        except Exception as ex:
             own_ = None
+            if "HTTP 401" not in str(ex):                            # Störung, nicht der Schlüssel → siehe unten
+                break
+            if wait:
+                time.sleep(wait)
+                continue
+            # Zweimal abgelehnt: mit diesem Schlüssel kann auch der Bot des Besitzers nicht mehr handeln, also keine Doppelsteuerung
+            say("The owner's own Alpaca key no longer works — only the accounts linked in Pulse are traded")
+            k = s = ""
 
     def get(c):
         api = api_of(c)
@@ -164,6 +177,7 @@ def run_alpaca(accs, old, say, now=None, provider=None, api_of=None):
         B.check_prices(data, day)
         sig = B.signals(data, day)
         provider = (lambda *_: (data, sig))
+    told = False
     for uid, api, plan in todo:
         if uid in res or time.time() - t0 > MAX_SEC:
             continue
@@ -173,8 +187,10 @@ def run_alpaca(accs, old, say, now=None, provider=None, api_of=None):
                         provider=provider)
             if "skip" in rep:
                 continue
-            st["strats"] = {k: {f: v.get(f, 0) for f in ("open", "selling", "signals", "waiting", "new")}
-                            for k, v in rep["kassen"].items() if plan["alloc"].get(k) or v["open"] or v["waiting"]}
+            if not (k and s) and not told:                           # Bot des Besitzers ruht → Dip-Signale fürs Nachrichten-Tagebuch
+                told = B.write_signals(rep, os.environ.get("SIGNAL_FILE", "").strip())
+            st["strats"] = {n: {f: v.get(f, 0) for f in ("open", "selling", "signals", "waiting", "new")}
+                            for n, v in rep["kassen"].items() if plan["alloc"].get(n) or v["open"] or v["waiting"]}
             if rep["errors"]:
                 st["err"] = AGAIN
             elif rep["rejected"]:

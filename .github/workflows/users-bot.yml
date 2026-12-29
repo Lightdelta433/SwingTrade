@@ -27,6 +27,8 @@ jobs:
     concurrency:
       group: users-bot-stocks
       cancel-in-progress: false
+    outputs:
+      signals: ${{ steps.hand.outputs.signals }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,7 +45,41 @@ jobs:
           PULSE_VAULT_KEY: ${{ secrets.PULSE_VAULT_KEY }}
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          SIGNAL_FILE: signals.json
         run: python users_bot.py alpaca
+      - name: Hand over the signals
+        id: hand
+        if: always()
+        run: if [ -s signals.json ]; then echo "signals=$(tr -d '\n' < signals.json)" >> "$GITHUB_OUTPUT"; fi
+
+  # Dip-Signale (nur Aktie, Limit, Stop) für das Nachrichten-Tagebuch in den Branch "bot-signals"; eigener Job, damit der Bot selbst
+  # nur Leserechte hat. Hier nur, wenn der Bot des Besitzers (alpaca-bot.yml) keinen gültigen Schlüssel hat.
+  signals:
+    needs: stocks
+    if: always() && needs.stocks.outputs.signals != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish to branch "bot-signals"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SIGNALS: ${{ needs.stocks.outputs.signals }}
+        run: |
+          URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          git clone -q --depth 1 -b bot-signals "$URL" out 2>/dev/null || { git init -q out; git -C out checkout -q -b bot-signals; }
+          mkdir -p out/dip
+          DAY=$(printf '%s' "$SIGNALS" | python3 -c "import json,sys,re; d=json.load(sys.stdin)['day']; assert re.fullmatch(r'\d{4}-\d\d-\d\d', d); print(d)")
+          printf '%s\n' "$SIGNALS" > "out/dip/$DAY.json"
+          cd out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dip
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Dip signals $DAY"
+          git push -q "$URL" bot-signals
 
   crypto:
     runs-on: ubuntu-latest

@@ -505,6 +505,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   % of today's account value (no fixed boxes); `buy_shares` never spends more than the account's cash and skips stocks the user holds himself. Skips the
   account of the owner's own bots and accounts linked twice. Bot off = no new trades, open ones are managed until closed (`was`). Prices never come
   from a user's key. Secrets `PULSE_STORE_REPO`, `PULSE_STORE_TOKEN` (+ `PULSE_VAULT_KEY` if set in Streamlit, same value). Public log: counts only.
+  Owner's key rejected twice with HTTP 401 (he made new keys on 29 Dec 2026) or missing: `users_bot.py` also trades the owner's account by its Pulse plan
+  (same order names, open trades go on) and hands over the dip signals (job `signals`); any other error → no trading that run.
   Checked 29 Dec 2026 on simulated accounts only (18 months stocks, 5 months crypto, whole path once); a 100 % dip account equals the owner's bot.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
