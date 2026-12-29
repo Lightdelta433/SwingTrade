@@ -34,7 +34,7 @@ if HERE not in sys.path:
 import backend as bk                    # noqa: E402
 import connect as cx                    # noqa: E402
 
-USERS_BOT_VERSION = "5.77"
+USERS_BOT_VERSION = "5.78"
 MAX_SEC = 32 * 60                       # danach übernimmt der nächste Lauf den Rest
 KEY_RETRY = 20                          # Sekunden zwischen zwei Prüfungen des Besitzer-Schlüssels
 AGAIN = "The bot could not finish. It tries again at the next run."

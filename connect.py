@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → KENDİ HESABINI BAĞLA  (connect.py)  —  v5.77
+ PULSE → KENDİ HESABINI BAĞLA  (connect.py)  —  v5.78
 ========================================================================
 Kullanıcı sol menüdeki "Broker account" kartından platformunu ve hesap türünü (Demo / Real) seçer, kendi API anahtarını yazar.
 Pulse bakiyeyi ve açık pozisyonları gösterir. Hesap başına bir plan kaydedilir: hangi strateji paranın yüzde kaçını kullanabilir,
@@ -29,7 +29,7 @@ import re
 import secrets
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import requests
@@ -41,7 +41,7 @@ except ImportError:          # GitHub Action (users_bot.py): arayüz yok
 
 import backend as bk
 
-CONNECT_VERSION = "5.77"
+CONNECT_VERSION = "5.78"
 KV, WISH = "brokers", "broker_wish"
 STATUS = {"alpaca": "bot_status_alpaca", "okx": "bot_status_okx"}      # yazan: yalnızca users_bot.py
 TTL = 60                      # sn: bakiye en fazla bu sıklıkta yenilenir
@@ -130,9 +130,59 @@ def read_alpaca(c):
         raise ConnectError(BAD.format("Alpaca"))
     code, p = _call("GET", base + "/positions", h, "Alpaca")
     p = p if code == 200 and isinstance(p, list) else []
-    return _snap(_num(a["equity"]), a.get("currency"), _num(a.get("cash")), sum(_num(x.get("unrealized_pl")) for x in p),
-                 [_pos(x.get("symbol"), x.get("qty"), x.get("market_value"), x.get("unrealized_pl")) for x in p],
-                 a.get("account_number"))
+    d = _snap(_num(a["equity"]), a.get("currency"), _num(a.get("cash")), sum(_num(x.get("unrealized_pl")) for x in p),
+              [_pos(x.get("symbol"), x.get("qty"), x.get("market_value"), x.get("unrealized_pl")) for x in p],
+              a.get("account_number"))
+    try:                                                    # emirler ek bilgi: okunamazsa hesap yine gösterilir, ord = None
+        since = (datetime.now(timezone.utc) - timedelta(days=ORD_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        code, o = _call("GET", f"{base}/orders?status=all&limit=200&direction=desc&nested=false&after={since}", h, "Alpaca")
+        d["ord"] = _orders(o) if code == 200 and isinstance(o, list) else None
+    except ConnectError:
+        d["ord"] = None
+    return d
+
+
+ORD_DAYS, ORD_MAX = 5, 12
+WAITING = ("new", "accepted", "pending_new", "accepted_for_bidding", "held", "pending_replace", "pending_cancel", "stopped",
+           "calculated")
+
+
+def _orders(rows):
+    """Alpaca emirleri → düz kelimeli satırlar: bekleyenler önce, sonra en yeniler. Gerçekleşmeyen satış / stop emirleri gösterilmez."""
+    out = []
+    for x in rows:
+        if not isinstance(x, dict):
+            continue
+        s, buy, typ = str(x.get("status")), x.get("side") == "buy", str(x.get("type") or "")
+        done, lim, stop = _num(x.get("filled_qty")), _num(x.get("limit_price")), _num(x.get("stop_price"))
+        px = _num(x.get("filled_avg_price"))
+        if done > 0:
+            part = s != "filled"
+            lab = ("Partly bought" if part else "Bought") if buy else ("Partly sold" if part else "Sold")
+            k, note = "good" if buy else "sold", f"{done:g} at ${px:,.2f}"
+            if not buy and "stop" in typ:
+                note += " (stop-loss)"
+        elif s in WAITING:
+            k, lab = ("wait", "Waiting") if buy or "stop" not in typ else ("stop", "Stop-loss set")
+            note = f"{'buys' if buy else 'sells'} at ${lim:,.2f} or better" if lim else f"at ${stop:,.2f}" if stop else "at the next open"
+        elif buy and s in ("expired", "canceled", "done_for_day"):
+            k, lab = "none", "Not bought"
+            note = f"price did not reach ${lim:,.2f}" if lim and s != "canceled" else "order cancelled"
+        elif buy and s == "rejected":
+            k, lab, note = "bad", "Refused", "Alpaca did not accept the order"
+        else:
+            continue
+        out.append({"sym": str(x.get("symbol"))[:12], "k": k, "lab": lab, "note": note,
+                    "ts": _iso(x.get("filled_at") if done > 0 else x.get("expired_at") or x.get("canceled_at") or x.get("submitted_at"))})
+    out.sort(key=lambda o: (o["k"] not in ("wait", "stop"), o["k"] == "stop", -o["ts"]))
+    return {"n": len(out), "rows": out[:ORD_MAX]}
+
+
+def _iso(t):
+    try:
+        return datetime.fromisoformat(str(t)[:19]).replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return 0.0
 
 
 def read_t212(c):
@@ -708,6 +758,16 @@ CSS = """
 [class*="st-key-cn_sl_"] [data-testid="stSliderThumbValue"]{display:none}
 [class*="st-key-cn_sl_"]{margin-top:-6px}
 [class*="st-key-cn_sv_"] button:disabled{opacity:.5}
+.cn-od{border-top:1px solid #22262D;padding:12px 0 2px;margin-bottom:16px}
+.cn-od h5{margin:0 0 6px;padding:0;font-size:14.5px;font-weight:700;color:#ECEEF1}
+.cn-od .o{display:grid;grid-template-columns:62px 104px 1fr auto;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid #1C1F25;
+ font-size:12.5px;color:#C4CAD4}
+.cn-od .o b{color:#ECEEF1;font-size:13px}
+.cn-od .o span:last-child{color:#A3ABB8}
+.cn-od i{font-style:normal;font-weight:700;color:#A3ABB8}
+.cn-od i.good{color:#34D399}.cn-od i.wait{color:#F5B544}.cn-od i.stop,.cn-od i.sold{color:#8FB0FF}.cn-od i.bad{color:#F87171}
+.cn-od .m{font-size:12.5px;color:#A3ABB8;padding-top:6px}
+@media (max-width:640px){.cn-od .o{grid-template-columns:52px 92px 1fr}.cn-od .o span:last-child{display:none}}
 .cn-ft b.good{color:#34D399}.cn-ft b.tight{color:#F5B544}.cn-ft b.small{color:#F87171}
 """
 FX = globals().get("FX")                 # app.py verir: para birimi → dolar kuru
@@ -830,6 +890,21 @@ def _bot_line(user, cid, plan, owner):
     return out + "."
 
 
+def _orders_html(d):
+    """'Orders' bölümü: ne alındı, ne bekliyor, ne alınmadı. ord yoksa (başka platform) boş."""
+    if "ord" not in (d or {}):
+        return ""
+    o, h = d["ord"], f'<div class="cn-od"><h5>Orders, last {ORD_DAYS} days</h5>'
+    if o is None:
+        return h + '<div class="m">The order list does not answer right now.</div></div>'
+    if not o["rows"]:
+        return h + '<div class="m">No orders yet. The bot sends new ones after the US market closes, if there is a signal.</div></div>'
+    h += "".join(f'<div class="o"><b>{html.escape(x["sym"])}</b><i class="{x["k"]}">{x["lab"]}</i><span>{html.escape(x["note"])}</span>'
+                 f'<span>{_ago(x["ts"]) if x["ts"] else ""}</span></div>' for x in o["rows"])
+    more = o["n"] - len(o["rows"])
+    return h + (f'<div class="m">and {more} older ones</div>' if more > 0 else "") + "</div>"
+
+
 def plan_ui(user, cid, c, money, where, owner):
     """Hesap değeri, strateji payları, para yeterli mi, bot düğmesi, kaydet. where: 'dlg' | 'st' (iki yerde de aynı kayıt)."""
     pid, real = split_id(cid)
@@ -892,6 +967,9 @@ def plan_ui(user, cid, c, money, where, owner):
         st.session_state["_cn_toast"] = err or f"Plan saved for {title(cid)}"
         st.rerun()
     if where == "st":
+        o = _orders_html(d)
+        if o:
+            st.markdown(o, unsafe_allow_html=True)
         st.markdown('<div class="cn-note">Backtests are not a promise for the future. The money check only looks at share prices and '
                     "order sizes, it is not investment advice.</div>", unsafe_allow_html=True)
 

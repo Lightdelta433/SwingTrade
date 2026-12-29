@@ -1,4 +1,9 @@
-# Pulse — Market Dashboard (Streamlit) · v5.77 · Backtest Lab v3.3
+# Pulse — Market Dashboard (Streamlit) · v5.78 · Backtest Lab v3.3
+
+## Neu in v5.78 (Deutsch) — Orders des verbundenen Alpaca-Kontos in einfachen Worten
+
+- **Short Term → My account:** Liste „Orders, last 5 days“ mit Bought, Waiting, Not bought, Sold, Stop-loss set und Refused, dazu Preis und Zeit.
+  Nur lesen, vorerst nur Alpaca (Demo und echt). Mit nachgebauten Antworten geprüft.
 
 ## Neu in v5.77 (Deutsch) — Demo oder echtes Konto, Anteile je Strategie, Bot auf den Demo-Konten der Nutzer
 

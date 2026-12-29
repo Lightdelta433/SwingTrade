@@ -508,6 +508,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Owner's key rejected twice with HTTP 401 (he made new keys on 29 Dec 2026) or missing: `users_bot.py` also trades the owner's account by its Pulse plan
   (same order names, open trades go on) and hands over the dip signals (job `signals`); any other error → no trading that run.
   Checked 29 Dec 2026 on simulated accounts only (18 months stocks, 5 months crypto, whole path once); a 100 % dip account equals the owner's bot.
+- Orders in plain words (v5.78, owner): `connect._orders` turns Alpaca's order list (GET, 5 days) into Bought / Waiting / Not bought / Sold /
+  Stop-loss set / Refused; `_orders_html` shows it at the end of the Short Term account card. Snapshot key `ord` (None = no answer, missing = other platform).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
