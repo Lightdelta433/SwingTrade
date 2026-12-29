@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.0 · nur Paper (Spielgeld)
+ PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.1 · nur Paper (Spielgeld)
 ========================================================================
 Handelt zwei Strategien aus dem Backtest Lab automatisch auf einem
 Alpaca-Paper-Konto:
@@ -50,7 +50,7 @@ from btlab import own                    # noqa: E402
 from btlab import strategies as stg      # noqa: E402
 from btlab import traders as trd         # noqa: E402
 
-BOT_VERSION = "1.0"
+BOT_VERSION = "1.1"
 PAPER = "https://paper-api.alpaca.markets/v2"
 DATA = "https://data.alpaca.markets/v2"
 NY = "America/New_York"
@@ -610,6 +610,7 @@ def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, name
             fn(desk, sig[ks], day, eq, used, len(keep) + len(wait), busy, acct)
         rep["kassen"][ks] = {"start": start, "equity": round(eq, 2), "open": len(live), "selling": len(live) - len(keep),
                              "signals": len(sig[ks]), "waiting": len(wait)}
+    rep["dip"] = [{"sym": s["sym"], "limit": cents(s["lim"]), "stop": cents(s["lim"] - s["sd"])} for s in sig.get("dip", ())]
     rep.update(sent=desk.n, errors=desk.err, rejected=desk.rej, dry=dry, stop_buys=stop_buys)
     return rep
 
@@ -675,6 +676,19 @@ def summary(rep):
                                 f"{rep['stocks']} stocks scanned"])
 
 
+def write_signals(rep, path):
+    """Dip-Signale des Abends für das Nachrichten-Tagebuch: nur Aktie, Limit, Stop — kein Kontostand, keine Stückzahl."""
+    if not path or "skip" in rep or rep.get("dry"):
+        return False
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"day": rep["day"], "next": rep["next"], "dip": rep.get("dip", [])}, fh, separators=(",", ":"))
+        return True
+    except Exception as ex:                                          # darf den Handel nie stören
+        print(f"Signal file not written ({type(ex).__name__})")
+        return False
+
+
 def scan_only():
     """Probelauf ohne Konto: Kurse laden und Signale rechnen, nur Anzahlen ausgeben."""
     from btlab import data as D
@@ -724,6 +738,7 @@ def main(argv=None):
         return 1
     txt = summary(rep)
     print(txt)
+    write_signals(rep, os.environ.get("SIGNAL_FILE", "").strip())
     f = os.environ.get("GITHUB_STEP_SUMMARY")
     if f:
         with open(f, "a", encoding="utf-8") as fh:

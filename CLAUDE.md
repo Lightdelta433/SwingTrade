@@ -735,6 +735,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Checked: 10-year replay against a simulated account = 822 of 835 dip and 361 of 362 breakout trades of the lab; 31 random evenings with
   truncated 420-day data gave identical signals. Not yet run against the real Alpaca API.
 
+- v1.1 (owner, 29 Dec 2026): news diary. After a run the job `signals` writes the evening's dip signals (symbol, limit, stop only — never equity,
+  quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Backtest günlüğü", tab
+  "Haber notları" (Temiz / Şüpheli / Belirsiz). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
+
 ## Kraken paper accounts (`kraken_bot.py`, v1.1 — owner, 28 Dec 2026)
 - Three separate accounts (`RULES`): `cloud_bo` alone, `donch_atr` alone, `trend_duo` (owner: test them apart, not only merged); each risk 2 %,
   max 25 %, gross 100 %, 40,000 $, on Kraken perpetual candles (`PF_XBTUSD` …), run by

@@ -1,5 +1,11 @@
 # Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
 
+## Neu: Alpaca-Bot v1.1 (Deutsch) — Dip-Signale für das Nachrichten-Tagebuch
+
+- Nach jedem Lauf legt der Bot die Dip-Signale des Abends (nur Aktie, Limit, Stop) im Branch `bot-signals` ab (`dip/<Tag>.json`). Eine geplante
+  Claude-Aufgabe liest sie vor der US-Eröffnung, prüft Nachrichten und Bilanztermine und trägt das Ergebnis in die Tabelle ein. Am Handel ändert
+  sich nichts.
+
 ## Neu: OKX-Demo-Bot v1.1 (Deutsch) — Ichimoku und Donchian mit echten Demo-Orders
 
 - **`okx_bot.py`** handelt beide Krypto-Regeln getrennt auf einem Demo-Konto von OKX Europe (X-Perps auf BTC, ETH, XRP, long und short;
