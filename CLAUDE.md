@@ -522,6 +522,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `trend_duo`: `variants` = cloud and Donchian generator, each with its share (`sg["size"]`), Donchian trails at the N-day channel
   (`trail_ch`). Checked: 835 of 835 dip trades equal a separate fast engine, Nasdaq daily returns equal the plan, 20 old runs unchanged.
   Do not tune `dip_limit` further on the same data (≈ 3,700 variants tried, 2016 lost 27 %); next step is a forward test.
+  Tested 29 Dec 2026 and NOT built in (10 years, base 41 %/yr, −29 %): news and earnings filters from SEC filing dates (branch `btlab-events`,
+  1,788 single trades: no usable difference; dropping every signal with a fresh 8-K costs a third of the return), at most 2 stocks per sector (36 %),
+  no biotech (35 %), only biotech with fresh company news dropped (43 %, −26 %, not significant). Loss-cutting: sell a losing position at the open
+  after RSI(2) > 30 from day 5 (44 %, average loss −7.2 instead of −8.1 %) — owner decided against it; tight stops hurt.
 - v3.2 (owner): `squeeze` is an ordinary choice again (default off, removed from `BO_FIX`). Rule search for ≥ 20 % a year: selected on one
   half of the years, checked on the other; free searches collapse to 0–6 % out of sample, only the RVOL ≥ 3 / wide-candle / day-low stop /
   5R family held in both halves (README "v3.2" has the settings). Do not tune it further on the same data; next step is a forward test.
