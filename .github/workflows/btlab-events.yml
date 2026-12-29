@@ -1,0 +1,35 @@
+# Backtest Lab: Termine von SEC-Einreichungen (Bilanz, Aktienausgabe, Vertrag …) für die Prüfung der Dip-Signale.
+# Läuft nur per Push auf den Branch "btlab-events-fetch" und schreibt nur den Branch "btlab-events"; main bleibt unberührt.
+name: btlab-events
+on:
+  push:
+    branches: [btlab-events-fetch]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q requests
+      - name: Fetch
+        env:
+          SEC_UA: ${{ secrets.SEC_USER_AGENT || 'PulseApp Lightdelta433@users.noreply.github.com' }}
+        run: python3 tools/fetch_sec_events.py
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b btlab-events
+          git add events.json.gz
+          git commit -q -m "SEC filing dates $(date -u +%Y-%m-%d)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" btlab-events
