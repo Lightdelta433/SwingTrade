@@ -22,6 +22,7 @@ FILES = [
     ("alpaca_bot.py", "Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)"),
     ("kraken_bot.py", "Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)"),
     ("okx_bot.py", "OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)"),
+    ("users_bot.py", "Bot für die Demo-Konten der Nutzer: Pläne lesen, Alpaca und OKX, Statusdateien (GitHub Action, nur Spielgeld)"),
     ("ai_help.py", "Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar"),
     ("backtest_app.py", "Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/"),
     ("btlab/config.py", "Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)"),

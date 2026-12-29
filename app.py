@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.76"
+APP_VERSION = "5.77"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -74,7 +74,7 @@ try:
 except Exception:
     ai = None
 try:
-    import connect as cx  # noqa: E402   (v5.76 — kullanıcının kendi demo hesabı; yoksa sol menüde yalnızca IBKR kartı)
+    import connect as cx  # noqa: E402   (v5.76 / v5.77 — kullanıcının kendi hesabı; yoksa sol menüde yalnızca IBKR kartı)
 except Exception:
     cx = None
 if _missing:
@@ -192,6 +192,18 @@ def _boot_config():
 
 
 _boot_config()
+
+
+def _acct_fx(ccy):
+    """v5.77: Dollar je Einheit der Kontowährung (Geld-Prüfung in connect.py); ohne echten Kurs ein Fehler → keine Prüfung."""
+    q = md.get_quotes([f"{ccy}USD=X"]).get(f"{ccy}USD=X") or {}
+    if q.get("src") != "real":
+        raise ValueError("no rate")
+    return float(q["last"])
+
+
+if cx is not None:
+    cx.FX = _acct_fx
 
 
 @st.cache_resource(show_spinner=False)
@@ -2931,8 +2943,8 @@ def render_sidebar():
                  f'font-weight:700">{pct(ch_)}</span></a>')   # v5.52 (Besitzer): "N bots running" entfernt
     except Exception:
         pass
-    # v5.76 (Besitzer): an der Stelle der IBKR-Kachel verknüpft jeder Nutzer sein eigenes Demo-Konto (connect.py); die
-    #   IBKR-Kachel erscheint weiterhin, sobald der Worker einen Status schreibt
+    # v5.76 / v5.77 (Besitzer): an der Stelle der IBKR-Kachel verknüpft jeder Nutzer sein eigenes Demo- oder echtes Konto
+    #   (connect.py); die IBKR-Kachel erscheint weiterhin, sobald der Worker einen Status schreibt
     own_ = None
     if cx is not None:
         try:
@@ -10864,6 +10876,14 @@ def render_short():
     H(f'<div class="page-title">Swing &amp; Short Term</div><div class="muted" style="margin-bottom:10px">'
       f'<span class="dot-live"></span>{md.tr_date_label(now0)} {now0.year} · a ready-made strategy or your own filter'
       f'</div>')
+    if cx is not None:        # v5.77 (Besitzer): Strategie-Anteile, Geld-Prüfung und Bot des verbundenen Kontos (connect.py)
+        try:
+            linked = bool(cx.creds(_me())["c"])
+            with st.expander("My account: shares per strategy" if linked else "Use your own demo or real account",
+                             expanded=linked, icon=":material/account_balance_wallet:"):
+                st.fragment(cx.plan_panel)(_me(), is_owner(), money)
+        except Exception:
+            pass
     mode = seg("Mode", [AI_MODE, "My Filter"], "w_aimode", AI_MODE)
     if mode == AI_MODE:
         # v4.9: hangi hazır strateji taransın — aynı seçenekler botlarda ve Backtest'te de var
@@ -13096,7 +13116,9 @@ def imprint_html(entry=False):
             '<div><h4>Data &amp; Privacy</h4>Data sources: Yahoo Finance, Nasdaq, SEC EDGAR, ForexFactory, '
             'TradingView, CNN; optionally Unusual Whales. Trademarks and logos belong to their respective owners. '
             'We store only your sign-in e-mail, a password hash and your own settings (watchlist, alerts, '
-            'notifications). If you link a broker demo account, its API key is stored encrypted until you disconnect it. '
+            'notifications). If you link a broker account, its API key is stored encrypted until you disconnect it, together '
+            'with your plan; keys of real accounts only if they can read but not trade. If you switch the bot on, a program on '
+            'GitHub servers uses the key of your demo account once a day to place demo orders. '
             'There are no advertising or tracking cookies. Notifications are sent only at your '
             'request via ntfy or e-mail. For access to or deletion of your data, e-mail one of the addresses '
             'above.</div>'

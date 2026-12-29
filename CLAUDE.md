@@ -10,7 +10,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
   `econ.py` (Macro & Economic Data, v5.21–5.25),
-  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `connect.py` (users' own demo accounts, v5.76), `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
+  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `connect.py` (users' own accounts, v5.76 / v5.77), `users_bot.py` (bot for
+  their demo accounts, GitHub Action, v5.77), `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
   `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -484,13 +485,27 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Own broker account (v5.76, owner — "a short section where users type their API key, at the place of the IBKR card"): `connect.py`
   (`PROVIDERS`: Alpaca, Trading 212, OKX, Binance, Bybit, Bitget; add a platform = one entry + one `read_*` function). Sidebar card
   `cards()` + button `cn_btn` (fragment `launcher`, `st.dialog` with `body`) replace the IBKR card until the worker writes `ibkr_status`.
-  Rules: DEMO addresses only (no live address in the file; platforms whose demo key also opens the real account, e.g. Capital.com, stay
-  out), GET requests only — no orders, keys never shown, logged, or put into profile / STORE / browser backup. Saved only encrypted (`_seal`:
+  Rules (real accounts: see v5.77 below): platforms whose demo key also opens the real account, e.g. Capital.com, stay
+  out; GET requests only — no orders, keys never shown, logged, or put into profile / STORE / browser backup. Saved only encrypted (`_seal`:
   HMAC-SHA256 counter mode + HMAC tag, per-user keys, standard library only — a new package would restart both Cloud apps; kv `brokers`, master key secret `PULSE_VAULT_KEY`, else derived from the `[pulse_store]` token; neither → session memory only);
-  a changed master key makes users reconnect. `snap()` refreshes in a background thread (60 s), never blocks the page. Wishes for other
+  reading tries both keys (`_open_any`), writing uses the first. `snap()` refreshes in a background thread (60 s), never blocks the page. Wishes for other
   platforms: kv `broker_wish`, shown to the owner. `connect.CSS` has no `<style>` tag: append it to the sidebar style block. Not tested
-  with real demo keys yet (only simulated servers, 29 Dec 2026). Trading on users' accounts is NOT built: ask the owner first, and note
-  the licence question (BaFin: automated trading for others) before any real-money step.
+  with real demo keys yet (only simulated servers, 29 Dec 2026).
+- Demo / real, plan, users' bot (v5.77, owner — "let people choose demo or real, show what share goes to which strategy and whether the money is
+  enough, save it, show it on Short Term, the bot works there"): connection id `cid` = `okx` (demo) or `okx:real`. REAL accounts are display
+  only: `connect.py` has no order request, `bot_can` refuses them, `bot_accounts` returns demo ids only and checks the sealed `_real` flag. A real key is
+  stored only when the platform confirms it is read-only (`ro` = `ro_okx` / `ro_binance` / `ro_bybit`; a key that can trade is rejected); Alpaca,
+  Trading 212 and Bitget real keys stay in the session. Do not build real-money trading for users: portfolio management / signal execution for others
+  needs a BaFin licence (§ 15 WpIG, § 32 KWG, crypto Art. 59 MiCAR); for the owner's own account only when he asks and after demo results.
+  Plan per connection (kv `brokers` → `plan` {alloc %, bot, was, pv}; sum ≤ 100): `plan_ui` in the dialog and, via `plan_panel`, in the expander at the
+  top of `render_short`. `fit()` = money check from `STRATS[..]["tab"]` (share of past signals affordable, share of the money used; 2,514 dip and 172
+  breakout signals since 2024, OKX contract sizes) — technical, never worded as advice.
+  `users_bot.py alpaca|okx` (`.github/workflows/users-bot.yml`, both jobs at every cron, each account once a day): reads kv `brokers` from the private data
+  repo, writes only `pulse/bot_status_<platform>.json` (one writer per file). Trades through `alpaca_bot.run` / `okx_bot.run` with `cfg["share"]` =
+  % of today's account value (no fixed boxes); `buy_shares` never spends more than the account's cash and skips stocks the user holds himself. Skips the
+  account of the owner's own bots and accounts linked twice. Bot off = no new trades, open ones are managed until closed (`was`). Prices never come
+  from a user's key. Secrets `PULSE_STORE_REPO`, `PULSE_STORE_TOKEN` (+ `PULSE_VAULT_KEY` if set in Streamlit, same value). Public log: counts only.
+  Checked 29 Dec 2026 on simulated accounts only (18 months stocks, 5 months crypto, whole path once); a 100 % dip account equals the owner's bot.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.1 · nur Paper (Spielgeld)
+ PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.2 · nur Paper (Spielgeld)
 ========================================================================
 Handelt zwei Strategien aus dem Backtest Lab automatisch auf einem
 Alpaca-Paper-Konto:
@@ -50,7 +50,7 @@ from btlab import own                    # noqa: E402
 from btlab import strategies as stg      # noqa: E402
 from btlab import traders as trd         # noqa: E402
 
-BOT_VERSION = "1.1"
+BOT_VERSION = "1.2"
 PAPER = "https://paper-api.alpaca.markets/v2"
 DATA = "https://data.alpaca.markets/v2"
 NY = "America/New_York"
@@ -556,14 +556,21 @@ def protect(desk, p, day):
 
 
 def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, names=None):
-    """Ein Abend. provider(day, held) → (data, signals): nur für Tests, die viele Tage nachspielen."""
+    """Ein Abend. provider(day, held) → (data, signals): Kurse und Signale von außen (users_bot.py, Tests).
+    cfg["kassen"] = feste Startbeträge je Strategie (Bot des Besitzers) oder cfg["share"] = {Strategie: % des heutigen Kontowerts}
+    (Nutzerkonten, users_bot.py). Bei Anteilen wird nie mehr gekauft, als das Konto an Geld hat; 0 % = nur noch betreuen."""
     now = now or api.now()
     day, nxt = session(api, now)
     if day is None:
         return {"skip": nxt}
-    kas = {k: float(v) for k, v in cfg["kassen"].items() if k in NAMES and float(v) > 0}
+    share = cfg.get("share")
     orders = api.orders()
     pos = ledger(orders)
+    if share is None:
+        kas = {k: float(v) for k, v in cfg["kassen"].items() if k in NAMES and float(v) > 0}
+    else:
+        a = api.account()
+        kas = {k: fnum(a.get("equity")) * min(100.0, max(0.0, fnum(share.get(k)))) / 100.0 for k in NAMES}
     held = {p["sym"] for p in pos.values() if p["qty"] > 0}
     if provider:
         data, sig = provider(day, held)
@@ -580,9 +587,10 @@ def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, name
             log(f"WARNING {p['sym']}: not in the account any more — booked out of the {NAMES[p['kasse']]} money",
                 "WARNING one position is no longer in the account — booked out")
             p["sq"], p["sv"], p["qty"] = p["bq"], p["sv"] + p["qty"] * last_close(p, data), 0.0
+    todo = []
     for ks, start in kas.items():
         mine = [p for p in pos.values() if p["kasse"] == ks]
-        eq = equity(ks, start, pos, data)
+        eq = equity(ks, start, pos, data) if share is None else start
         live = [p for p in mine if p["qty"] > 0]
         keep = []
         for p in live:                                               # 1. Verkäufe
@@ -605,11 +613,16 @@ def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, name
         used = sum(p["qty"] * last_close(p, data) for p in keep) + \
             sum(fnum(p["buy"]["qty"]) * (p["lim"] or last_close(p, data)) for p in wait)
         busy = {p["sym"] for p in keep} | {p["sym"] for p in wait} | {p["sym"] for p in mine if p["sig"] == f"{day:%Y%m%d}"}
-        if not stop_buys:                                            # 3. Käufe
+        if share is not None:
+            out = [p for p in live if all(p is not q for q in keep)]  # Erlös dieser Verkäufe ist zur Eröffnung da
+            todo.append((ks, eq, used, len(keep) + len(wait), busy, 0.97 * sum(p["qty"] * last_close(p, data) for p in out)))
+        elif not stop_buys:                                          # 3. Käufe
             fn = buy_dip if ks == "dip" else buy_brk
             fn(desk, sig[ks], day, eq, used, len(keep) + len(wait), busy, acct)
         rep["kassen"][ks] = {"start": start, "equity": round(eq, 2), "open": len(live), "selling": len(live) - len(keep),
                              "signals": len(sig[ks]), "waiting": len(wait)}
+    if share is not None and not stop_buys:                          # 3. Käufe nach Anteilen: erst wenn alle Verkäufe feststehen
+        buy_shares(desk, api, sig, day, todo, pos, acct, data, rep)
     rep["dip"] = [{"sym": s["sym"], "limit": cents(s["lim"]), "stop": cents(s["lim"] - s["sd"])} for s in sig.get("dip", ())]
     rep.update(sent=desk.n, errors=desk.err, rejected=desk.rej, dry=dry, stop_buys=stop_buys)
     return rep
@@ -636,6 +649,7 @@ def buy_dip(desk, sig, day, eq, used, n_open, busy, acct):
             body.update(order_class="oto", stop_loss={"stop_price": px_s(st)})
         if desk.send("buy", body, f"dip {s['sym']}: buy {q} at limit {px_s(lim)}" + (f", stop {px_s(st)}" if st else ", no stop possible")):
             used += q * lim
+    return used
 
 
 def buy_brk(desk, sig, day, eq, used, n_open, busy, acct):
@@ -653,6 +667,31 @@ def buy_brk(desk, sig, day, eq, used, n_open, busy, acct):
                 "client_order_id": cid("brk", "B", day, s["sym"])}
         if desk.send("buy", body, f"brk {s['sym']}: buy {q} at the open, stop {px_s(cents(s['stop']))}"):
             used += q * px
+    return used
+
+
+def buy_shares(desk, api, sig, day, todo, pos, acct, data, rep):
+    """Käufe eines Nutzerkontos. Bargeld ist die harte Grenze (kein Kredit): Kontostand + Verkäufe zur Eröffnung − offene Kauforders.
+    Aktien, die der Nutzer selbst hält, werden nicht zusätzlich gekauft (sonst ließen sich die Stücke nicht mehr zuordnen)."""
+    room = fnum(api.account().get("cash")) + sum(t[5] for t in todo)
+    left = {}
+    for p in pos.values():
+        left[p["sym"]] = left.get(p["sym"], 0.0) + max(0.0, p["qty"])
+    foreign = {s for s, q in acct.items() if abs(q - left.get(s, 0.0)) > 1e-6}
+    for o in api.orders():                                           # frisch gelesen: auch Kauforders des Nutzers binden Geld
+        if o["side"] == "buy" and o["status"] in OPEN:
+            px = fnum(o.get("limit_price")) or fnum(o.get("stop_price"))
+            if not px and o["symbol"] in data:
+                px = float(data[o["symbol"]]["Close"].iloc[-1])
+            room -= (fnum(o.get("qty")) - fnum(o.get("filled_qty"))) * px
+    for ks, eq, used, n_open, busy, _ in todo:
+        if eq <= 0 or room <= 0:
+            continue
+        n0 = desk.n["buy"]
+        lim = max(used, eq - room)                                   # was die Strategie noch darf, höchstens das Bargeld
+        end = (buy_dip if ks == "dip" else buy_brk)(desk, sig[ks], day, eq, lim, n_open, busy | foreign, acct)
+        room -= max(0.0, end - lim)
+        rep["kassen"][ks]["new"] = desk.n["buy"] - n0
 
 
 # ================================================================ Aufruf

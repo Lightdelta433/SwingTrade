@@ -1,4 +1,21 @@
-# Pulse — Market Dashboard (Streamlit) · v5.76 · Backtest Lab v3.3
+# Pulse — Market Dashboard (Streamlit) · v5.77 · Backtest Lab v3.3
+
+## Neu in v5.77 (Deutsch) — Demo oder echtes Konto, Anteile je Strategie, Bot auf den Demo-Konten der Nutzer
+
+- **Demo oder echt:** Beim Verbinden wählt der Nutzer die Kontoart; beides geht auch nebeneinander. Auf echten Konten zeigt Pulse nur an. Gespeichert
+  wird ein echter Schlüssel nur, wenn die Plattform bestätigt, dass er ausschließlich lesen darf (OKX, Binance, Bybit); darf er mehr, wird er
+  abgelehnt. Bei Alpaca, Trading 212 und Bitget lässt sich das nicht prüfen, dort gilt er nur bis zum Neuladen.
+- **Plan je Konto** (gespeichert, im Fenster „Manage connection“ und oben auf **Short Term**): Anteil je Strategie in Prozent, Betrag, ob das Geld für
+  die Strategie reicht (aus den Signalen seit 2024 gerechnet) und was der größte Rückgang im Backtest hier bedeutet hätte.
+- **Bot für Nutzer:** `users_bot.py` handelt auf den Demo-Konten, bei denen der Schalter an ist: Alpaca (Dip, Breakout) und OKX Europe (Ichimoku,
+  Donchian). Er läuft auf GitHub (`.github/workflows/users-bot.yml`), nutzt höchstens die gewählten Anteile und nie Kredit. Aus heißt: keine neuen
+  Käufe, offene Trades werden noch nach den Regeln geschlossen.
+- **Einmal einrichten (Besitzer):** GitHub → Settings → Secrets and variables → Actions: `PULSE_STORE_REPO` und `PULSE_STORE_TOKEN` mit den Werten `repo`
+  und `token` aus `[pulse_store]` der Streamlit Secrets. Empfohlen: `PULSE_VAULT_KEY` (mindestens 16 Zeichen) an beiden Stellen gleich, dann bleiben die
+  Verbindungen erhalten, wenn der Token erneuert wird.
+- **Geprüft:** 18 Monate Aktien und 5 Monate Krypto Tag für Tag auf nachgebauten Konten (Anteile eingehalten, kein Minus auf dem Geldkonto, keine
+  doppelten Orders), dazu der ganze Weg vom Verbinden bis zur Statuszeile. Mit echten Demo-Schlüsseln noch nicht.
+- Warum kein Bot für echte Konten: automatischer Handel für andere braucht in Deutschland in der Regel eine Erlaubnis der BaFin.
 
 ## Neu in v5.76 (Deutsch) — eigenes Demo-Konto mit API-Schlüssel verknüpfen
 

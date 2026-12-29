@@ -1,0 +1,72 @@
+# Pulse → Bot für die Demo-Konten der Nutzer (nur Spielgeld), siehe users_bot.py.
+# Braucht zwei Secrets (Settings → Secrets and variables → Actions): PULSE_STORE_REPO und PULSE_STORE_TOKEN — dieselben Werte wie repo und
+# token unter [pulse_store] in den Streamlit Secrets; dazu PULSE_VAULT_KEY, falls er dort steht. Ohne sie tut der Lauf nichts.
+# Beide Jobs entscheiden selbst, ob gerade etwas zu tun ist: Aktien nach dem US-Schluss, Krypto nach 00:00 UTC; jedes Konto einmal am Tag.
+# Mehrere Termine, weil GitHub geplante Läufe oft Stunden zu spät startet und manche auslässt.
+# Pause: den Workflow hier abschalten ("Disable workflow") — offene Trades behalten ihre Stops bei Alpaca / OKX.
+name: users-bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 17 * * *"
+    - cron: "20 19 * * *"
+    - cron: "50 21 * * *"
+    - cron: "50 23 * * *"
+    - cron: "50 1 * * *"
+    - cron: "50 3 * * *"
+    - cron: "20 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  stocks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: users-bot-stocks
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" lxml requests
+      - name: Alpaca demo accounts
+        env:
+          PULSE_STORE_REPO: ${{ secrets.PULSE_STORE_REPO }}
+          PULSE_STORE_TOKEN: ${{ secrets.PULSE_STORE_TOKEN }}
+          PULSE_STORE_BRANCH: ${{ secrets.PULSE_STORE_BRANCH }}
+          PULSE_STORE_DIR: ${{ secrets.PULSE_STORE_DIR }}
+          PULSE_VAULT_KEY: ${{ secrets.PULSE_VAULT_KEY }}
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: python users_bot.py alpaca
+
+  crypto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    concurrency:
+      group: users-bot-crypto
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" requests
+      - name: OKX demo accounts
+        env:
+          PULSE_STORE_REPO: ${{ secrets.PULSE_STORE_REPO }}
+          PULSE_STORE_TOKEN: ${{ secrets.PULSE_STORE_TOKEN }}
+          PULSE_STORE_BRANCH: ${{ secrets.PULSE_STORE_BRANCH }}
+          PULSE_STORE_DIR: ${{ secrets.PULSE_STORE_DIR }}
+          PULSE_VAULT_KEY: ${{ secrets.PULSE_VAULT_KEY }}
+          OKX_DEMO_KEY: ${{ secrets.OKX_DEMO_KEY }}
+          OKX_DEMO_SECRET: ${{ secrets.OKX_DEMO_SECRET }}
+          OKX_DEMO_PASSPHRASE: ${{ secrets.OKX_DEMO_PASSPHRASE }}
+          OKX_WAIT: ${{ github.event_name == 'schedule' && '1' || '' }}
+        run: python users_bot.py okx

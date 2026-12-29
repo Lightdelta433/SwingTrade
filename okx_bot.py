@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → OKX BOT  (okx_bot.py)  —  v1.1 · nur Demo (Spielgeld)
+ PULSE → OKX BOT  (okx_bot.py)  —  v1.2 · nur Demo (Spielgeld)
 ========================================================================
 Handelt die beiden Krypto-Regeln aus dem Backtest Lab auf einem Demo-Konto
 von OKX Europe (X-Perps auf BTC, ETH, SOL, XRP, long und short; ein Coin,
@@ -51,7 +51,7 @@ if HERE not in sys.path:
 
 import kraken_bot as K                  # noqa: E402
 
-BOT_VERSION = "1.1"
+BOT_VERSION = "1.2"
 API = "https://eea.okx.com"             # OKX Europe; my.okx.com ist nur die Webseite
 RULES = {"I": "ichimoku", "D": "donchian"}
 NAMES = {"I": "Ichimoku", "D": "Donchian"}
@@ -373,7 +373,8 @@ def stop_now(G, i, sg, j, tr):
 
 # ================================================================ Lauf
 def run(api, want, cfg, now, stop_buys=False, day=None):
-    """→ (Protokoll, Fehlerzahl). want = lab(...) für den laufenden Tag."""
+    """→ (Protokoll, Fehlerzahl). want = lab(...) für den laufenden Tag. cfg["share"] = {"I": %, "D": %} des Demo-Guthabens
+    (Nutzerkonten, users_bot.py); ohne share bekommt jede Regel die Hälfte, höchstens box_max (Bot des Besitzers)."""
     log = []
     ins = contracts(api)
     miss = [t.split("-")[0] for t in K.COINS if t.split("-")[0] not in ins]
@@ -424,13 +425,16 @@ def run(api, want, cfg, now, stop_buys=False, day=None):
         why = "new entries are switched off (OKX_STOP)" if stop_buys else "too late in the day"
         log.append(f"{len(fresh)} new signal(s) not traded: {why}")
         fresh = {}
+    share = cfg.get("share")
+    if share is not None:
+        fresh = {n: w for n, w in fresh.items() if num(share.get(w["rule"])) > 0}
     if fresh:
         eq = money(api, cf, log)
-        box = min(float(cfg["box_max"]), eq / 2.0)
+        box = {r: min(float(cfg["box_max"]), eq / 2.0) if share is None else eq * min(100.0, num(share.get(r))) / 100.0 for r in RULES}
         val = {c: desk.last(c) * num(x["ctVal"]) for c, x in ins.items()}
         used = sum(q * val[c] for (c, _), q in pos.items())
         for name, w in sorted(fresh.items()):
-            if safe(f"Open {w['coin']}", lambda: enter(desk, name, w, box, eq, used, val)):
+            if safe(f"Open {w['coin']}", lambda: enter(desk, name, w, box[w["rule"]], eq, used, val)):
                 cnt["opened"] += 1
                 pos = positions(api, ins)
                 used = sum(q * val[c] for (c, _), q in pos.items())
