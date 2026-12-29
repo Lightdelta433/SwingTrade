@@ -18,6 +18,7 @@ FILES = [
     ("econ.py", "Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank"),
     ("worker.py", "24/7-Worker für einen PC / VPS (Shared mode)"),
     ("broker.py", "Broker-Anbindung"),
+    ("connect.py", "Eigenes Demo-Konto verknüpfen: Plattformen, nur lesen, verschlüsselte Schlüssel, Seitenleisten-Kachel, Dialog"),
     ("alpaca_bot.py", "Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)"),
     ("kraken_bot.py", "Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)"),
     ("okx_bot.py", "OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)"),

@@ -1,4 +1,16 @@
-# Pulse — Market Dashboard (Streamlit) · v5.75 · Backtest Lab v3.3
+# Pulse — Market Dashboard (Streamlit) · v5.76 · Backtest Lab v3.3
+
+## Neu in v5.76 (Deutsch) — eigenes Demo-Konto mit API-Schlüssel verknüpfen
+
+- **Seitenleiste:** An der Stelle der Interactive-Brokers-Kachel steht jetzt „Broker account“ mit dem Knopf **Connect account**. Der Nutzer wählt
+  seine Plattform, folgt drei kurzen Schritten und trägt seinen Schlüssel ein. Danach zeigt die Kachel Kontowert und offenen Gewinn.
+- **Plattformen:** Alpaca, Trading 212, OKX, Binance, Bybit, Bitget. Unter „Another platform“ kann man sich eine weitere wünschen; der Besitzer sieht
+  dort alle Wünsche.
+- **Sicherheit:** nur Demo-Konten, nur lesen, keine Orders. Schlüssel werden je Nutzer verschlüsselt gespeichert (kein neues Paket nötig), nie
+  angezeigt und nie in die Browser-Sicherung geschrieben. Ohne dauerhaften Speicher gelten sie nur bis zum Neuladen. Optionales Secret:
+  `PULSE_VAULT_KEY` (mindestens 16 Zeichen); ohne es wird der Hauptschlüssel aus dem Speicher-Token abgeleitet.
+- **Noch offen:** mit echten Demo-Schlüsseln nicht getestet (nur mit nachgebauten Servern). Die Bots handeln auf diesen Konten nicht.
+- Neue Datei: `connect.py`.
 
 ## Neu: Alpaca-Bot v1.1 (Deutsch) — Dip-Signale für das Nachrichten-Tagebuch
 

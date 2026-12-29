@@ -10,7 +10,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   `engine.py` (indicators, patterns, strategies, bot rules, backtests, valuation), `mock_data.py` (Yahoo / SEC /
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
   `econ.py` (Macro & Economic Data, v5.21–5.25),
-  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
+  `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `connect.py` (users' own demo accounts, v5.76), `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
   `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -481,6 +481,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   labels in the right gutter, breakout / retest as small ▼ ▲ at the candle with names next to the legend; grips for RSI,
   MACD and total height (localStorage `pulse-sbchart-v1`). Its iframe is excluded from the zero-height hide rule.
   Pulse Assistant open (≥ 1100 px): `stMainBlockContainer` padding 14 px, no max-width (no gap beside the panel).
+- Own broker account (v5.76, owner — "a short section where users type their API key, at the place of the IBKR card"): `connect.py`
+  (`PROVIDERS`: Alpaca, Trading 212, OKX, Binance, Bybit, Bitget; add a platform = one entry + one `read_*` function). Sidebar card
+  `cards()` + button `cn_btn` (fragment `launcher`, `st.dialog` with `body`) replace the IBKR card until the worker writes `ibkr_status`.
+  Rules: DEMO addresses only (no live address in the file; platforms whose demo key also opens the real account, e.g. Capital.com, stay
+  out), GET requests only — no orders, keys never shown, logged, or put into profile / STORE / browser backup. Saved only encrypted (`_seal`:
+  HMAC-SHA256 counter mode + HMAC tag, per-user keys, standard library only — a new package would restart both Cloud apps; kv `brokers`, master key secret `PULSE_VAULT_KEY`, else derived from the `[pulse_store]` token; neither → session memory only);
+  a changed master key makes users reconnect. `snap()` refreshes in a background thread (60 s), never blocks the page. Wishes for other
+  platforms: kv `broker_wish`, shown to the owner. `connect.CSS` has no `<style>` tag: append it to the sidebar style block. Not tested
+  with real demo keys yet (only simulated servers, 29 Dec 2026). Trading on users' accounts is NOT built: ask the owner first, and note
+  the licence question (BaFin: automated trading for others) before any real-money step.
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.

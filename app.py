@@ -42,7 +42,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Pulse — Market Dashboard", layout="wide", initial_sidebar_state="expanded")
 
-APP_VERSION = "5.75"
+APP_VERSION = "5.76"
 import mock_data as md  # noqa: E402
 
 _missing = []
@@ -73,6 +73,10 @@ try:
     import ai_help as ai  # noqa: E402   (v5.59 — Pulse AI asistanı; yoksa sol menüde düğme görünmez)
 except Exception:
     ai = None
+try:
+    import connect as cx  # noqa: E402   (v5.76 — kullanıcının kendi demo hesabı; yoksa sol menüde yalnızca IBKR kartı)
+except Exception:
+    cx = None
 if _missing:
     st.error("**" + ", ".join(_missing) + " not found.** This version consists of these files: `app.py`, "
              "`mock_data.py`, `engine.py`, `chart.py`, `backend.py` and `pulse_chart/index.html`. Upload the missing files "
@@ -93,7 +97,7 @@ def _reload_lock():
 
 def _stale_opt():
     """v5.21: macro / econ (optional, eigene Hintergrund-Threads; Zustand über globals().get → reload-sicher)."""
-    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"), (ai, "AI_VERSION"))
+    return [m for m, k in ((mc, "MACRO_VERSION"), (ec, "ECON_VERSION"), (ai, "AI_VERSION"), (cx, "CONNECT_VERSION"))
             if m is not None and getattr(m, k, "") != APP_VERSION]
 
 
@@ -114,7 +118,7 @@ if set(_vers.values()) != {APP_VERSION} or _stale_opt():
                         pass
                 for _m, _vk in ((md, "DATA_VERSION"), (en, "ENGINE_VERSION"), (ch, "CHART_VERSION"),
                                 (bk, "BACKEND_VERSION"), (mc, "MACRO_VERSION"), (ec, "ECON_VERSION"),
-                                (ai, "AI_VERSION")):     # v5.59: ai_help (Zustand über globals().get)
+                                (ai, "AI_VERSION"), (cx, "CONNECT_VERSION")):     # v5.59 / v5.76: Zustand über globals().get
                     if _m is not None and getattr(_m, _vk, "") != APP_VERSION:
                         importlib.reload(_m)
         except Exception:
@@ -180,7 +184,9 @@ def _boot_config():
                  ("GROQ_MODEL", _sec("GROQ_MODEL")), ("OPENROUTER_MODEL", _sec("OPENROUTER_MODEL")),
                  # v5.67: Stock Brief — X über xAI Grok (x_search), sahibin kendi anahtarı, loglanmaz
                  ("XAI_API_KEY", _sec("XAI_API_KEY")), ("XAI_MODEL", _sec("XAI_MODEL")),
-                 ("XAI_DAILY_MAX", _sec("XAI_DAILY_MAX"))):
+                 ("XAI_DAILY_MAX", _sec("XAI_DAILY_MAX")),
+                 # v5.76: bağlı demo hesaplarının şifreleme anahtarı (isteğe bağlı; yoksa [pulse_store] token'ından türetilir)
+                 ("PULSE_VAULT_KEY", _sec("PULSE_VAULT_KEY"))):
         if v and not os.environ.get(k):
             os.environ[k] = str(v)
 
@@ -2925,15 +2931,33 @@ def render_sidebar():
                  f'font-weight:700">{pct(ch_)}</span></a>')   # v5.52 (Besitzer): "N bots running" entfernt
     except Exception:
         pass
-    body += _ibkr_card()
-    # v5.64 (Besitzer): IBKR-Kachel exakt mittig zwischen Demo und „Ask Pulse AI“ — die AI-Karte steht im selben
-    #   Markdown-Block (vorher eigener Block + eigener Style-Block → zusätzliche Streamlit-Abstände darunter); beide
-    #   Abstände sind jetzt dieselben 14 px aus CSS
-    if ai is not None:
-        body = _AI_SB_CSS + body + _AI_CARD
+    # v5.76 (Besitzer): an der Stelle der IBKR-Kachel verknüpft jeder Nutzer sein eigenes Demo-Konto (connect.py); die
+    #   IBKR-Kachel erscheint weiterhin, sobald der Worker einen Status schreibt
+    own_ = None
+    if cx is not None:
+        try:
+            own_ = cx.cards(_me(), money, col)
+        except Exception:
+            own_ = None
+    if own_ is None:
+        body += _ibkr_card()
+        if ai is not None:
+            body = _AI_SB_CSS + body + _AI_CARD
+        with sb:
+            H(body)
+            render_ai_launcher(card=False)    # v5.59: Pulse AI — öffnet das Panel neben der Seitenleiste
+        return
+    if (bk._local_read("ibkr_status") or {}).get("ts"):
+        body += _ibkr_card()
     with sb:
-        H(body)
-        render_ai_launcher(card=False)    # v5.59: Pulse AI — öffnet das Panel neben der Seitenleiste
+        H((_AI_SB_CSS if ai is not None else "<style></style>").replace("</style>", cx.CSS + "</style>") + body + own_)
+        try:
+            st.fragment(cx.launcher)(_me(), is_owner(), money, col)
+        except Exception:
+            pass
+        if ai is not None:
+            H(_AI_CARD)
+            render_ai_launcher(card=False)
 
 
 def _ibkr_card():
@@ -12439,6 +12463,8 @@ def auth_remove(email):
     users = [u for u in stv["users"] if u["email"] != _norm_email(email) or u["role"] == "owner"]
     _auth_write(users)
     bk.profile_remove(email)
+    if cx is not None:
+        cx.forget(_norm_email(email))        # v5.76: bağlı demo hesaplarının şifreli anahtarları da silinir
 
 
 def auth_save(email, pw):
@@ -13070,7 +13096,8 @@ def imprint_html(entry=False):
             '<div><h4>Data &amp; Privacy</h4>Data sources: Yahoo Finance, Nasdaq, SEC EDGAR, ForexFactory, '
             'TradingView, CNN; optionally Unusual Whales. Trademarks and logos belong to their respective owners. '
             'We store only your sign-in e-mail, a password hash and your own settings (watchlist, alerts, '
-            'notifications). There are no advertising or tracking cookies. Notifications are sent only at your '
+            'notifications). If you link a broker demo account, its API key is stored encrypted until you disconnect it. '
+            'There are no advertising or tracking cookies. Notifications are sent only at your '
             'request via ntfy or e-mail. For access to or deletion of your data, e-mail one of the addresses '
             'above.</div>'
             f'<div class="pf-copy">© {year} Pulse · All information without guarantee.</div></div>')
