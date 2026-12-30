@@ -51,6 +51,5 @@ jobs:
           for x in options earnings stocks; do time dolt clone --depth 1 post-no-preference/$x > /tmp/$x.log 2>&1 || (tail -5 /tmp/$x.log; time dolt clone post-no-preference/$x > /tmp/$x.log 2>&1 || tail -5 /tmp/$x.log); du -sh $x; done; df -h $D
       - name: Work
         run: mkdir -p out && python -u work.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: options, path: out, retention-days: 3}
+      - env: {TOKEN: "${{ secrets.GITHUB_TOKEN }}", REPO: "${{ github.repository }}"}
+        run: ls -la out && bash push.sh btlab-options "Option chains around earnings (DoltHub post-no-preference)"
