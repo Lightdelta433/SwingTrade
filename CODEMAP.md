@@ -160,9 +160,9 @@ Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
 Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
 - L1 Anfang: _json():29 · contracts():46 · binance():57 · choose():74 · advance():90 · weights():110 · Book [class]:120 · read():163 · write():170 · build():175
 
-## journal.py — 590 Zeilen · JOURNAL_VERSION 1.0
+## journal.py — 594 Zeilen · JOURNAL_VERSION 1.0
 Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action)
-- L1 Anfang: r2():35 · pct():40 · tag():44 · dstr():48 · load():52 · now_txt():59 · stamp():63 · dump():73 · follow():80 · stocks():125 · yahoo():154 · band_levels():169 · crypto_levels():177 · tr():201 · crypto():210 · rank_rows():262 · dolt():287 · sql_sym():302 · chain():308 · black():317 · surface():325 · iv_at():338 · sell_plan():350 · buy_back():372 · sessions():387 · options():394 · _d():494 · _p():498 · _coins():502 · edits():525 · main():571
+- L1 Anfang: r2():35 · pct():40 · tag():44 · dstr():48 · load():52 · now_txt():59 · stamp():63 · dump():73 · follow():80 · stocks():125 · yahoo():154 · band_levels():169 · crypto_levels():177 · tr():205 · crypto():214 · rank_rows():266 · dolt():291 · sql_sym():306 · chain():312 · black():321 · surface():329 · iv_at():342 · sell_plan():354 · buy_back():376 · sessions():391 · options():398 · _d():498 · _p():502 · _coins():506 · edits():529 · main():575
 
 ## okx_bot.py — 603 Zeilen · BOT_VERSION 1.2
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)

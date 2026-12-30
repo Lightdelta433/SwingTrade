@@ -174,10 +174,11 @@ def band_levels(c, n=20, k=2.0):
     return x.mean() + d, x.mean() - d
 
 
-def crypto_levels(data, key, now):
-    """Niveaus für den Schluss der laufenden Tageskerze → {Coin: (long, short, Hinweis)}. data endet mit der laufenden Kerze."""
+def crypto_levels(data, key, now, busy=()):
+    """Niveaus für den Schluss der laufenden Tageskerze → {Coin: (long, short, Hinweis)}. data endet mit der laufenden Kerze.
+    busy: Coins, in denen die Regel gerade eine Position hat."""
     from btlab import strategies as stg
-    out = {}
+    out, far = {}, ""
     for t, df in data.items():
         f = df[df.index < now]                                               # nur fertige Kerzen
         c = f["Close"]
@@ -193,8 +194,11 @@ def crypto_levels(data, key, now):
             hi, lo = max(ic["spa"][-1], ic["spb"][-1]), min(ic["spa"][-1], ic["spb"][-1])
             a, b = hi * 1.015, lo * 0.985
             m = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
-            note = "2 gün üst üste kapanış gerekir; MACD şu an " + ("artı" if m.iloc[-1] > 0 else "eksi")
-        out[t] = (a, b, note)
+            note = "MACD şu an " + ("artı" if m.iloc[-1] > 0 else "eksi")
+            up, dn = np.fmax(ic["spa"], ic["spb"])[-4:-1], np.fmin(ic["spa"], ic["spb"])[-4:-1]
+            z = c.to_numpy(float)[-3:]                                       # schon länger außerhalb: erst nach der Rückkehr in die Wolke
+            far = "altında" if (z < dn).all() else "üstünde" if (z > up).all() else ""
+        out[t] = (a, b, note + (f"; fiyat zaten bulutun {far}, yeni sinyal için önce buluta dönmeli" if far and t not in busy else ""))
     return out
 
 
@@ -229,7 +233,7 @@ def crypto(K, data, cfg, state, path):
             trades, _ = K.raw_trades(data, key)
         finally:
             K.S.ext.simulate = keep
-        lev, live, rows = crypto_levels(data, key, now), {}, []
+        live, rows = {}, []
         for t in sorted(trades, key=lambda x: (x["_entry_ts"], x["ticker"])):
             coin, op = t["ticker"].split("-")[0], K.is_open(t)
             st = stops.get((t["_entry_ts"], round(float(t["entry_price"]), 8)))
@@ -244,7 +248,7 @@ def crypto(K, data, cfg, state, path):
                          "out": None if op else r2(t["exit_price"], 4),
                          "res": pct(res), "chg": dstr(now) if op else dstr(t["_exit_ts"])})
         tab = []
-        for t, (a, b, note) in lev.items():
+        for t, (a, b, note) in crypto_levels(data, key, now, live).items():
             s = live.get(t)
             txt = "Boşta" if s is None else f"{s[0]}, giriş {tag(s[1])}" + (" (test öncesi, bizde yok)" if s[3] else "")
             last = data[t][data[t].index < now]["Close"].iloc[-1]
@@ -529,9 +533,9 @@ def edits(files, have, since):
     put = (lambda sheet, cell, rows: out.append({"kind": "writeCells", "sheet": sheet, "topLeft": cell, "rows": rows}))
     for k, name in enumerate(ORDER):
         f, key, first, cells = TABS[name]
-        x = files.get(f)
-        part = (x or {}).get(key) if key else x
-        if not part or x["made"] <= str(since.get(name) or ""):
+        x = files.get(f) or {}
+        part = x.get(key) if key else x.get("rows")
+        if part is None or x.get("made", "") <= str(since.get(name) or ""):
             continue
         rows = part if isinstance(part, list) else part["rows"]
         if f == "options":
