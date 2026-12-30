@@ -768,8 +768,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   truncated 420-day data gave identical signals. Not yet run against the real Alpaca API.
 
 - v1.1 (owner, 29 Dec 2026): news diary. After a run the job `signals` writes the evening's dip signals (symbol, limit, stop only — never equity,
-  quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Backtest günlüğü", tab
-  "Haber notları" (Temiz / Şüpheli / Belirsiz). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
+  quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Strateji günlükleri", tab
+  "Dip" (Temiz / Şüpheli / Belirsiz; until 30 Dec 2026 in "Backtest günlüğü", tab "Haber notları"). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
 
 ## Strategy journals (`journal.py`, v1.0 — owner, 30 Dec 2026: "add the buy levels, also of limit orders that were not filled; separate journals")
 - One tab per strategy in the Sheet "Strateji günlükleri": every signal with its buy level and stop, state (Bekliyor / Dolmadı / Açık / Kapandı) and
@@ -781,8 +781,8 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Options: short call + put just outside the expected move, sold at the close before earnings, bought back at the close after (`OPT` = fixed rule, do not
   tune while it runs). DoltHub SQL API, ≈ 45 s per symbol; quotes of a day arrive the next day. VIX < 20 → row stays with `rule` false. Checked against the
   research trades NVDA 17 Nov and DELL 24 Nov 2026.
-- `upd` = when a row last changed. `python journal.py edits FOLDER HAVE SINCE` prints the `applyEdits` steps; the scheduled Claude task "Dip haber notları"
-  sends them and fills the dip news columns M–R. Newest row on top, so never sort the tabs or change column order without changing `TABS`.
+- `upd` = when a row last changed. `python journal.py edits FOLDER HAVE SINCE` prints the `applyEdits` steps; the scheduled Claude task "Strateji günlükleri"
+  (daily 12:43 Berlin, formerly "Dip haber notları") sends them and fills the dip news columns M–R. Newest row on top, so never sort the tabs or change column order without changing `TABS`.
 
 ## Kraken paper accounts (`kraken_bot.py`, v1.3 — owner, 28 / 30 Dec 2026)
 - Three separate accounts (`RULES`): `cloud_bo` alone, `donch_atr` alone, `trend_duo` (owner: test them apart, not only merged); each risk 2 %,
