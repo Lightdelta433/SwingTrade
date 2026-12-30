@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → KENDİ HESABINI BAĞLA  (connect.py)  —  v5.78
+ PULSE → KENDİ HESABINI BAĞLA  (connect.py)  —  v5.79
 ========================================================================
 Kullanıcı sol menüdeki "Broker account" kartından platformunu ve hesap türünü (Demo / Real) seçer, kendi API anahtarını yazar.
 Pulse bakiyeyi ve açık pozisyonları gösterir. Hesap başına bir plan kaydedilir: hangi strateji paranın yüzde kaçını kullanabilir,
@@ -41,7 +41,7 @@ except ImportError:          # GitHub Action (users_bot.py): arayüz yok
 
 import backend as bk
 
-CONNECT_VERSION = "5.78"
+CONNECT_VERSION = "5.79"
 KV, WISH = "brokers", "broker_wish"
 STATUS = {"alpaca": "bot_status_alpaca", "okx": "bot_status_okx"}      # yazan: yalnızca users_bot.py
 TTL = 60                      # sn: bakiye en fazla bu sıklıkta yenilenir
@@ -149,10 +149,15 @@ WAITING = ("new", "accepted", "pending_new", "accepted_for_bidding", "held", "pe
 
 def _orders(rows):
     """Alpaca emirleri → düz kelimeli satırlar: bekleyenler önce, sonra en yeniler. Gerçekleşmeyen satış / stop emirleri gösterilmez."""
-    out = []
+    out, sig = [], (lambda x: "_".join(str(x.get("client_order_id") or "").split("_")[:5]))
+    rows = [x for x in rows if isinstance(x, dict)]
+    n = {}                                              # v5.79 dip_watch: aynı sinyalin limit emri iptal edilip piyasadan alınabilir
     for x in rows:
-        if not isinstance(x, dict):
-            continue
+        n[sig(x)] = n.get(sig(x), 0) + 1
+    for x in rows:
+        if x.get("side") == "buy" and x.get("status") == "canceled" and not _num(x.get("filled_qty")) \
+                and sig(x).startswith("pulse_dip_B_") and n[sig(x)] > 1:
+            continue                                    # yerine geçen emir zaten listede
         s, buy, typ = str(x.get("status")), x.get("side") == "buy", str(x.get("type") or "")
         done, lim, stop = _num(x.get("filled_qty")), _num(x.get("limit_price")), _num(x.get("stop_price"))
         px = _num(x.get("filled_avg_price"))
@@ -391,7 +396,7 @@ def title(cid):
 #   dd: geriye dönük testteki en büyük düşüş (%), yrs: test süresi.
 STRATS = {
     "dip": {"name": "Strong-stock dip", "short": "Dip", "col": "#5B8CFF", "dd": 29, "yrs": 10,
-            "txt": "buys strong stocks after a short drop",
+            "txt": "buys strong stocks after a short drop (limit order; if the price only touches it, up to 1% higher)",
             "tab": ((200, .56, .46), (500, .81, .70), (1000, .94, .84), (2000, .99, .92), (5000, 1, .97), (10000, 1, .98), (40000, 1, 1))},
     "brk": {"name": "Breakout", "short": "Breakout", "col": "#A78BFA", "dd": 27, "yrs": 10,
             "txt": "buys stocks that break out of a base",

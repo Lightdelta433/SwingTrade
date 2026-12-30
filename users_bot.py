@@ -7,6 +7,7 @@ genau den Anteilen, die im gespeicherten Plan stehen. Läuft als GitHub Action (
 
   python users_bot.py alpaca    Dip und Breakout        (Regeln und Orders: alpaca_bot.py)
   python users_bot.py okx       Ichimoku und Donchian   (Regeln und Orders: okx_bot.py)
+  python users_bot.py watch     während der US-Sitzung: berührte, aber nicht gefüllte Dip-Limits zum Marktpreis kaufen (dip_watch.py)
   python users_bot.py orders    nur nachsehen: wie viele Alpaca-Kauforders der letzten Abende gefüllt sind (keine Orders, nur Anzahlen)
 
   * Kurse und Signale werden einmal gerechnet und für alle Konten benutzt.
@@ -35,8 +36,9 @@ if HERE not in sys.path:
 import backend as bk                    # noqa: E402
 import connect as cx                    # noqa: E402
 
-USERS_BOT_VERSION = "5.78"
+USERS_BOT_VERSION = "5.79"
 MAX_SEC = 32 * 60                       # danach übernimmt der nächste Lauf den Rest
+SHIFT = 338 * 60                        # eine Schicht des Dip-Wächters (GitHub beendet Jobs nach 6 Stunden)
 KEY_RETRY = 20                          # Sekunden zwischen zwei Prüfungen des Besitzer-Schlüssels
 AGAIN = "The bot could not finish. It tries again at the next run."
 OWNER = "This account is already traded by the bot of the Pulse owner."
@@ -203,7 +205,8 @@ def run_alpaca(accs, old, say, now=None, provider=None, api_of=None):
 
 
 def order_counts(accs, say, api_of=None):
-    """Kontrolle ohne Handel: Kauforders des Bots je Signaltag, über alle Konten zusammen — nur Anzahlen (öffentliches Protokoll)."""
+    """Kontrolle ohne Handel: Kaufversuche des Bots je Signaltag, über alle Konten zusammen — nur Anzahlen (öffentliches Protokoll).
+    Mehrere Orders zu einem Signal (dip_watch.py: Limit → Marktkauf) zählen einmal, mit dem letzten Stand."""
     import alpaca_bot as B
     api_of = api_of or (lambda c: B.Alpaca(c["key"], c["secret"]))
     n, lost = {}, 0
@@ -213,14 +216,16 @@ def order_counts(accs, say, api_of=None):
         except Exception:
             lost += 1
             continue
-        for o in rows:
-            k = B.parse(o)
-            if not k or k[1] != "B":
+        for p in B.ledger(rows).values():
+            o = p["buy"]
+            if o is None:
                 continue
-            st, q = str(o.get("status")), B.fnum(o.get("filled_qty"))
-            what = "bought" if st == "filled" else "partly bought" if q > 0 else "waiting" if st in B.OPEN else \
+            st = str(o.get("status"))
+            what = "bought" if st == "filled" else "partly bought" if p["bq"] > 0 else "waiting" if st in B.OPEN else \
                 "refused" if st == "rejected" else "not bought"
-            d = n.setdefault((k[2], k[0]), {})
+            if p["bq"] > 0 and any("_M" in str(x.get("client_order_id")) and B.fnum(x.get("filled_qty")) for x in p["buys"]):
+                what += " (at the market price)"
+            d = n.setdefault((p["sig"], p["kasse"]), {})
             d[what] = d.get(what, 0) + 1
     for (day, ks), d in sorted(n.items())[-8:]:
         say(f"{day} {B.NAMES[ks]}: {sum(d.values())} buy orders · " + " · ".join(f"{v} {w}" for w, v in sorted(d.items())))
@@ -228,6 +233,30 @@ def order_counts(accs, say, api_of=None):
         say("No buy orders of the bot found")
     if lost:
         say(f"{lost} account(s) did not answer")
+
+
+def run_watch(accs, say, api_of=None, budget=SHIFT, **kw):
+    """Dip-Wächter für alle Konten mit eingeschaltetem Bot und Dip-Anteil → True, wenn heute noch eine Schicht nötig ist."""
+    import alpaca_bot as B
+    import dip_watch as W
+    api_of = api_of or (lambda c: B.Alpaca(c["key"], c["secret"]))
+    w, seen, lost = [], set(), 0
+    for _, _, c, plan in accs:
+        if not plan["bot"] or not plan["alloc"].get("dip"):
+            continue
+        try:
+            api = api_of(c)
+            no = api.account().get("account_number")
+        except Exception:
+            lost += 1
+            continue
+        if no not in seen:
+            seen.add(no)
+            w.append(W.Watch(api, **({"sleep": kw["sleep"]} if "sleep" in kw else {})))
+    say(f"Demo accounts with the dip strategy: {len(w)}" + (f" · did not answer: {lost}" if lost else ""))
+    if not w:
+        return False
+    return W.shift(w, lambda: w[0].api._get(B.PAPER, "/clock"), say, budget, **kw)
 
 
 # ================================================================ OKX
@@ -284,8 +313,8 @@ def run_okx(accs, old, say, now=None, want=None, api_of=None):
 # ================================================================ Aufruf
 def main(argv=None):
     pid = ((argv or sys.argv[1:]) or [""])[0]
-    look = pid == "orders"
-    pid = "alpaca" if look else pid
+    look, watch = pid == "orders", pid == "watch"
+    pid = "alpaca" if look or watch else pid
     if pid not in cx.STATUS:
         sys.exit(__doc__)
     out = []
@@ -306,6 +335,12 @@ def main(argv=None):
             if look:
                 order_counts(accs, say)
                 return 0
+            if watch:
+                more, f = run_watch(accs, say), os.environ.get("GITHUB_OUTPUT")
+                if f and more:
+                    with open(f, "a", encoding="utf-8") as fh:
+                        fh.write("again=1\n")
+                return note(out)
             if pid == "okx" and accs and os.environ.get("OKX_WAIT", "").strip() == "1":
                 import okx_bot as O
                 left = O.wait_night(datetime.now(timezone.utc))
@@ -327,11 +362,15 @@ def main(argv=None):
         except Exception as ex:
             say(f"Stopped: {ex}" if type(ex).__name__ == "BotError" else f"Stopped ({type(ex).__name__})")
             bad = 1
+    return note(out, bad)
+
+
+def note(out, code=0):
     f = os.environ.get("GITHUB_STEP_SUMMARY")
     if f:
         with open(f, "a", encoding="utf-8") as fh:
             fh.write("## Bot for user accounts\n\n" + "\n".join("- " + x for x in out) + "\n")
-    return bad
+    return code
 
 
 if __name__ == "__main__":

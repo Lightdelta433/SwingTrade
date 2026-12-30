@@ -11,7 +11,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   FINRA data with cache, sample data offline), `chart.py` (components, browser backup, Long Term charts), `macro.py`,
   `econ.py` (Macro & Economic Data, v5.21–5.25),
   `worker.py` (24/7 worker for a PC / VPS), `broker.py`, `connect.py` (users' own accounts, v5.76 / v5.77), `users_bot.py` (bot for
-  their demo accounts, GitHub Action, v5.77), `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
+  their demo accounts, GitHub Action, v5.77), `dip_watch.py` (v5.79), `ai_help.py` (Pulse AI, v5.59). Components: `pulse_chart/`,
   `pulse_list/`, `pulse_macro/`.
 - Streamlit Cloud runs Python 3.11: no nested same-quote f-strings, no backslashes or comments inside f-string
   expressions.
@@ -509,7 +509,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   (same order names, open trades go on) and hands over the dip signals (job `signals`); any other error → no trading that run.
   Checked 29 Dec 2026 on simulated accounts only (18 months stocks, 5 months crypto, whole path once); a 100 % dip account equals the owner's bot.
 - Orders in plain words (v5.78, owner): `connect._orders` turns Alpaca's order list (GET, 5 days) into Bought / Waiting / Not bought / Sold /
-  Stop-loss set / Refused; `_orders_html` shows it at the end of the Short Term account card. Snapshot key `ord` (None = no answer, missing = other platform).
+  Stop-loss set / Refused (v5.79: a dip limit replaced by the watcher is hidden); `_orders_html` shows it at the end of the Short Term account card. Snapshot key `ord` (None = no answer, missing = other platform).
 - Cheap Companies (v5.48): `md.get_value_stocks` fills growth from the screener's forward / TTM EPS, then margin /
   growth / PEG from `get_valuation`, PEG = fwd P/E ÷ growth as last resort; the app formats cells as strings (empty
   instead of "None") and drops all-empty columns.
@@ -770,6 +770,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - v1.1 (owner, 29 Dec 2026): news diary. After a run the job `signals` writes the evening's dip signals (symbol, limit, stop only — never equity,
   quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Strateji günlükleri", tab
   "Dip" (Temiz / Şüpheli / Belirsiz; until 30 Dec 2026 in "Backtest günlüğü", tab "Haber notları"). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
+
+- Dip watcher (`dip_watch.py` v1.0, v5.79, owner 30 Dec 2026: "if the price was there, buy at the market price; if that is not possible, the limit order
+  goes on"): during the US session `users_bot.py watch` (`.github/workflows/dip-watch.yml`, 9 crons, shifts of 338 min, job `next` starts the following
+  one) looks every 40 s at Yahoo minute candles. Limit touched but not filled → cancel, then a day limit at limit × 1.01 with the same stop distance
+  (`client_order_id` … `_M<hhmmss>`); price > 1 % away or no fill within 45 s → the old limit is (put back) `_L<hhmmss>`. Price still at / below the
+  limit → waits 5 min, the limit usually fills itself. `ledger()` keeps all buy orders of a signal in `buys`; `lim` / `stop` = last order (same distance).
+  Unfinished jobs live in `Watch.limbo` with a fixed order name, so a lost answer never buys twice. Only accounts linked in Pulse with the bot on and a
+  dip share; no credit (`amount`). Backtest (`dip_limit`, 10 years, fills only ≥ 0.25 % below the limit = 32.8 %/yr, −31 %): touched ones bought 0.3 %
+  dearer 39.5 %/−29 %, 1 % dearer 38.1 %; every buy at the market 0.3 % dearer 33.2 %, 0.5 % 28.5 %. Checked on 1,240 random simulated days with
+  outages, lost answers and partial fills; not yet seen a real Alpaca session (first one 31 Dec 2026).
 
 ## Strategy journals (`journal.py`, v1.0 — owner, 30 Dec 2026: "add the buy levels, also of limit orders that were not filled; separate journals")
 - One tab per strategy in the Sheet "Strateji günlükleri": every signal with its buy level and stop, state (Bekliyor / Dolmadı / Açık / Kapandı) and

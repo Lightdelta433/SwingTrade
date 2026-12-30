@@ -4,7 +4,7 @@ Erzeugt mit `python tools/codemap.py`. Zeilennummern gelten genau für diesen St
 
 So benutzen: Erst hier die Stelle suchen, dann gezielt lesen (`grep -n`, `sed -n 'A,Bp'`). Ganze Dateien nicht komplett lesen.
 
-## app.py — 17.139 Zeilen · APP_VERSION 5.78
+## app.py — 17.139 Zeilen · APP_VERSION 5.79
 Streamlit-Oberfläche: Seiten, Panels, Bots, Login, Profil, Browser-Sicherung
 Seiten (main): Markets → render_piyasalar · Stock Brief → render_brief · Valuation → render_value · Long Term → render_longterm · Short Term → render_short · Demo → render_demo · Backtest → render_backtest · Forex & News → render_forex
 - L1 Anfang: _mod_versions():86 · _reload_lock():93 · _stale_opt():98
@@ -40,7 +40,7 @@ Seiten (main): Markets → render_piyasalar · Stock Brief → render_brief · V
 - L13517 v5.59 — Pulse AI asistanı: sol menüden açılan panel (ai_help.py: Gemini → Groq → OpenRouter → sözlük): ai_note():13580 · _ai_strat_name():13588 · _ai_bot_kb():13598 · _ai_knowledge():13613 · _ai_looking():13627 · _ai_words():13656 · _ai_screen():13669 · _ai_chips():13716 · _ai_open():13743 · _ai_toggle():13749 · _ai_close():13753 · _ai_chip_cb():13757 · ai_explain():13764 · render_ai_launcher():13864 · _ai_md():13876 · _ai_msgs_html():13895 · ai_panel():13908
 - L13964 v5.67 — Stock Brief („Search a stock“): Suche, Kopfkarte, Tabs Overview · Fundamentals · Technicals · News & X: _sbi():14056 · _sb_icon_for():14061 · _sb_g():14066 · _sb_pick():14078 · _sb_wl():14092 · _sb_si_slim():14101 · sb_bundle():14110 · _sb_intraday():14197 · _sb_theme():14214 · _sb_news_lines():14220 · _sb_spark():14252 · _sb_hero():14267 · _sb_card():14345 · _sb_title():14349 · _sb_first_sentence():14355 · _sb_short():14361 · _sb_business_points():14379 · _sb_segments():14413 · _sb_overview():14427 · rb_cur():14706 · _sb_meter():14710 · _sb_adv():14716 · _sb_fund():14762 · _sb_chart():14875 · _sb_gauge():14988 · _sb_tech():15002 · _sb_news_fig():15138 · _sb_news():15192 · _sb_ago():15356 · _sb_ts():15372 · _sb_sent():15380 · _sb_xcard():15388 · _sb_split():15466 · _sb_grok_poll():15478 · render_brief():15486 · main():15745 · _mon():15804 · vtype_choice():15811 · checks_html():15830 · cycle_fig():15842 · _eq_prices():15873 · _demo_eq_series():15887 · yield_fig():15900 · debt_fig():15964 · timing_html():15982 · fair_value_html():16021 · _divst_live():16073 · _pays_dividend():16101 · _div_card():16127 · render_value_model():16142 · _fair_parts():16195 · _value_model_tail():16246 · render_model_drivers():16283 · render_value_future():16363 · _dcf_ok():16636 · _fcf_line():16641 · _dcf_card():16661 · _value_future_tail():16709 · parse_peers():16732 · render_peer_editor():16741 · _quote_card():16781 · _is_fin():16806 · render_value_peers():16815 · render_value_cycle():16965 · render_value_quality():17084
 
-## backend.py — 3.401 Zeilen · BACKEND_VERSION 5.78
+## backend.py — 3.401 Zeilen · BACKEND_VERSION 5.79
 Speicher (lokal / GitHub [pulse_store]), Logins, Profile, Demo-Konten, Bots, Monitor, Mails
 - L1 Anfang: _flock():58 · _FileLock [class]:83 · configure():122
 - L132 1) Kalıcı depo: store_mode():138 · store_status():143 · _gh():149 · _local_path():160 · _local_read():164 · _local_mtime():172 · _local_write():181 · _kv_load():197 · kv_get():234 · kv_loaded():249 · _gh_put():258 · _push_one():284 · kv_put():308 · kv_flush():333 · kv_flush_async():343
@@ -53,7 +53,7 @@ Speicher (lokal / GitHub [pulse_store]), Logins, Profile, Demo-Konten, Bots, Mon
 - L1024 v5.12 — Browser-Sicherung (localStorage): server_blank():1034 · _acct_pristine():1043 · demo_blankish():1052 · backup_weight():1063 · profile_weight():1072 · user_gen():1079 · _server_copy():1085 · _backup_trim():1095 · backup_blob():1105 · _email_h():1121 · backup_summary():1125 · server_summary():1134 · backup_check():1140 · backup_restore():1172 · demo_accounts():1194 · _demo_save_user():1208 · demo_get():1218 · demo_put():1224 · demo_edit():1239 · _name_taken():1249 · demo_create():1254 · demo_switch():1275 · demo_rename():1287 · demo_delete():1302 · demo_reset():1320 · pos_orders():1342 · demo_set_orders():1349 · _apply_plan():1408 · demo_trade():1423 · demo_value():1500 · demo_equity_curve():1532 · demo_stats():1632 · demo_open_risk():1645 · guard_default():1664 · guard_cfg():1669 · guard_limit():1691 · guard_period_start():1699 · guard_status():1706 · guard_locked():1729 · guard_eval():1734 · guard_check():1762 · guard_set():1772 · pend_list():1825 · pend_syms():1829 · pend_add():1833 · pend_reserved():1889 · pend_free():1895 · pend_cancel():1900 · pend_hit():1912 · pend_check():1922 · sym_market():1993 · market_label():2006 · _fut_open():2010 · _day_hours():2024 · market_open():2036 · market_next_open():2049 · market_status():2075 · _eq_point():2090 · bot_new():2099 · rot_month():2140 · rot_due():2144 · bot_stats():2149 · us_session_open():2163 · _bars15():2168 · _real():2192
 - L2196 v5.12 — Ichimoku-Stage + bestes Paar automatisch: ichi_auto_pick():2203 · _pairs_rank():2241 · pairs_auto_list():2270 · bots_collect():2295 · _bot_used():2543 · bots_apply():2556 · _leg_trade():2700 · _pairs_apply():2714 · _rot_apply():2841 · _exit_reason():2920 · trail_spec():2940 · has_orders():2951 · apply_exits():2958 · _live_hit():3011 · orders_tick():3047 · _run_hooks():3120 · bots_tick():3131 · _bots_tick_acct():3146 · check_buzz():3228 · monitor_tick():3268 · worker_beat():3305 · worker_info():3314 · run_worker():3321 · _loop():3353 · start_monitor():3381 · monitor_status():3395
 
-## engine.py — 11.987 Zeilen · ENGINE_VERSION 5.78
+## engine.py — 11.987 Zeilen · ENGINE_VERSION 5.79
 Rechnen: Indikatoren, Muster, Strategien, Bot-Regeln, Backtests, Bewertung, Long-Term-Daten
 - L29 Biçim yardımcısı (Türkçe sayı): fmt_num():31 · _last():48 · _ok():56
 - L61 Temel indikatör serileri: sma():63 · ema():68 · rsi():73 · stoch_k():82 · williams_r():89 · cci():96 · mfi():104 · macd():114 · atr():120 · boll_pctb():128 · relvol():135 · pct_ret():140 · _bench_rs():144 · _const():152 · find_indicators():236 · fmt_ind_value():264
@@ -89,7 +89,7 @@ Rechnen: Indikatoren, Muster, Strategien, Bot-Regeln, Backtests, Bewertung, Long
 - L11436 technisches Bild: _flip_zones():11437 · _brief_patterns():11480 · chart_read():11640
 - L11838 Kurzfassung, Bull / Bear: brief_focus():11839 · brief_horizon():11886 · brief_bull_bear():11946
 
-## mock_data.py — 7.194 Zeilen · DATA_VERSION 5.78
+## mock_data.py — 7.194 Zeilen · DATA_VERSION 5.79
 Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet
 - L59 Önbellek: _degraded():61 · _ttl_cache():78 · _pmap():127 · _safe_call():139 · _sflight():146 · _num():167 · _g():175
 - L184 Sembol evreni: _build_names():349 · company_name():373 · company_sector():377 · logo_url():381 · logo_state():396 · _logo_probe():404 · logo_check():423 · _logo_pool():439 · _seed():447
@@ -117,7 +117,7 @@ Daten: Yahoo / SEC / FINRA mit Cache, Testdaten ohne Internet
 - L6887 v5.67 — Stock Brief: Insider (Form 4 über Yahoo), von Optionen eingepreiste Bewegung, X über Grok (xAI): get_insiders():6891 · implied_move():6947 · xai_key():6980 · _grok_prompt():6994 · _grok_text():7006 · _grok_fetch():7021 · _grok_job():7080 · grok_x():7093
 - L7126 v5.69 — Schneller laden: alle Daten einer Aktie parallel vorladen, Watchlist im Hintergrund vorwärmen: _pf_jobs():7136 · _pf_run():7154 · prefetch_symbol():7161 · prefetch_bg():7170
 
-## chart.py — 3.705 Zeilen · CHART_VERSION 5.78 · UI_VERSION 5.78
+## chart.py — 3.705 Zeilen · CHART_VERSION 5.79 · UI_VERSION 5.79
 Chart-Komponente (pulse_chart), Browser-Sicherung (Vault), Long-Term-Grafiken
 - L1 Anfang: norm_tf():61 · tf_name():68 · tf_short():72 · is_intraday():76 · interval_list():80 · _color():117 · merge_cfg():122 · _to_4h():177 · _resample():198 · _to_weekly():207 · _to_monthly():211 · norm_lb():241 · lb_days():245 · _intraday_period():255 · lookback_start():265 · visible_bars():281 · chart_data():295 · lookback_note():322 · _ser():342 · build_payload():355 · key_zones():450 · data_token():471 · frontend_version():486 · _component():498 · missing_frontend():507 · _ver_tuple():855 · _list_version():863 · list_versions():868 · _list_component():880 · list_available():908 · sortable_list():912 · _macro_html():1072 · _macro_version():1079 · macro_versions():1084 · _macro_component():1097
 - L1129 v5.12 — Browser-Sicherung (localStorage): _vault_component():1171 · vault():1185
@@ -126,31 +126,31 @@ Chart-Komponente (pulse_chart), Browser-Sicherung (Vault), Long-Term-Grafiken
 - L1990 v5.13 — Long Term: Halbleiter-Chart (Kurs vs. Forward EPS) und Short-Interest-Chart (3 Tabs): _lt_fill():2704 · semis_html():2709 · si_html():2714 · _ms_lt():2720 · _lt_ser():2728 · vix_data():2733 · vix_html():2780 · econ_html():3378 · _nokbd_sel():3451 · macro_available():3458 · macro_map():3462 · render_chart():3472
 - L3494 v5.75 — Stock Brief: „Price, zones & momentum“ mit ziehbaren Bereichen (Kurs / RSI / MACD / ganze Höhe): _sbc_component():3635 · brief_chart():3654 · check_alerts():3669 · alert_text():3703
 
-## macro.py — 1.053 Zeilen · MACRO_VERSION 5.78
+## macro.py — 1.053 Zeilen · MACRO_VERSION 5.79
 Makro-Modul (pulse_macro)
 - L1 Anfang: _parse_countries():277 · flag_emoji():302 · _now():315 · _num():319 · period_end():329 · period_label():357 · age_days():377 · _shift_months():387 · _get():404 · _code():423 · parse_sdmx():428 · _parse_sdmx_xml():455 · _pkey():488 · parse_imf():500 · fetch_imf():518 · parse_bis():546 · fetch_bis():578 · _oecd_pref():606 · parse_oecd():636 · _oecd_dims_from_structure():691 · _oecd_try():701 · fetch_oecd():709 · parse_wb():746 · fetch_wb():760 · merge():793 · build_payload():805 · _snap_path():852 · load_snapshot():856 · save_snapshot():865 · _count():877 · refresh():881 · _usable():928 · _set_snap():932 · _bg_refresh():938 · start_refresh():951 · get_macro():962 · is_loading():998 · reset_cache():1003 · fmt_pct():1011 · top():1015 · profile():1024 · bin_index():1040 · status_text():1047
 
-## econ.py — 1.135 Zeilen · ECON_VERSION 5.78
+## econ.py — 1.135 Zeilen · ECON_VERSION 5.79
 Macro & Economic Data (Markets, unter der Global-Macro-Karte): FRED / OECD / IMF / ECB / Weltbank
 - L1 Anfang: _s():92 · _rec():103 · _now():244 · _num():248 · _rnd():258 · _headers():262 · _get():267 · _post():278 · _note():295 · _get_retry():299 · set_keys():310 · _mdate():322 · _period_to_date():326 · _sdmx_rows():338 · _series():350 · _is_quarterly():356 · parse_oecd():368 · fetch_oecd():403 · parse_oecd_q():444 · parse_bls():483 · parse_dbnomics():508 · fetch_bls():528 · parse_bea():568 · fetch_bea():595 · parse_gh():617 · fetch_gh():639 · _wb_rows():665 · parse_wb_latest():673 · parse_wb_gold():688 · fetch_wb():711 · fetch_ecb():729 · _gidx():751 · _qidx():755 · transform():759 · encode():783 · _raw_of():795 · resolve():816 · _cinfo():844 · _g20():849 · xbars():853 · _qlab():893 · heat():897 · meta():922 · build_payload():927 · _snap_path():972 · load_snapshot():976 · save_snapshot():985 · _usable():997 · refresh():1001 · _set_snap():1043 · _bg_refresh():1049 · start_refresh():1062 · _due():1072 · get_econ():1085 · is_loading():1127 · reset_cache():1132
 
-## worker.py — 150 Zeilen · WORKER_VERSION 5.78
+## worker.py — 150 Zeilen · WORKER_VERSION 5.79
 24/7-Worker für einen PC / VPS (Shared mode)
 - L1 Anfang: _load_secrets():42 · configure():63 · status_line():88 · main():97
 
-## broker.py — 251 Zeilen · BROKER_VERSION 5.78
+## broker.py — 251 Zeilen · BROKER_VERSION 5.79
 Broker-Anbindung
 - L1 Anfang: cfg():34 · enabled():53 · kill_switch():58 · ib_contract_spec():62 · _log():76 · _count_ok():86 · _ib():97 · _ib_place():116 · mirror():131 · read_summary():183 · _write_status():202 · _status_loop():216 · install():240
 
-## connect.py — 1.074 Zeilen · CONNECT_VERSION 5.78
+## connect.py — 1.079 Zeilen · CONNECT_VERSION 5.79
 Eigenes Demo-Konto verknüpfen: Plattformen, nur lesen, verschlüsselte Schlüssel, Seitenleisten-Kachel, Dialog
-- L1 Anfang: ConnectError [class]:56 · _num():61 · _call():69 · _hmac():97 · _snap():102 · _pos():108 · read_alpaca():122 · _orders():150 · _iso():181 · read_t212():188 · _okx():207 · _okx_home():223 · read_okx():234 · ro_okx():242 · _binance():250 · read_binance():256 · ro_binance():273 · _bybit():280 · read_bybit():293 · ro_bybit():306 · _bitget():311 · read_bitget():321 · split_id():377 · title():383 · fit():408 · _uid():433 · _masters():437 · _derive():445 · _keys():449 · _xor():455 · _seal():461 · _open():468 · _open_any():476 · can_save():486 · _plan():490 · _load():496 · _store():515 · forget():539 · creds():550 · _mark():562 · _refresh():566 · snap():580 · connect():594 · disconnect():626 · bot_can():636 · plan_save():648 · bot_accounts():665 · _bot_fetch():676 · bot_status():692 · wish_add():709 · wishes():725 · _ago():777 · _tag():782 · cards():788 · _row():814
-- L845 strateji payları: _wait_snap():846 · _usd():856 · _bot_line():867 · _orders_html():893 · plan_ui():908 · plan_panel():977
-- L992 bağlama penceresi: _form():993 · _other():1035 · body():1050 · launcher():1066
+- L1 Anfang: ConnectError [class]:56 · _num():61 · _call():69 · _hmac():97 · _snap():102 · _pos():108 · read_alpaca():122 · _orders():150 · _iso():186 · read_t212():193 · _okx():212 · _okx_home():228 · read_okx():239 · ro_okx():247 · _binance():255 · read_binance():261 · ro_binance():278 · _bybit():285 · read_bybit():298 · ro_bybit():311 · _bitget():316 · read_bitget():326 · split_id():382 · title():388 · fit():413 · _uid():438 · _masters():442 · _derive():450 · _keys():454 · _xor():460 · _seal():466 · _open():473 · _open_any():481 · can_save():491 · _plan():495 · _load():501 · _store():520 · forget():544 · creds():555 · _mark():567 · _refresh():571 · snap():585 · connect():599 · disconnect():631 · bot_can():641 · plan_save():653 · bot_accounts():670 · _bot_fetch():681 · bot_status():697 · wish_add():714 · wishes():730 · _ago():782 · _tag():787 · cards():793 · _row():819
+- L850 strateji payları: _wait_snap():851 · _usd():861 · _bot_line():872 · _orders_html():898 · plan_ui():913 · plan_panel():982
+- L997 bağlama penceresi: _form():998 · _other():1040 · body():1055 · launcher():1071
 
-## alpaca_bot.py — 812 Zeilen · BOT_VERSION 1.3
+## alpaca_bot.py — 814 Zeilen · BOT_VERSION 1.4
 Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
-- L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · _watch():347 · signals():356 · exit_due():362 · fnum():385 · cid():392 · parse():396 · flat():403 · ledger():409 · splits():443 · equity():468 · last_close():479 · cents():484 · px_s():490 · Desk [class]:494 · targets():539 · protect():551 · run():572 · buy_dip():645 · buy_brk():669 · buy_shares():687 · load_cfg():712 · summary():717 · public():732 · write_signals():740 · scan_only():753 · main():766
+- L1 Anfang: BotError [class]:71 · dip_params():75 · brk_params():79 · Alpaca [class]:84 · session():204 · universe():218 · yahoo_prices():234 · load_prices():268 · check_prices():293 · dip_signals():305 · brk_signals():321 · _watch():348 · signals():357 · exit_due():363 · fnum():386 · cid():393 · parse():397 · flat():404 · ledger():410 · splits():445 · equity():470 · last_close():481 · cents():486 · px_s():492 · Desk [class]:496 · targets():541 · protect():553 · run():574 · buy_dip():647 · buy_brk():671 · buy_shares():689 · load_cfg():714 · summary():719 · public():734 · write_signals():742 · scan_only():755 · main():768
 
 ## kraken_bot.py — 340 Zeilen · BOT_VERSION 1.3
 Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
@@ -160,19 +160,19 @@ Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
 Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
 - L1 Anfang: _json():29 · contracts():46 · binance():57 · choose():74 · advance():90 · weights():110 · Book [class]:120 · read():163 · write():170 · build():175
 
-## journal.py — 611 Zeilen · JOURNAL_VERSION 1.0
+## journal.py — 612 Zeilen · JOURNAL_VERSION 1.0
 Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action)
-- L1 Anfang: r2():36 · pct():41 · tag():45 · dstr():49 · load():53 · now_txt():60 · stamp():64 · dump():74 · follow():81 · stocks():131 · running_day():163 · yahoo():169 · band_levels():186 · crypto_levels():194 · tr():222 · crypto():231 · rank_rows():283 · dolt():308 · sql_sym():323 · chain():329 · black():338 · surface():346 · iv_at():359 · sell_plan():371 · buy_back():393 · sessions():408 · options():415 · _d():515 · _p():519 · _coins():523 · edits():546 · main():592
+- L1 Anfang: r2():36 · pct():41 · tag():45 · dstr():49 · load():53 · now_txt():60 · stamp():64 · dump():74 · follow():81 · stocks():132 · running_day():164 · yahoo():170 · band_levels():187 · crypto_levels():195 · tr():223 · crypto():232 · rank_rows():284 · dolt():309 · sql_sym():324 · chain():330 · black():339 · surface():347 · iv_at():360 · sell_plan():372 · buy_back():394 · sessions():409 · options():416 · _d():516 · _p():520 · _coins():524 · edits():547 · main():593
 
 ## okx_bot.py — 603 Zeilen · BOT_VERSION 1.2
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)
 - L1 Anfang: BotError [class]:77 · OkxError [class]:81 · sign():89 · Okx [class]:94 · num():140 · contracts():147 · prepare():163 · money():183 · settle():197 · positions():209 · stops():219 · fmt():236 · Desk [class]:244 · lab():328 · stop_now():361 · run():375 · enter():454 · probe():480 · keys():509 · wait_night():515 · today_data():524 · show():534 · main():543
 
-## users_bot.py — 339 Zeilen · USERS_BOT_VERSION 5.78
+## users_bot.py — 378 Zeilen · USERS_BOT_VERSION 5.79
 Bot für die Demo-Konten der Nutzer: Pläne lesen, Alpaca und OKX, Statusdateien (GitHub Action, nur Spielgeld)
-- L1 Anfang: configure():46 · read_state():55 · write_state():66 · done():77 · account_ids():86 · why():105 · run_alpaca():121 · order_counts():205 · run_okx():234 · main():285
+- L1 Anfang: configure():48 · read_state():57 · write_state():68 · done():79 · account_ids():88 · why():107 · run_alpaca():123 · order_counts():207 · run_watch():238 · run_okx():263 · main():314 · note():368
 
-## ai_help.py — 471 Zeilen · AI_VERSION 5.78
+## ai_help.py — 471 Zeilen · AI_VERSION 5.79
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar
 - L42 yardımcılar: _key():43 · configured():51 · _cool():56 · _cooling():61 · status():66 · _err_text():76 · _retry_after():86 · _handle_fail():96 · _model_bad():111 · _mark_bad():115
 - L120 model seçimi: _ver():121 · _gemini_models():126 · _groq_models():159 · _or_models():164

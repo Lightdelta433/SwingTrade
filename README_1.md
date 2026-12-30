@@ -1,4 +1,14 @@
-# Pulse — Market Dashboard (Streamlit) · v5.78 · Backtest Lab v3.3
+# Pulse — Market Dashboard (Streamlit) · v5.79 · Backtest Lab v3.4
+
+## Neu in v5.79 (Deutsch) — Dip: berührtes Limit zum Marktpreis kaufen
+
+- **Anlass:** TNGX am 30.12.2026, Limit 23,85 $, Tief 23,82 $, Order trotzdem nicht gefüllt (Alpaca füllt erst, wenn der Verkäuferpreis am Limit ist).
+- **Neu:** `dip_watch.py` schaut während der US-Sitzung alle 40 Sekunden (GitHub Action `dip-watch.yml`). Hat der Kurs das Limit berührt, ohne dass die
+  Order gefüllt wurde, wird zum Marktpreis gekauft, höchstens 1 % über dem Limit. Ist der Kurs weiter weg, bleibt die Limit-Order liegen.
+- **Test (10 Jahre):** Limit allein mit verpassten knappen Fällen 33 %/Jahr, knappe Fälle 0,3 % teurer gekauft 39,5 %/Jahr.
+- **Short Term → My account:** Die ersetzte Limit-Order steht nicht mehr zusätzlich als „Not bought“ in der Liste.
+- **Geprüft:** 1.240 zufällige Handelstage auf einem nachgebauten Konto mit Ausfällen (nie doppelt gekauft, nie über 1 %, nie auf Kredit).
+  Abschalten: Workflow „dip-watch“ auf GitHub deaktivieren.
 
 ## Neu in v5.78 (Deutsch) — Orders des verbundenen Alpaca-Kontos in einfachen Worten
 

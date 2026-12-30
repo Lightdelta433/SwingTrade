@@ -97,7 +97,8 @@ def follow(kind, sig, df, live=None):
         if low[e] > float(sig["lim"]):
             return dict(out, st=MISS, why="Fiyat limite inmedi") if df.index[e] != live else dict(out, why="Bugün henüz limite inmedi")
         if o[e] > float(sig["lim"]) and low[e] > float(sig["lim"]) * (1 - THIN):
-            note = "Limite ucu ucuna değdi, gerçek emir dolmayabilir"
+            note = "Limite ucu ucuna değdi: gerçek emir dolmayabilir" if sig["day"] < "2026-12-30" else \
+                "Limite ucu ucuna değdi: bot piyasadan alır, en çok %1 pahalıya"
         px = min(o[e], float(sig["lim"]))
         later = px - (float(sig["lim"]) - stop)                               # ab dem zweiten Tag: 4 × ATR unter dem echten Kaufkurs
         G = own.DipGen(df, B.dip_params(), "long", sig["sym"], None)

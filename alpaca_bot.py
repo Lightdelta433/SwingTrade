@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.2 · nur Paper (Spielgeld)
+ PULSE → ALPACA BOT  (alpaca_bot.py)  —  v1.4 · nur Paper (Spielgeld)
 ========================================================================
 Handelt zwei Strategien aus dem Backtest Lab automatisch auf einem
 Alpaca-Paper-Konto:
@@ -17,6 +17,7 @@ Ablauf: läuft an jedem Handelstag nach dem US-Schluss (GitHub Action
   2. Verkäufe beschließen  → Marktorder für die nächste Eröffnung
   3. Schutz-Stops prüfen   → liegen als GTC-Order bei Alpaca
   4. neue Käufe            → Orders für den nächsten Handelstag
+Während der Sitzung schaut dip_watch.py nach Dip-Limits, die berührt, aber nicht gefüllt wurden (Marktkauf bis 1 % darüber).
 
 Kein eigener Speicher: Positionen und Kassen werden bei jedem Lauf aus den
 Orders bei Alpaca neu berechnet (client_order_id = pulse_<Kasse>_<Art>_
@@ -50,7 +51,7 @@ from btlab import own                    # noqa: E402
 from btlab import strategies as stg      # noqa: E402
 from btlab import traders as trd         # noqa: E402
 
-BOT_VERSION = "1.3"
+BOT_VERSION = "1.4"
 PAPER = "https://paper-api.alpaca.markets/v2"
 DATA = "https://data.alpaca.markets/v2"
 NY = "America/New_York"
@@ -415,9 +416,10 @@ def ledger(orders):
             continue
         ks, kind, sig, sym = k
         p = pos.setdefault((ks, sig, sym), {"kasse": ks, "sig": sig, "sym": sym, "bq": 0.0, "bv": 0.0, "sq": 0.0, "sv": 0.0, "stop": None,
-                                            "lim": None, "buy": None, "guard": [], "sell": None})
+                                            "lim": None, "buy": None, "buys": [], "guard": [], "sell": None})
         if kind == "B":
-            p["buy"] = o
+            p["buy"] = o                                             # die letzte zählt; dip_watch.py kann eine zweite / dritte senden
+            p["buys"].append(o)
             p["lim"] = fnum(o.get("limit_price")) or None
             for q in o.get("legs") or []:
                 if fnum(q.get("stop_price")):
@@ -558,7 +560,7 @@ def protect(desk, p, day):
         live = [x for x in flat(o) if x["status"] in OPEN]
         if live and int(fnum(o["qty"])) == q and any(abs(fnum(x.get("stop_price")) - stop) < 0.0051 for x in flat(o)):
             return                                                   # liegt schon richtig
-    if not desk.cancel(p["guard"] + ([p["buy"]] if p["buy"] else [])):
+    if not desk.cancel(p["guard"] + p["buys"]):
         return
     body = {"symbol": p["sym"], "qty": str(q), "side": "sell", "time_in_force": "gtc",
             "client_order_id": cid(p["kasse"], "S", p["sig"], p["sym"], day.strftime("%y%m%d") + f"{len(p['guard'])}")}
@@ -611,7 +613,7 @@ def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, name
             if p["sell"] is not None and p["sell"]["status"] in OPEN:
                 continue                                             # Verkauf liegt schon für die Eröffnung bereit
             why = exit_due(ks, p, data[p["sym"]]) if p["sym"] in data else None
-            if why and desk.cancel(p["guard"] + ([p["buy"]] if p["buy"] else [])):
+            if why and desk.cancel(p["guard"] + p["buys"]):
                 n = sum(1 for o in orders if (parse(o) or ("", "", "", ""))[1:] == ("X", p["sig"], p["sym"]))
                 if desk.send("sell", {"symbol": p["sym"], "qty": str(int(round(p["qty"]))), "side": "sell", "type": "market",
                                       "time_in_force": "day", "client_order_id": cid(ks, "X", p["sig"], p["sym"], f"{day:%y%m%d}{n}")},

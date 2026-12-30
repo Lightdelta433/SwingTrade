@@ -1,0 +1,62 @@
+# Dip-Wächter (dip_watch.py): schaut während der US-Sitzung alle 40 Sekunden, ob eine Dip-Kauforder ihr Limit berührt hat, ohne gefüllt zu sein,
+# und kauft dann zum Marktpreis (höchstens 1 % über dem Limit); sonst bleibt die Limit-Order liegen. Nur Demo-Konten aus Pulse.
+# GitHub startet geplante Läufe oft Stunden zu spät: darum viele Termine. Es läuft immer nur eine Schicht, die nächste wartet dahinter;
+# ist die Schicht zu Ende und die Börse noch offen, startet der Job "next" selbst die nächste.
+# Pause: diesen Workflow auf GitHub abschalten ("Disable workflow") — dann gilt wieder nur das Limit vom Vorabend.
+name: dip-watch
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "5 9 * * 1-5"
+    - cron: "35 10 * * 1-5"
+    - cron: "50 11 * * 1-5"
+    - cron: "5 13 * * 1-5"
+    - cron: "20 14 * * 1-5"
+    - cron: "35 15 * * 1-5"
+    - cron: "50 16 * * 1-5"
+    - cron: "5 18 * * 1-5"
+    - cron: "20 19 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dip-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      again: ${{ steps.go.outputs.again }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -q "pandas>=2.0,<3" "numpy>=1.26,<2.3" "yfinance>=0.2.54" requests
+      - name: Watch the dip limit orders
+        id: go
+        env:
+          PULSE_STORE_REPO: ${{ secrets.PULSE_STORE_REPO }}
+          PULSE_STORE_TOKEN: ${{ secrets.PULSE_STORE_TOKEN }}
+          PULSE_STORE_BRANCH: ${{ secrets.PULSE_STORE_BRANCH }}
+          PULSE_STORE_DIR: ${{ secrets.PULSE_STORE_DIR }}
+          PULSE_VAULT_KEY: ${{ secrets.PULSE_VAULT_KEY }}
+        run: python users_bot.py watch
+
+  next:
+    needs: watch
+    if: needs.watch.outputs.again == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next shift
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run dip-watch.yml --repo "${{ github.repository }}" --ref main
