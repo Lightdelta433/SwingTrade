@@ -786,6 +786,12 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   years 52 / 45 / 49 / 17; `strength` ≈ 25 %/yr, −30 %, years 3 / 47 / 60 / −1. With every Binance perp it looked twice as good (≈ 50 %/yr):
   much of that came from shorting small coins Kraken does not list — always test on the venue's coin list. 2021 was −21 % (alt season hurts
   the shorts); chosen after > 300 variants with all years seen, so only the forward test counts.
+- Research notes (owner's ideas, 30 Dec 2026; nothing of this trades yet): **Bollinger opening** — daily BB 20 / 2 on BTC, ETH, SOL, XRP: upper band
+  rising and lower falling, close outside a band → that direction, exit on a close outside the opposite band, stop 2 ATR, risk 2 %, max 25 %: 2023–2026
+  ≈ 40 %/yr, −35 %, win rate 38 %, years 62 / 48 / 8 / 49; 0.83 correlated with Ichimoku; choosing settings year by year from the past gave only ≈ 10 %/yr;
+  4H candles and commodities (gold ≈ 13 %) do not work. **Short strangle before earnings** — real bid / ask (DoltHub, branch `btlab-options`), 26,700
+  events: loses on average; positive only with VIX ≥ 20, IV ≥ 60 %, ≥ 300 m$ daily volume, spread ≤ 20 % of the premium (199 trades, win rate 76 %);
+  past winners among stocks do not repeat (rank correlation 0). Without earnings, one-day selling loses at every VIX level.
 - Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
 
 ## OKX demo bot (`okx_bot.py`, v1.1 — owner, 28 Dec 2026)
