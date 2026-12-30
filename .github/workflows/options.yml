@@ -3,7 +3,7 @@ on:
   push:
     branches: [btlab-options-fetch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   okx:
     if: contains(github.event.head_commit.message, 'okx')
@@ -16,6 +16,18 @@ jobs:
       - run: pip install -q pandas requests && mkdir out && python okx.py
       - uses: actions/upload-artifact@v4
         with: {name: okx, path: out, retention-days: 3}
+  yahoo:
+    if: contains(github.event.head_commit.message, 'yahoo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -q "pandas<3" requests "yfinance>=0.2.54" && mkdir out && python yh.py
+      - env: {TOKEN: "${{ secrets.GITHUB_TOKEN }}", REPO: "${{ github.repository }}"}
+        run: bash push.sh btlab-commodities "Commodity candles and Cboe volatility indices"
   dolt:
     if: contains(github.event.head_commit.message, 'dolt')
     runs-on: ubuntu-latest
