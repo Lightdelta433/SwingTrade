@@ -1,0 +1,44 @@
+name: btlab-options
+on:
+  push:
+    branches: [btlab-options-fetch]
+permissions:
+  contents: read
+jobs:
+  okx:
+    if: contains(github.event.head_commit.message, 'okx')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -q pandas requests && mkdir out && python okx.py
+      - uses: actions/upload-artifact@v4
+        with: {name: okx, path: out, retention-days: 3}
+  dolt:
+    if: contains(github.event.head_commit.message, 'dolt')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -q pandas pyarrow pymysql numpy
+      - name: Room and dolt
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / /mnt
+          curl -sL https://github.com/dolthub/dolt/releases/latest/download/install.sh > /tmp/i.sh && sudo bash /tmp/i.sh && dolt version
+          dolt config --global --add user.name x && dolt config --global --add user.email x@x.x
+          sudo mkdir -p /mnt/d && sudo chown $USER /mnt/d
+      - name: Clone
+        run: |
+          D=/mnt/d; [ $(df --output=avail / | tail -1) -gt $(df --output=avail /mnt | tail -1) ] && D=$HOME/d && mkdir -p $D
+          echo "D=$D" >> $GITHUB_ENV; cd $D
+          for x in options earnings stocks; do time dolt clone --depth 1 post-no-preference/$x > /tmp/$x.log 2>&1 || (tail -5 /tmp/$x.log; time dolt clone post-no-preference/$x > /tmp/$x.log 2>&1 || tail -5 /tmp/$x.log); du -sh $x; done; df -h $D
+      - name: Work
+        run: mkdir -p out && python -u work.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: options, path: out, retention-days: 3}
