@@ -51,6 +51,14 @@
 - **Geprüft:** vier Jahre Tag für Tag gegen ein nachgebautes OKX-Konto, alle vergleichbaren Trades wie im Lab, keine doppelten Orders. Gegen das
   echte OKX-Demo-Konto noch nicht.
 
+## Neu: Tagebücher je Strategie v1.0 (Deutsch) — Kaufniveaus und Limit-Orders, auch nicht gefüllte
+
+- **`journal.py`** schreibt für jede Strategie ein eigenes Tagebuch: Dip, Breakout, Ichimoku, Donchian, Bollinger, Strong / Weak und Optionen vor
+  Quartalszahlen. Jedes Signal steht mit Kaufniveau, Stop, Stand und Ergebnis darin, auch wenn die Limit-Order nie gefüllt wurde.
+- **Breakout:** dazu jeden Abend die zehn Aktien, die ihrem Kaufniveau am nächsten sind. **Krypto:** die Niveaus für den heutigen Tagesschluss.
+- Läuft auf GitHub (Workflow `journal`, für Krypto `kraken-bot`), nur mit öffentlichen Kursen. Kein Konto, keine Stückzahlen, keine Orders.
+- **Geprüft:** 835 Dip- und 364 Breakout-Trades aus dem Lab ergeben im Tagebuch denselben Tag und denselben Kurs.
+
 ## Neu: Kraken-Papierkonten v1.3 und Backtest Lab v3.4 (Deutsch) — Bollinger, halb und halb mit Strong / Weak
 
 - **Neues Papierkonto** *Half Bollinger, half strong / weak*: 40.000 $ Spielgeld, Start 31.12.2026. Eine Hälfte handelt „Bollinger-Bänder öffnen sich"

@@ -148,17 +148,21 @@ Eigenes Demo-Konto verknüpfen: Plattformen, nur lesen, verschlüsselte Schlüss
 - L845 strateji payları: _wait_snap():846 · _usd():856 · _bot_line():867 · _orders_html():893 · plan_ui():908 · plan_panel():977
 - L992 bağlama penceresi: _form():993 · _other():1035 · body():1050 · launcher():1066
 
-## alpaca_bot.py — 790 Zeilen · BOT_VERSION 1.2
+## alpaca_bot.py — 812 Zeilen · BOT_VERSION 1.3
 Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
-- L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · signals():344 · exit_due():348 · fnum():371 · cid():378 · parse():382 · flat():389 · ledger():395 · splits():429 · equity():454 · last_close():465 · cents():470 · px_s():476 · Desk [class]:480 · targets():525 · protect():537 · run():558 · buy_dip():631 · buy_brk():655 · buy_shares():673 · load_cfg():698 · summary():703 · write_signals():718 · scan_only():731 · main():744
+- L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · _watch():347 · signals():356 · exit_due():362 · fnum():385 · cid():392 · parse():396 · flat():403 · ledger():409 · splits():443 · equity():468 · last_close():479 · cents():484 · px_s():490 · Desk [class]:494 · targets():539 · protect():551 · run():572 · buy_dip():645 · buy_brk():669 · buy_shares():687 · load_cfg():712 · summary():717 · public():732 · write_signals():740 · scan_only():753 · main():766
 
-## kraken_bot.py — 334 Zeilen · BOT_VERSION 1.3
+## kraken_bot.py — 340 Zeilen · BOT_VERSION 1.3
 Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
 - L1 Anfang: BotError [class]:68 · get():73 · candles():88 · funding():107 · Source [class]:116 · raw_trades():132 · account():151 · is_open():186 · report():190 · report_rank():213 · text():235 · load():266 · main():277
 
 ## kraken_rank.py — 219 Zeilen
 Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
 - L1 Anfang: _json():29 · contracts():46 · binance():57 · choose():74 · advance():90 · weights():110 · Book [class]:120 · read():163 · write():170 · build():175
+
+## journal.py — 590 Zeilen · JOURNAL_VERSION 1.0
+Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action)
+- L1 Anfang: r2():35 · pct():40 · tag():44 · dstr():48 · load():52 · now_txt():59 · stamp():63 · dump():73 · follow():80 · stocks():125 · yahoo():154 · band_levels():169 · crypto_levels():177 · tr():201 · crypto():210 · rank_rows():262 · dolt():287 · sql_sym():302 · chain():308 · black():317 · surface():325 · iv_at():338 · sell_plan():350 · buy_back():372 · sessions():387 · options():394 · _d():494 · _p():498 · _coins():502 · edits():525 · main():571
 
 ## okx_bot.py — 603 Zeilen · BOT_VERSION 1.2
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)

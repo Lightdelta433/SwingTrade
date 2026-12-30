@@ -308,7 +308,7 @@ def main(argv=None):
             print("  last choice:", max(state["days"]), "long", ", ".join(end["L"]), "· short", ", ".join(end["S"]))
             return 0
         reps = {k: report(cfg, data, fund, k) for k in RULES}
-        path = os.environ.get("RANK_STATE", "")
+        path, state = os.environ.get("RANK_STATE", ""), None
         try:                                                                  # fällt Binance aus, laufen die anderen Konten normal weiter
             state, live = KR.build(sys.modules[__name__], cfg["start2"], KR.read(path))
             reps.update({k: report_rank(cfg, data, fund, state, live, k) for k in RANK})
@@ -317,6 +317,12 @@ def main(argv=None):
         except Exception as ex:
             print(f"Strong / weak accounts not updated today: {type(ex).__name__}: {str(ex)[:200]}")
             reps.update({k: {"error": "data missing today, the next run catches up"} for k in RANK})
+        if path:                                                              # Tagebuch je Regel (journal.py), darf die Konten nie stören
+            try:
+                import journal
+                journal.crypto(sys.modules[__name__], data, cfg, state, os.path.join(os.path.dirname(path), "journal", "crypto.json"))
+            except Exception as ex:
+                print(f"Journal not written today: {type(ex).__name__}: {str(ex)[:200]}")
     except BotError as ex:
         print(f"Stopped: {ex}")
         return 1

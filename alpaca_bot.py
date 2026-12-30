@@ -50,7 +50,7 @@ from btlab import own                    # noqa: E402
 from btlab import strategies as stg      # noqa: E402
 from btlab import traders as trd         # noqa: E402
 
-BOT_VERSION = "1.2"
+BOT_VERSION = "1.3"
 PAPER = "https://paper-api.alpaca.markets/v2"
 DATA = "https://data.alpaca.markets/v2"
 NY = "America/New_York"
@@ -317,8 +317,9 @@ def dip_signals(data, day):
     return out
 
 
-def brk_signals(data, day):
-    """Bestätigte Ausbrüche dieses Abends → [{sym, px, stop, …}] in der Reihenfolge, in der das Lab das Geld vergibt."""
+def brk_signals(data, day, watch=None):
+    """Bestätigte Ausbrüche dieses Abends → [{sym, px, stop, …}] in der Reihenfolge, in der das Lab das Geld vergibt.
+    watch (Liste, nur fürs Tagebuch): Aktien mit fertiger Basis und ihrem Ausbruchsniveau, noch kein Signal."""
     P = brk_params()
     have = [s for s in sorted(data) if s not in ("SPY", "QQQ")]
     scan = trd.scan_ctx(data, have, None, P, data["QQQ"], liq=True, spy_df=data["SPY"])
@@ -329,6 +330,8 @@ def brk_signals(data, day):
             continue
         G = trd.TraderGen(df, "qm_breakout", P, "long", s, {"scan": scan})
         sg = G.at(G.n - 1)
+        if watch is not None:
+            _watch(G, s, watch)
         if not sg:
             continue
         px = float(G.c[-1])
@@ -337,12 +340,23 @@ def brk_signals(data, day):
             from btlab import sim as S
             mom, rv = S._rank_cv(G.c, G.v, G.n - 1, True)
             out.append({"sym": s, "ticker": s, "px": px, "stop": px - sd, "size": float(sg.get("size", 1.0)), "mom_63": mom,
-                        "rel_vol": rv, "why": sg["reason"]})
+                        "rel_vol": rv, "why": sg["reason"], "lvl": sg.get("lvl")})
     return mt.rank_day(out, "mom_vol")
 
 
+def _watch(G, s, watch):
+    try:                                                             # darf den Handel nie stören
+        z, c = G._set(G.n - 1), float(G.c[-1])
+        if z and z["lvl"] > c:
+            watch.append({"sym": s, "level": cents(z["lvl"], True), "close": cents(c), "away": round((float(z["lvl"]) / c - 1) * 100, 1)})
+    except Exception as ex:
+        print(f"Watch list: {type(ex).__name__}")
+
+
 def signals(data, day):
-    return {"dip": dip_signals(data, day), "brk": brk_signals(data, day)}
+    w = []
+    out = {"dip": dip_signals(data, day), "brk": brk_signals(data, day, w)}
+    return dict(out, watch=sorted(w, key=lambda x: x["away"])[:10])         # die 10, die ihrem Ausbruchsniveau am nächsten sind
 
 
 def exit_due(kasse, pos, df):
@@ -623,7 +637,7 @@ def run(api, cfg, log, now=None, dry=False, stop_buys=False, provider=None, name
                              "signals": len(sig[ks]), "waiting": len(wait)}
     if share is not None and not stop_buys:                          # 3. Käufe nach Anteilen: erst wenn alle Verkäufe feststehen
         buy_shares(desk, api, sig, day, todo, pos, acct, data, rep)
-    rep["dip"] = [{"sym": s["sym"], "limit": cents(s["lim"]), "stop": cents(s["lim"] - s["sd"])} for s in sig.get("dip", ())]
+    rep.update(public(sig))
     rep.update(sent=desk.n, errors=desk.err, rejected=desk.rej, dry=dry, stop_buys=stop_buys)
     return rep
 
@@ -715,13 +729,21 @@ def summary(rep):
                                 f"{rep['stocks']} stocks scanned"])
 
 
+def public(sig):
+    """Signale des Abends für die Tagebücher (journal.py): nur Aktie, Kaufniveau und Stop."""
+    return {"dip": [{"sym": s["sym"], "limit": cents(s["lim"]), "stop": cents(s["lim"] - s["sd"])} for s in sig.get("dip", ())],
+            "brk": [{"sym": s["sym"], "level": cents(s["lvl"], True) if s.get("lvl") else None, "close": cents(s["px"]), "stop": cents(s["stop"])}
+                    for s in sig.get("brk", ())],
+            "watch": list(sig.get("watch", ()))}
+
+
 def write_signals(rep, path):
-    """Dip-Signale des Abends für das Nachrichten-Tagebuch: nur Aktie, Limit, Stop — kein Kontostand, keine Stückzahl."""
+    """Signale des Abends für die Tagebücher: nur Aktie, Limit / Niveau, Stop — kein Kontostand, keine Stückzahl."""
     if not path or "skip" in rep or rep.get("dry"):
         return False
     try:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"day": rep["day"], "next": rep["next"], "dip": rep.get("dip", [])}, fh, separators=(",", ":"))
+            json.dump({"day": rep["day"], "next": rep["next"], **{k: rep.get(k, []) for k in ("dip", "brk", "watch")}}, fh, separators=(",", ":"))
         return True
     except Exception as ex:                                          # darf den Handel nie stören
         print(f"Signal file not written ({type(ex).__name__})")

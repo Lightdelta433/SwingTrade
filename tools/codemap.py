@@ -22,6 +22,7 @@ FILES = [
     ("alpaca_bot.py", "Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)"),
     ("kraken_bot.py", "Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)"),
     ("kraken_rank.py", "Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku"),
+    ("journal.py", "Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action)"),
     ("okx_bot.py", "OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)"),
     ("users_bot.py", "Bot für die Demo-Konten der Nutzer: Pläne lesen, Alpaca und OKX, Statusdateien (GitHub Action, nur Spielgeld)"),
     ("ai_help.py", "Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar"),

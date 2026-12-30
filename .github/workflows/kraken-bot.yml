@@ -61,6 +61,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add kraken_rank.json
+          [ -d journal ] && git add journal
           git diff --cached --quiet && exit 0
           git commit -q -m "Strong / weak: saved days"
           git push -q "https://x-access-token:${TOKEN}@github.com/${REPO}.git" bot-paper

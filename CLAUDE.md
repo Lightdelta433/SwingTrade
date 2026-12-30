@@ -771,6 +771,19 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Backtest günlüğü", tab
   "Haber notları" (Temiz / Şüpheli / Belirsiz). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
 
+## Strategy journals (`journal.py`, v1.0 — owner, 30 Dec 2026: "add the buy levels, also of limit orders that were not filled; separate journals")
+- One tab per strategy in the Sheet "Strateji günlükleri": every signal with its buy level and stop, state (Bekliyor / Dolmadı / Açık / Kapandı) and
+  result, computed from daily candles for each signal on its own — never the owner's account, quantities or money (public repo).
+- `alpaca_bot.public` writes `dip`, `brk` (level = base top) and `watch` (10 stocks closest below their level) into `dip/<day>.json` on `bot-signals`;
+  the bot's own signals are unchanged. `.github/workflows/journal.yml` (after every users-bot run + 2 crons) → `journal/stocks.json`, `journal/options.json`
+  there; `kraken_bot.py run` → `journal/crypto.json` on `bot-paper` (levels for today's close, trades since the start, one strong / weak row a day).
+- `follow()` uses the bots' stops and exits: 835 of 835 dip and 364 of 364 breakout lab trades give the same day and price.
+- Options: short call + put just outside the expected move, sold at the close before earnings, bought back at the close after (`OPT` = fixed rule, do not
+  tune while it runs). DoltHub SQL API, ≈ 45 s per symbol; quotes of a day arrive the next day. VIX < 20 → row stays with `rule` false. Checked against the
+  research trades NVDA 17 Nov and DELL 24 Nov 2026.
+- `upd` = when a row last changed. `python journal.py edits FOLDER HAVE SINCE` prints the `applyEdits` steps; the scheduled Claude task "Dip haber notları"
+  sends them and fills the dip news columns M–R. Newest row on top, so never sort the tabs or change column order without changing `TABS`.
+
 ## Kraken paper accounts (`kraken_bot.py`, v1.3 — owner, 28 / 30 Dec 2026)
 - Three separate accounts (`RULES`): `cloud_bo` alone, `donch_atr` alone, `trend_duo` (owner: test them apart, not only merged); each risk 2 %,
   max 25 %, gross 100 %, 40,000 $, on Kraken perpetual candles (`PF_XBTUSD` …), run by
