@@ -852,5 +852,5 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - Coins, Kraken list / prices / funding, 2023–2026, top 20 by volume, long + short, set A, k = 1, new 20-day high / low, stop under the cluster,
   exit EMA21, 8 positions ≤ 20 %, risk 1.5 %: 48.8 % / −33 %, WR 39 %, years 90 / 57 / −15 / 93; without the cluster condition 19.4 %.
   16 neighbours: median 47 %, lowest 30 %. Random entry days: median 5 %, 95th percentile 24 %. Bollinger adds nothing here (47.3 %).
-  Picking settings on 2019–2022 gives only ≈ 14 % a year in 2023–2026 (all 576 settings of the top 20), so expect far less than 48.8 %.
+  Picking settings on 2019–2022 gives only ≈ 14 % a year in 2023–2026 (Binance prices, top 20; same as the mean of all 2,304 settings), so expect far less than 48.8 %.
 - Daily correlation with the running Kraken accounts: 0.5–0.6 with Ichimoku / Donchian / Bollinger, 0.16 with strong / weak.
