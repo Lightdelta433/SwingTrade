@@ -841,3 +841,16 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   threads, caches, hooks) must be written as `NAME = globals().get("NAME", default)` so a reload keeps it — a plain
   `NAME = {}` would wipe the store or start a second monitor (double trades). Since v5.21 macro and econ are reloaded
   too (their `_LOCK` / `_ST` use `globals().get`; macro before econ). broker / worker are not reloaded (own hooks).
+
+## Research note: tight EMA cluster (owner's idea from an X post on $BE, 30 Dec 2026) — tested, NOT built in
+- Rule: EMAs 9 / 21 / 50 (set B: also 200) within k × ATR14 on the days before, close breaks out (new N-day high or cross), entry next open,
+  stop under the cluster (or 2 × ATR), exit on a close beyond EMA21 (or EMA50). Second pass: Bollinger width in the lowest 40 % of 120 days.
+- Commodities (22 futures), metals, FX / bond / index futures, 24 ETFs, 2002–2026: 0–2 % a year, no setting near 25 %.
+- US stocks: only the version with ALL FOUR EMAs incl. 200 within 0.5 ATR + RS ≥ 70th percentile works: 23.5 % / −55 % alone, 28.9 % / −44 %
+  with narrow Bollinger (339 trades 2016–2026, WR 35 %) — but 17.5 % / −32 % without one single trade (FCEL 2020, +694 %), ≈ 0 without the best
+  10; walk-forward 11–15 %. Delisted stocks are missing. Do not present it as a 25 % strategy.
+- Coins, Kraken list / prices / funding, 2023–2026, top 20 by volume, long + short, set A, k = 1, new 20-day high / low, stop under the cluster,
+  exit EMA21, 8 positions ≤ 20 %, risk 1.5 %: 48.8 % / −33 %, WR 39 %, years 90 / 57 / −15 / 93; without the cluster condition 19.4 %.
+  16 neighbours: median 47 %, lowest 30 %. Random entry days: median 5 %, 95th percentile 24 %. Bollinger adds nothing here (47.3 %).
+  Picking settings on 2019–2022 gives only ≈ 14 % a year in 2023–2026 (all 576 settings of the top 20), so expect far less than 48.8 %.
+- Daily correlation with the running Kraken accounts: 0.5–0.6 with Ichimoku / Donchian / Bollinger, 0.16 with strong / weak.
