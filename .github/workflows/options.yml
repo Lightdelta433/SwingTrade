@@ -53,3 +53,12 @@ jobs:
         run: mkdir -p out && python -u work.py
       - env: {TOKEN: "${{ secrets.GITHUB_TOKEN }}", REPO: "${{ github.repository }}"}
         run: ls -la out && bash push.sh btlab-options "Option chains around earnings (DoltHub post-no-preference)"
+  probe:
+    if: contains(github.event.head_commit.message, 'probe')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -q requests && python probe.py
