@@ -152,9 +152,13 @@ Eigenes Demo-Konto verknüpfen: Plattformen, nur lesen, verschlüsselte Schlüss
 Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
 - L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · signals():344 · exit_due():348 · fnum():371 · cid():378 · parse():382 · flat():389 · ledger():395 · splits():429 · equity():454 · last_close():465 · cents():470 · px_s():476 · Desk [class]:480 · targets():525 · protect():537 · run():558 · buy_dip():631 · buy_brk():655 · buy_shares():673 · load_cfg():698 · summary():703 · write_signals():718 · scan_only():731 · main():744
 
-## kraken_bot.py — 275 Zeilen · BOT_VERSION 1.1
+## kraken_bot.py — 331 Zeilen · BOT_VERSION 1.2
 Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
-- L1 Anfang: BotError [class]:57 · get():62 · candles():77 · funding():96 · Source [class]:105 · raw_trades():121 · account():140 · is_open():174 · report():178 · text():201 · load():225 · main():236
+- L1 Anfang: BotError [class]:65 · get():70 · candles():85 · funding():104 · Source [class]:113 · raw_trades():129 · account():148 · is_open():183 · report():187 · report_rank():210 · text():232 · load():263 · main():274
+
+## kraken_rank.py — 219 Zeilen
+Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
+- L1 Anfang: _json():29 · contracts():46 · binance():57 · choose():74 · advance():90 · weights():110 · Book [class]:120 · read():163 · write():170 · build():175
 
 ## okx_bot.py — 603 Zeilen · BOT_VERSION 1.2
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)

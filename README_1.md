@@ -51,6 +51,14 @@
 - **Geprüft:** vier Jahre Tag für Tag gegen ein nachgebautes OKX-Konto, alle vergleichbaren Trades wie im Lab, keine doppelten Orders. Gegen das
   echte OKX-Demo-Konto noch nicht.
 
+## Neu: Kraken-Papierkonten v1.2 (Deutsch) — zweite Krypto-Regel, halb und halb mit Ichimoku
+
+- **Zwei neue Konten** mit je 40.000 $ Spielgeld, Start 31.12.2026: *Half Ichimoku, half strong / weak* (ein gemeinsames Konto) und *Strong / weak only*.
+  Die drei bisherigen Konten laufen unverändert weiter.
+- **Regel (`kraken_rank.py`):** jeden Tag die 20 meistgehandelten Coins nach der Nähe zum 30-, 60- und 90-Tage-Hoch ordnen, die 4 stärksten long,
+  die 4 schwächsten short, jede Auswahl 7 Tage. Kein Hebel, kein Stop.
+- Fertige Tage liegen im Branch `bot-paper` (`kraken_rank.json`). Weiterhin kein Konto, kein Schlüssel, keine Orders.
+
 ## Neu: Kraken-Papierkonten v1.1 (Deutsch) — Ichimoku, Donchian und beide zusammen, getrennt getestet
 
 - **`kraken_bot.py`** führt drei getrennte Konten mit je 40.000 $ Spielgeld auf den Kursen der Kraken-Perpetuals (BTC, ETH, SOL, XRP): nur Ichimoku,

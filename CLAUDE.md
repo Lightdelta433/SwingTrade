@@ -768,7 +768,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Backtest günlüğü", tab
   "Haber notları" (Temiz / Şüpheli / Belirsiz). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
 
-## Kraken paper accounts (`kraken_bot.py`, v1.1 — owner, 28 Dec 2026)
+## Kraken paper accounts (`kraken_bot.py`, v1.2 — owner, 28 / 30 Dec 2026)
 - Three separate accounts (`RULES`): `cloud_bo` alone, `donch_atr` alone, `trend_duo` (owner: test them apart, not only merged); each risk 2 %,
   max 25 %, gross 100 %, 40,000 $, on Kraken perpetual candles (`PF_XBTUSD` …), run by
   `.github/workflows/kraken-bot.yml` daily after 00:00 UTC. Public data only: no account, no key, sends no orders anywhere.
@@ -776,6 +776,13 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   the rule, the start or the capital rewrites the whole forward test — do not do it while the test runs.
 - `raw_trades` taps `metrics.side_returns` inside `sim.run` to get the lab's own trades; `account` = `risk_returns` + funding (equal to the lab to
   1e-15 without funding). `YEARS` must be a value of `config.YEARS`.
+- v1.2 (owner, 30 Dec 2026): two more accounts (`RANK`), own start `start2` (2026-12-31), the first three untouched: `strength` = strong / weak
+  alone, `half` = ONE account, half Ichimoku, half strong / weak (`account(..., share, extra=Book)`: common equity, each new position sized from it).
+  Rule in `kraken_rank.py`: top 20 by 30-day Binance spot volume among coins with a Kraken perp (≥ 90 days old), sum of ranks of close ÷ 30- / 60- /
+  90-day high, 4 best long, 4 worst short, seven daily tranches, no stop, costs 0.15 % per side, funding. Finished days (choice, Kraken closes,
+  funding) are frozen in `kraken_rank.json` on branch `bot-paper` — never edit or delete it while the test runs. Binance down → only these two
+  accounts wait, the next run catches up. Research 2023–2026: `half` ≈ 51 %/yr, largest drop −16 %; `strength` ≈ 47 %/yr, −22 %; 2021 was −21 %
+  (alt season hurts the shorts); chosen after > 300 variants with all years seen, so only the forward test counts.
 - Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
 
 ## OKX demo bot (`okx_bot.py`, v1.1 — owner, 28 Dec 2026)

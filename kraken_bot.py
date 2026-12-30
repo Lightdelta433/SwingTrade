@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.1 · nur Papierkonto
+ PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.2 · nur Papierkonto
 ========================================================================
 Drei getrennte Papierkonten auf den Kursen der Kraken-Perpetuals (BTC,
 ETH, SOL, XRP, long und short, höchstens 100 % investiert, kein Hebel):
@@ -10,6 +10,12 @@ ETH, SOL, XRP, long und short, höchstens 100 % investiert, kein Hebel):
   duo       beide in einem Konto, je zur Hälfte (Lab: trend_duo)
 
 So zeigt sich, ob jede Regel für sich trägt und ob das Zusammenlegen hilft.
+
+Seit v1.2 dazu zwei Konten mit der zweiten Krypto-Regel (kraken_rank.py),
+eigener Start "start2" in kraken_bot.json:
+
+  strength  nur Strong / Weak (4 stärkste Coins long, 4 schwächste short)
+  half      ein Konto: zur Hälfte Ichimoku, zur Hälfte Strong / Weak
 
 Kraken hat für EU-Kunden kein festes Übungskonto. Deshalb rechnet der Bot
 sein Papierkonto selbst: bei jedem Lauf vom festen Startdatum an neu, aus
@@ -35,11 +41,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import kraken_rank as KR                # noqa: E402
 from btlab import config as C            # noqa: E402
 from btlab import metrics as mt          # noqa: E402
 from btlab import sim as S               # noqa: E402
 
-BOT_VERSION = "1.1"
+BOT_VERSION = "1.2"
 API = "https://futures.kraken.com"
 COINS = {"BTC-USD": "PF_XBTUSD", "ETH-USD": "PF_ETHUSD", "SOL-USD": "PF_SOLUSD", "XRP-USD": "PF_XRPUSD"}
 SIZING = dict(model="risk", risk_pct=2.0, max_pos=25.0, max_gross=100.0)      # wie im Lab: 2 % Risiko, höchstens 25 % je Position
@@ -50,6 +57,7 @@ RULES = {                               # dieselben Einstellungen, die trend_duo
                  dict(trail="channel", ch_n=20)),
     "duo": ("Both together", "trend_duo", {}, {}),
 }
+RANK = {"strength": ("Strong / weak only", 1.0), "half": ("Half Ichimoku, half strong / weak", 0.5)}      # Anteil von Strong / Weak
 YEARS = 2                               # Vorlauf der Simulation, damit laufende Bewegungen erkannt werden
 WARM = 470                              # Tage Anlauf für Durchschnitte und Wolke
 
@@ -137,9 +145,10 @@ def raw_trades(data, rule="duo"):
     return got["trades"], got["sz"]
 
 
-def account(trades, days, sz, fund=None):
-    """Tagesweises Konto wie metrics.risk_returns (Modell "risk"), dazu Funding → (Kontostand, offene Positionen, Trades, Funding)."""
-    risk, mx, gross = (float(sz[k]) / 100.0 for k in ("risk_pct", "max_pos", "max_gross"))
+def account(trades, days, sz, fund=None, share=1.0, extra=None):
+    """Tagesweises Konto wie metrics.risk_returns (Modell "risk"), dazu Funding → (Kontostand, offene Positionen, Trades, Funding).
+    share: Anteil dieser Regel am Konto; extra: zweite Regel im selben Konto (kraken_rank.Book)."""
+    risk, mx, gross = (float(sz[k]) / 100.0 * share for k in ("risk_pct", "max_pos", "max_gross"))
     by = {}
     for t in trades:
         by.setdefault(t["_entry_ts"], []).append(t)
@@ -152,7 +161,7 @@ def account(trades, days, sz, fund=None):
             if w > 1e-6:
                 op.append({"t": t, "w": w, "cap": w * eq, "val": w * eq, "lab": w * eq, "path": mt._unit_path(t), "pl": 0.0, "fund": 0.0})
                 book.append(op[-1])
-        pnl = 0.0
+        pnl = extra.step(d, eq) if extra is not None else 0.0
         for o in op:
             t, r = o["t"], o["path"].get(d, 0.0)
             x = o["cap"] * r
@@ -198,20 +207,49 @@ def report(cfg, data, fund, rule="duo"):
             "won": sum(o["pl"] > 0 for o in done), "funding": paid * cap}
 
 
+def report_rank(cfg, data, fund, state, live, rule):
+    """Konto mit der Strong/Weak-Regel, allein oder zur Hälfte mit Ichimoku."""
+    start, cap, share = pd.Timestamp(cfg["start2"]), float(cfg["capital"]), RANK[rule][1]
+    days = [d for d in data["BTC-USD"].index if d >= start]
+    if not days:
+        return {"wait": str(start.date())}
+    trades, sz = raw_trades(data, "ichimoku")
+    mine = [t for t in trades if t["_entry_ts"] >= start] if share < 1 else []
+    bk = KR.Book(state, share, live)
+    eq, op, book, paid = account(mine, days, sz, fund, 1.0 - share, bk)
+    e = np.r_[1.0, eq.to_numpy()]
+    rows = [{"coin": o["t"]["ticker"].split("-")[0], "side": o["t"]["side"], "rule": "Ichimoku", "since": str(o["t"]["_entry_ts"].date()),
+             "entry": o["t"]["entry_price"], "last": float(data[o["t"]["ticker"]]["Close"].iloc[-1]), "money": o["val"] * cap, "pl": o["pl"] * cap}
+            for o in op]
+    rows += [{"coin": c, "side": o["side"], "rule": "Strong / weak", "since": o["since"], "entry": o["entry"], "last": o.get("last") or o["entry"],
+              "money": abs(bk.val.get(c, 0.0)) * cap, "pl": o["pl"] * cap} for c, o in sorted(bk.pos.items(), key=lambda x: x[1]["side"])]
+    done = [o["pl"] for o in book if not is_open(o["t"])] + [o["pl"] for o in bk.done]
+    return {"day": str(days[-1].date()), "start": str(start.date()), "capital": cap, "equity": float(eq.iloc[-1]) * cap,
+            "dd": float((e / np.maximum.accumulate(e)).min() - 1.0) * 100.0, "open": rows, "closed": len(done), "won": sum(x > 0 for x in done),
+            "funding": (paid + bk.paid) * cap, "curve": eq}
+
+
 def text(reps):
     """Bericht: Vergleich der Konten, darunter die offenen Positionen je Konto."""
     first = next(iter(reps.values()))
     if "wait" in first:
         return f"The paper accounts start on {first['wait']} (UTC) — nothing to report yet."
     px = (lambda x: f"{x:,.0f}" if x >= 1000 else f"{x:,.2f}" if x >= 10 else f"{x:,.4f}")
-    out = [f"**{first['day']}** · paper accounts since {first['start']}, {first['capital']:,.0f} $ each · Kraken prices, no real orders",
+    out = [f"**{first['day']}** · paper accounts, {first['capital']:,.0f} $ each · Kraken prices, no real orders",
            "",
-           "| Account | Money | Change | Largest drop | Closed trades | Winners | Open | Funding |", "|---|---|---|---|---|---|---|---|"]
+           "| Account | Since | Money | Change | Largest drop | Closed trades | Winners | Open | Funding |",
+           "|---|---|---|---|---|---|---|---|---|"]
+    names = {k: v[0] for k, v in (RULES | RANK).items()}
     for k, r in reps.items():
-        out.append(f"| {RULES[k][0]} | {r['equity']:,.0f} $ | {(r['equity'] / r['capital'] - 1) * 100:+.1f} % | {r['dd']:.1f} % | "
+        if "wait" in r or "error" in r:
+            out.append(f"| {names[k]} | {r.get('wait') or r['error']} | – | – | – | – | – | – | – |")
+            continue
+        out.append(f"| {names[k]} | {r['start']} | {r['equity']:,.0f} $ | {(r['equity'] / r['capital'] - 1) * 100:+.1f} % | {r['dd']:.1f} % | "
                    f"{r['closed']} | {r['won']} | {len(r['open'])} | {r['funding']:+,.0f} $ |")
     for k, r in reps.items():
-        out += ["", f"**{RULES[k][0]} — open positions**", ""]
+        if "open" not in r:
+            continue
+        out += ["", f"**{names[k]} — open positions**", ""]
         if not r["open"]:
             out.append("None — waiting for the next signal.")
             continue
@@ -256,8 +294,26 @@ def main(argv=None):
                 r = report(dict(cfg, start=str(back.date())), data, fund, k)
                 print(f"  {RULES[k][0]}: since {r['start']} {(r['equity'] / r['capital'] - 1) * 100:+.1f} %, largest drop {r['dd']:.1f} %, "
                       f"{r['closed']} closed trades, {len(r['open'])} open, funding {r['funding']:+,.0f} $")
+            state, live = KR.build(sys.modules[__name__], str(back.date()), {"days": {}})
+            for k in RANK:
+                r = report_rank(dict(cfg, start2=str(back.date())), data, fund, state, live, k)
+                print(f"  {RANK[k][0]}: since {r['start']} {(r['equity'] / r['capital'] - 1) * 100:+.1f} %, largest drop {r['dd']:.1f} %, "
+                      f"{r['closed']} closed trades, {r['won']} won, {len(r['open'])} open, funding {r['funding']:+,.0f} $")
+                m = r["curve"].resample("ME").last()
+                print("    by month:", ((m / m.shift(1).fillna(1.0) - 1) * 100).round(1).tolist())
+            end = state["days"][max(state["days"])]
+            print("  last choice:", max(state["days"]), "long", ", ".join(end["L"]), "· short", ", ".join(end["S"]))
             return 0
         reps = {k: report(cfg, data, fund, k) for k in RULES}
+        path = os.environ.get("RANK_STATE", "")
+        try:                                                                  # fällt Binance aus, laufen die anderen Konten normal weiter
+            state, live = KR.build(sys.modules[__name__], cfg["start2"], KR.read(path))
+            reps.update({k: report_rank(cfg, data, fund, state, live, k) for k in RANK})
+            if path:
+                KR.write(state, path)
+        except Exception as ex:
+            print(f"Strong / weak accounts not updated today: {type(ex).__name__}: {str(ex)[:200]}")
+            reps.update({k: {"error": "data missing today, the next run catches up"} for k in RANK})
     except BotError as ex:
         print(f"Stopped: {ex}")
         return 1

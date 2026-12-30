@@ -1,4 +1,4 @@
-# Pulse → Kraken-Papierkonto: Ichimoku + Donchian auf BTC, ETH, SOL, XRP (kraken_bot.py). Nur öffentliche Kraken-Daten, kein Konto,
+# Pulse → Kraken-Papierkonten: Ichimoku + Donchian auf BTC, ETH, SOL, XRP und Strong / Weak auf den Top 20 (kraken_bot.py, kraken_rank.py). Nur öffentliche Kraken-Daten, kein Konto,
 # kein Schlüssel, keine Orders. Die Tageskerze schließt um 00:00 UTC; der zweite Lauf ist Reserve.
 # Ergebnis: Seite des Laufs unter "Summary".
 name: kraken-bot
@@ -16,7 +16,7 @@ on:
     - cron: "42 6 * * *"
 
 permissions:
-  contents: read
+  contents: write            # nur für den Branch "bot-paper" (Tagesauswahl von Strong / Weak)
 
 concurrency:
   group: kraken-bot
@@ -28,6 +28,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Load the saved days
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          rc=0; git ls-remote --exit-code --heads "$URL" bot-paper > /dev/null || rc=$?
+          if [ $rc -eq 0 ]; then git clone -q --depth 1 -b bot-paper "$URL" "$RUNNER_TEMP/out"
+          elif [ $rc -eq 2 ]; then git init -q "$RUNNER_TEMP/out"; git -C "$RUNNER_TEMP/out" checkout -q -b bot-paper
+          else exit 1; fi
+          git -C "$RUNNER_TEMP/out" remote remove origin 2>/dev/null || true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -36,4 +49,18 @@ jobs:
       - name: Bot
         env:
           MODE: ${{ inputs.mode || 'run' }}
-        run: python kraken_bot.py "$MODE"
+        run: RANK_STATE="$RUNNER_TEMP/out/kraken_rank.json" python kraken_bot.py "$MODE"
+      - name: Save the days
+        if: (inputs.mode || 'run') == 'run'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          [ -f kraken_rank.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kraken_rank.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Strong / weak: saved days"
+          git push -q "https://x-access-token:${TOKEN}@github.com/${REPO}.git" bot-paper
