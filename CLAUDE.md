@@ -864,3 +864,18 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   16 neighbours: median 47 %, lowest 30 %. Random entry days: median 5 %, 95th percentile 24 %. Bollinger adds nothing here (47.3 %).
   Picking settings on 2019–2022 gives only ≈ 14 % a year in 2023–2026 (Binance prices, top 20; same as the mean of all 2,304 settings), so expect far less than 48.8 %.
 - Daily correlation with the running Kraken accounts: 0.5–0.6 with Ichimoku / Donchian / Bollinger, 0.16 with strong / weak.
+
+## Research note: Bollinger on commodities with leverage (owner's question, 30 Dec 2026) — tested, NOT built in
+- Bands opening + close outside (`bb_open` rule) on 17 futures and 16 ETFs with carry (^IRX): win rate 12–44 %, profit factor mostly < 1 in at least one of
+  2002–14 / 2015–22 / 2023–26. Only gold looks good lately (2023–26 16.9 %/−18 %, PF 2.72, 17 trades) but made 0 % with −56 % over 2002–2026;
+  3× = −4.9 %/yr, −96 %. Leverage does not repair a profit factor near 1.
+- **Metals, back into the band in trend direction** works: BB 20 / 2, close back inside the lower band above EMA200 → long (mirrored short), next open,
+  sell on a close beyond the middle band, stop 2 ATR. Gold, silver, platinum, palladium, copper futures 2002–2026: 411 trades (16 a year, 9 days),
+  WR 65 %, PF 1.74, Sharpe 0.76; per period PF 1.50 / 1.93 / 2.23. Risk 1 % per trade 3.9 %/−8 %, 3 % 11.4 %/−23 %, 5 % 18.5 %/−36 %
+  (since 2017 25.6 %/−25 %, no losing year; positions 1.5× on average, up to 2.5×, all together up to 7.7×). Worst year 2012 (−4 % per 1 % risk).
+- Checks: 0 of 150 look-ahead differences; 40 neighbour settings nearly all positive (BB length 10 not); one day late PF 1.7–1.9; random entries on the same side
+  of the trend: Sharpe median 0.20, none of 300 better; settings chosen on 2002–2022 only: 2023–26 PF 2.3, WR 69 %. But the SAME rule fails in energy,
+  grains / softs, FX, bonds, indices and coins, and it came out of ≈ 3,000 tested variants — treat the numbers as optimistic.
+- Venues: Kraken lists only gold, silver, copper (Jul / Aug 2026) → 1.6 %/yr per 1 % risk, too weak without platinum / palladium. Alpaca has GLD, SLV, PPLT, PALL,
+  CPER: long + short, risk 4 %, total ≤ 2×: 11.9 %/−22 % since mid-2012, 18.9 %/−14 % in 2023–26 (9 / 27 / 26 / 16). Correlation with Dip 0.03 and with the
+  coin accounts ≈ 0. On top of Dip in the same account (metals risk 2 %, ≤ 1×): 49 %/−26 % instead of 40 %/−29 % (2017–2026).
