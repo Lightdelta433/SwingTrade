@@ -7,6 +7,7 @@ genau den Anteilen, die im gespeicherten Plan stehen. Läuft als GitHub Action (
 
   python users_bot.py alpaca    Dip und Breakout        (Regeln und Orders: alpaca_bot.py)
   python users_bot.py okx       Ichimoku und Donchian   (Regeln und Orders: okx_bot.py)
+  python users_bot.py orders    nur nachsehen: wie viele Alpaca-Kauforders der letzten Abende gefüllt sind (keine Orders, nur Anzahlen)
 
   * Kurse und Signale werden einmal gerechnet und für alle Konten benutzt.
   * Gelesen wird pulse/brokers.json im privaten Datenspeicher; geschrieben wird NUR pulse/bot_status_<Plattform>.json (die App liest
@@ -201,6 +202,34 @@ def run_alpaca(accs, old, say, now=None, provider=None, api_of=None):
     return res
 
 
+def order_counts(accs, say, api_of=None):
+    """Kontrolle ohne Handel: Kauforders des Bots je Signaltag, über alle Konten zusammen — nur Anzahlen (öffentliches Protokoll)."""
+    import alpaca_bot as B
+    api_of = api_of or (lambda c: B.Alpaca(c["key"], c["secret"]))
+    n, lost = {}, 0
+    for _, _, c, _ in accs:
+        try:
+            rows = api_of(c).orders()
+        except Exception:
+            lost += 1
+            continue
+        for o in rows:
+            k = B.parse(o)
+            if not k or k[1] != "B":
+                continue
+            st, q = str(o.get("status")), B.fnum(o.get("filled_qty"))
+            what = "bought" if st == "filled" else "partly bought" if q > 0 else "waiting" if st in B.OPEN else \
+                "refused" if st == "rejected" else "not bought"
+            d = n.setdefault((k[2], k[0]), {})
+            d[what] = d.get(what, 0) + 1
+    for (day, ks), d in sorted(n.items())[-8:]:
+        say(f"{day} {B.NAMES[ks]}: {sum(d.values())} buy orders · " + " · ".join(f"{v} {w}" for w, v in sorted(d.items())))
+    if not n:
+        say("No buy orders of the bot found")
+    if lost:
+        say(f"{lost} account(s) did not answer")
+
+
 # ================================================================ OKX
 def run_okx(accs, old, say, now=None, want=None, api_of=None):
     import okx_bot as O
@@ -255,6 +284,8 @@ def run_okx(accs, old, say, now=None, want=None, api_of=None):
 # ================================================================ Aufruf
 def main(argv=None):
     pid = ((argv or sys.argv[1:]) or [""])[0]
+    look = pid == "orders"
+    pid = "alpaca" if look else pid
     if pid not in cx.STATUS:
         sys.exit(__doc__)
     out = []
@@ -272,6 +303,9 @@ def main(argv=None):
             if not bk.kv_loaded(cx.KV):
                 say("The data store did not answer — nothing was done. Check PULSE_STORE_REPO and PULSE_STORE_TOKEN.")
                 return 1
+            if look:
+                order_counts(accs, say)
+                return 0
             if pid == "okx" and accs and os.environ.get("OKX_WAIT", "").strip() == "1":
                 import okx_bot as O
                 left = O.wait_night(datetime.now(timezone.utc))

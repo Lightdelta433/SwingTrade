@@ -168,9 +168,9 @@ Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)
 - L1 Anfang: BotError [class]:77 · OkxError [class]:81 · sign():89 · Okx [class]:94 · num():140 · contracts():147 · prepare():163 · money():183 · settle():197 · positions():209 · stops():219 · fmt():236 · Desk [class]:244 · lab():328 · stop_now():361 · run():375 · enter():454 · probe():480 · keys():509 · wait_night():515 · today_data():524 · show():534 · main():543
 
-## users_bot.py — 305 Zeilen · USERS_BOT_VERSION 5.78
+## users_bot.py — 339 Zeilen · USERS_BOT_VERSION 5.78
 Bot für die Demo-Konten der Nutzer: Pläne lesen, Alpaca und OKX, Statusdateien (GitHub Action, nur Spielgeld)
-- L1 Anfang: configure():45 · read_state():54 · write_state():65 · done():76 · account_ids():85 · why():104 · run_alpaca():120 · run_okx():205 · main():256
+- L1 Anfang: configure():46 · read_state():55 · write_state():66 · done():77 · account_ids():86 · why():105 · run_alpaca():121 · order_counts():205 · run_okx():234 · main():285
 
 ## ai_help.py — 471 Zeilen · AI_VERSION 5.78
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar

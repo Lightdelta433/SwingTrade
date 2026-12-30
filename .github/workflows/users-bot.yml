@@ -8,6 +8,12 @@ name: users-bot
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = trade as usual · orders = only count the bot's Alpaca buy orders, no trading"
+        type: choice
+        options: [run, orders]
+        default: run
   schedule:
     - cron: "20 17 * * *"
     - cron: "20 19 * * *"
@@ -46,7 +52,7 @@ jobs:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           SIGNAL_FILE: signals.json
-        run: python users_bot.py alpaca
+        run: python users_bot.py ${{ inputs.mode == 'orders' && 'orders' || 'alpaca' }}
       - name: Hand over the signals
         id: hand
         if: always()
@@ -82,6 +88,7 @@ jobs:
           git push -q "$URL" bot-signals
 
   crypto:
+    if: inputs.mode != 'orders'
     runs-on: ubuntu-latest
     timeout-minutes: 355
     concurrency:
