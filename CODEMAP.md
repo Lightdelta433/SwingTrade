@@ -152,9 +152,9 @@ Eigenes Demo-Konto verknüpfen: Plattformen, nur lesen, verschlüsselte Schlüss
 Alpaca-Paper-Bot: Dip + Breakout (GitHub Action, ohne Server)
 - L1 Anfang: BotError [class]:70 · dip_params():74 · brk_params():78 · Alpaca [class]:83 · session():203 · universe():217 · yahoo_prices():233 · load_prices():267 · check_prices():292 · dip_signals():304 · brk_signals():320 · signals():344 · exit_due():348 · fnum():371 · cid():378 · parse():382 · flat():389 · ledger():395 · splits():429 · equity():454 · last_close():465 · cents():470 · px_s():476 · Desk [class]:480 · targets():525 · protect():537 · run():558 · buy_dip():631 · buy_brk():655 · buy_shares():673 · load_cfg():698 · summary():703 · write_signals():718 · scan_only():731 · main():744
 
-## kraken_bot.py — 331 Zeilen · BOT_VERSION 1.2
+## kraken_bot.py — 334 Zeilen · BOT_VERSION 1.3
 Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
-- L1 Anfang: BotError [class]:65 · get():70 · candles():85 · funding():104 · Source [class]:113 · raw_trades():129 · account():148 · is_open():183 · report():187 · report_rank():210 · text():232 · load():263 · main():274
+- L1 Anfang: BotError [class]:68 · get():73 · candles():88 · funding():107 · Source [class]:116 · raw_trades():132 · account():151 · is_open():186 · report():190 · report_rank():213 · text():235 · load():266 · main():277
 
 ## kraken_rank.py — 219 Zeilen
 Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
@@ -178,22 +178,22 @@ Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrz
 - L320 sözlük: glossary():400
 - L411 ana giriş: _norm_hist():412 · ask():427
 
-## backtest_app.py — 1.100 Zeilen
+## backtest_app.py — 1.105 Zeilen
 Backtest Lab — eigene Streamlit-App (Oberfläche); Rechnen in btlab/
 - L1 Anfang: _btlab_hot_reload():30
 - L134 Speicher, Daten, Zugang: _secret():135 · get_store():145 · _store_for():152 · _pending_local():159 · local_copy_box():170 · _price_box():191 · _boxed():200 · CachedYahoo [class]:231 · get_source():243 · _intraday():250 · CachedIntraday [class]:255 · _earn_dates():279 · _earn_src():285 · CachedEarnings [class]:289 · get_earnings():304 · get_intraday():313 · gate():320
 - L334 Formatierung: fmt():335 · cls():347 · badge():357
-- L363 Formular: _opt():364 · _decimals():371 · group_inputs():376 · _tmpl():409 · form():417 · _load_rec_cached():604 · load_rec():609 · ledger_df():615
-- L623 Ergebnisse: metrics_table():624 · equity_chart():651 · dd_chart():663 · regime_tables():677 · trade_log():727 · hold_tab():748 · _chart_payload():802 · chart_tab():806 · model_note():834 · scan_card():880 · show_result():894 · run_now():992 · intro():1009 · history_view():1028 · run_picker():1046 · main():1073
+- L363 Formular: _opt():364 · _decimals():371 · group_inputs():376 · _tmpl():409 · form():417 · _load_rec_cached():609 · load_rec():614 · ledger_df():620
+- L628 Ergebnisse: metrics_table():629 · equity_chart():656 · dd_chart():668 · regime_tables():682 · trade_log():732 · hold_tab():753 · _chart_payload():807 · chart_tab():811 · model_note():839 · scan_card():885 · show_result():899 · run_now():997 · intro():1014 · history_view():1033 · run_picker():1051 · main():1078
 
-## btlab/config.py — 1.350 Zeilen
+## btlab/config.py — 1.361 Zeilen
 Backtest Lab: Einstellungen, Optionen, Ein-Änderung-Regel (diff)
-- L1 Anfang: _c():85 · _n():90 · _i():95 · _sec():99
-- L106 strateji parametreleri (engine sınırlarıyla aynı): _uses():161
-- L430 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():468 · _base_fields():559 · _bo_form():728
-- L745 v3.3: eigene Suche (btlab/own.py)
-- L805 filtreler
-- L873 çıkışlar: strat_label():1016 · spec_of():1020 · field():1024 · is_crypto():1034 · visible():1042 · _cast():1065 · _num():1081 · norm_group():1089 · strong_bo():1115 · _compat():1125 · fixed_now():1163 · default_cfg():1172 · normalize():1182 · clean_tickers():1207 · flatten():1216 · diff():1229 · primary():1240 · describe():1260 · nice_key():1268 · fmt_num():1274 · nice_val():1281 · cfg_hash():1308 · _active():1320 · summary():1333
+- L1 Anfang: _c():86 · _n():91 · _i():96 · _sec():100
+- L107 strateji parametreleri (engine sınırlarıyla aynı): _uses():162
+- L441 v2.0: Qullamaggie / Martin Luk (btlab/traders.py): _trd():479 · _base_fields():570 · _bo_form():739
+- L756 v3.3: eigene Suche (btlab/own.py)
+- L816 filtreler
+- L884 çıkışlar: strat_label():1027 · spec_of():1031 · field():1035 · is_crypto():1045 · visible():1053 · _cast():1076 · _num():1092 · norm_group():1100 · strong_bo():1126 · _compat():1136 · fixed_now():1174 · default_cfg():1183 · normalize():1193 · clean_tickers():1218 · flatten():1227 · diff():1240 · primary():1251 · describe():1271 · nice_key():1279 · fmt_num():1285 · nice_val():1292 · cfg_hash():1319 · _active():1331 · summary():1344
 
 ## btlab/universe.py — 258 Zeilen
 Backtest Lab: Universen (S&P 500 / Nasdaq-100 historisch, Russell 2000, Krypto, eigene Liste)
@@ -208,9 +208,9 @@ Backtest Lab: Kursdaten (Yahoo / Pickle), Fingerabdruck
 Backtest Lab: Signale 1:1 aus engine.py (Gen.at), Pattern breakout (AIGen)
 - L1 Anfang: timeframe():31 · variants():45 · strat_params():67 · make():119 · _Base [class]:139 · Gen [class]:191 · CloudDay [class]:624 · _disk_path():687 · disk_get():696 · disk_put():712 · AIGen [class]:727 · ichimoku_tv():818 · tv_tag():833 · asof_true():837 · plan():845
 
-## btlab/paper.py — 364 Zeilen
+## btlab/paper.py — 396 Zeilen
 Backtest Lab v1.8: Studien-Strategien (VIX ETN, ORB-Retest, VP-MACD, KAMA) — PaperGen
-- L1 Anfang: vix_symbols():38 · vix_ctx():42 · params():51 · _ema():64 · PaperGen [class]:68
+- L1 Anfang: vix_symbols():40 · vix_ctx():44 · params():53 · _ema():67 · PaperGen [class]:71
 
 ## btlab/public.py — 267 Zeilen
 Backtest Lab v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, …) — PubGen
@@ -233,7 +233,7 @@ Backtest Lab v2.2: ganzer US-Markt — Aktienliste (Nasdaq Trader), Kurspaket (B
 Backtest Lab v2.1: Bilanztermine (SEC 8-K 2.02, Ersatz Yahoo) — EarningsSource, attach
 - L1 Anfang: encode():23 · decode():32 · from_filings():36 · EarningsSource [class]:47 · FileEarnings [class]:109 · default_source():123 · active():128 · last_mask():132 · attach():143 · days_to():151
 
-## btlab/exits.py — 521 Zeilen
+## btlab/exits.py — 523 Zeilen
 Backtest Lab: Ausstiegsmotor (Strategie-Standard + Stop / Ziel / Trailing / Zeit)
 - L1 Anfang: _ok():29 · fill_px():33 · simulate():44 · _cloud_shown():361 · _cloud_stop_name():384 · _g():425 · _trail_name():432 · why_text():464
 
@@ -257,9 +257,9 @@ Backtest Lab: Regime-Analyse, Ex-post-Bärenphasen, Vorschläge (je eine Änderu
 Backtest Lab: Lookahead-Test (abgeschnittene Daten), Ausführung, Daten, Stichprobe
 - L1 Anfang: _same():19 · lookahead_signals():32 · _brief():62 · lookahead_market():69 · _entry_bad():99 · execution():108 · data_quality():151 · sample_size():166 · market_builder():173
 
-## btlab/chartdata.py — 675 Zeilen
+## btlab/chartdata.py — 680 Zeilen
 Backtest Lab: Trade-Chart-Daten (Indikatoren, Filterstreifen, Trades, Stop-Verlauf) → assets/
-- L1 Anfang: _fin():32 · _r():39 · _s():43 · _Win [class]:48 · _labels():78 · _stock_state():85 · _decimals():96 · _cloud_panes():101 · _indicators():145 · _shapes():342 · _bar_ts():394 · build():401 · chart_height():657 · html():662 · frame_height():672
+- L1 Anfang: _fin():32 · _r():39 · _s():43 · _Win [class]:48 · _labels():78 · _stock_state():85 · _decimals():96 · _cloud_panes():101 · _indicators():145 · _shapes():347 · _bar_ts():399 · build():406 · chart_height():662 · html():667 · frame_height():677
 
 ## btlab/store.py — 396 Zeilen
 Backtest Lab: Speicher (lokal / GitHub btlab/), ledger.csv, LAB_NOTES.md

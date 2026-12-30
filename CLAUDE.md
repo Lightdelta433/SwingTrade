@@ -541,7 +541,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v3.3)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.4)
+- v3.4 (owner's idea): lab strategy `bb_open` (`paper.PaperGen`): both Bollinger bands opening + close outside a band → that direction, exit on a close
+  outside the opposite band (`exit` opp) or beyond the middle (`mid`), reason "Cross"; stop `stop_k` × ATR from the signal close. Same entries as the
+  research script (134 of 135), look-ahead check passed.
 - v3.3 (owner — new stock strategy > 30 %, Nasdaq rule in the lab, Ichimoku + Donchian combined): `btlab/own.py` (keys `strategies.OWN` /
   `config.OWN`). `dip_limit`: `dip_ctx` ranks all stocks every evening (12-month return percentile among ≥ 10M $ stocks, then lowest RSI(2)),
   signal carries `lim` (`exits.fill_px`: filled only when the price trades below), `ord` and `ahead`; every evening is simulated
@@ -768,7 +771,7 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   quantity or fills) to the branch `bot-signals` (`dip/<day>.json`). A scheduled Claude task labels them in the Sheet "Backtest günlüğü", tab
   "Haber notları" (Temiz / Şüpheli / Belirsiz). The labels change no order; evaluate them after at least 6 months, never tune the label rule meanwhile.
 
-## Kraken paper accounts (`kraken_bot.py`, v1.2 — owner, 28 / 30 Dec 2026)
+## Kraken paper accounts (`kraken_bot.py`, v1.3 — owner, 28 / 30 Dec 2026)
 - Three separate accounts (`RULES`): `cloud_bo` alone, `donch_atr` alone, `trend_duo` (owner: test them apart, not only merged); each risk 2 %,
   max 25 %, gross 100 %, 40,000 $, on Kraken perpetual candles (`PF_XBTUSD` …), run by
   `.github/workflows/kraken-bot.yml` daily after 00:00 UTC. Public data only: no account, no key, sends no orders anywhere.
@@ -786,7 +789,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   years 52 / 45 / 49 / 17; `strength` ≈ 25 %/yr, −30 %, years 3 / 47 / 60 / −1. With every Binance perp it looked twice as good (≈ 50 %/yr):
   much of that came from shorting small coins Kraken does not list — always test on the venue's coin list. 2021 was −21 % (alt season hurts
   the shorts); chosen after > 300 variants with all years seen, so only the forward test counts.
-- Research notes (owner's ideas, 30 Dec 2026; nothing of this trades yet): **Bollinger opening** — daily BB 20 / 2 on BTC, ETH, SOL, XRP: upper band
+- v1.3 (owner asked how to combine Bollinger and strong / weak): sixth account `bollhalf` = ONE account, half `BOLL` (lab key `bb_open`), half strong /
+  weak, same `start2`; `RANK` entries carry the other half as third field. Research on Kraken data 2023–2026: half and half ≈ 40–44 %/yr, −18 / −19 %,
+  years 51 / 64 / 42 / 19 (Bollinger alone 46 %/−33 %, strong / weak alone 25 %/−30 %, correlation −0.03). Mixing the signals was worse every time:
+  Bollinger only when the rank agrees 30–36 %, Bollinger on all top-20 coins 4–29 %, strong / weak without coins beyond the middle band 14 %.
+- Research notes (owner's ideas, 30 Dec 2026): **Bollinger opening** — daily BB 20 / 2 on BTC, ETH, SOL, XRP: upper band
   rising and lower falling, close outside a band → that direction, exit on a close outside the opposite band, stop 2 ATR, risk 2 %, max 25 %: 2023–2026
   ≈ 40 %/yr, −35 %, win rate 38 %, years 62 / 48 / 8 / 49; 0.83 correlated with Ichimoku; choosing settings year by year from the past gave only ≈ 10 %/yr;
   4H candles and commodities (gold ≈ 13 %) do not work. **Short strangle before earnings** — real bid / ask (DoltHub, branch `btlab-options`), 26,700

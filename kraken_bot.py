@@ -1,6 +1,6 @@
 """
 ========================================================================
- PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.2 · nur Papierkonto
+ PULSE → KRAKEN BOT  (kraken_bot.py)  —  v1.3 · nur Papierkonto
 ========================================================================
 Drei getrennte Papierkonten auf den Kursen der Kraken-Perpetuals (BTC,
 ETH, SOL, XRP, long und short, höchstens 100 % investiert, kein Hebel):
@@ -16,6 +16,7 @@ eigener Start "start2" in kraken_bot.json:
 
   strength  nur Strong / Weak (4 stärkste Coins long, 4 schwächste short)
   half      ein Konto: zur Hälfte Ichimoku, zur Hälfte Strong / Weak
+  bollhalf  v1.3, ein Konto: zur Hälfte Bollinger ("Bänder öffnen sich", btlab bb_open), zur Hälfte Strong / Weak
 
 Kraken hat für EU-Kunden kein festes Übungskonto. Deshalb rechnet der Bot
 sein Papierkonto selbst: bei jedem Lauf vom festen Startdatum an neu, aus
@@ -46,7 +47,7 @@ from btlab import config as C            # noqa: E402
 from btlab import metrics as mt          # noqa: E402
 from btlab import sim as S               # noqa: E402
 
-BOT_VERSION = "1.2"
+BOT_VERSION = "1.3"
 API = "https://futures.kraken.com"
 COINS = {"BTC-USD": "PF_XBTUSD", "ETH-USD": "PF_ETHUSD", "SOL-USD": "PF_SOLUSD", "XRP-USD": "PF_XRPUSD"}
 SIZING = dict(model="risk", risk_pct=2.0, max_pos=25.0, max_gross=100.0)      # wie im Lab: 2 % Risiko, höchstens 25 % je Position
@@ -57,7 +58,9 @@ RULES = {                               # dieselben Einstellungen, die trend_duo
                  dict(trail="channel", ch_n=20)),
     "duo": ("Both together", "trend_duo", {}, {}),
 }
-RANK = {"strength": ("Strong / weak only", 1.0), "half": ("Half Ichimoku, half strong / weak", 0.5)}      # Anteil von Strong / Weak
+BOLL = ("Bollinger", "bb_open", dict(bb_n=20, bb_k=2.0, opening="on", exit="opp", stop_k=2.0), {})
+RANK = {"strength": ("Strong / weak only", 1.0, "ichimoku"), "half": ("Half Ichimoku, half strong / weak", 0.5, "ichimoku"),
+        "bollhalf": ("Half Bollinger, half strong / weak", 0.5, "boll")}          # Name, Anteil von Strong / Weak, andere Hälfte
 YEARS = 2                               # Vorlauf der Simulation, damit laufende Bewegungen erkannt werden
 WARM = 470                              # Tage Anlauf für Durchschnitte und Wolke
 
@@ -134,7 +137,7 @@ def raw_trades(data, rule="duo"):
         got.update(trades=trades, sz=dict(sz))
         return keep(trades, cal, sz)
 
-    _, key, par, ex = RULES[rule]
+    _, key, par, ex = BOLL if rule == "boll" else RULES[rule]
     cfg = C.default_cfg(strategy=key, universe="custom", tickers=list(COINS), years=YEARS, holdout=0, sizing=SIZING, params=par, exits=ex,
                         direction="both")
     S.mt.side_returns = tap
@@ -208,18 +211,18 @@ def report(cfg, data, fund, rule="duo"):
 
 
 def report_rank(cfg, data, fund, state, live, rule):
-    """Konto mit der Strong/Weak-Regel, allein oder zur Hälfte mit Ichimoku."""
-    start, cap, share = pd.Timestamp(cfg["start2"]), float(cfg["capital"]), RANK[rule][1]
+    """Konto mit der Strong/Weak-Regel, allein oder zur Hälfte mit Ichimoku bzw. Bollinger."""
+    start, cap, (_, share, other) = pd.Timestamp(cfg["start2"]), float(cfg["capital"]), RANK[rule]
     days = [d for d in data["BTC-USD"].index if d >= start]
     if not days:
         return {"wait": str(start.date())}
-    trades, sz = raw_trades(data, "ichimoku")
+    trades, sz = raw_trades(data, other)
     mine = [t for t in trades if t["_entry_ts"] >= start] if share < 1 else []
     bk = KR.Book(state, share, live)
     eq, op, book, paid = account(mine, days, sz, fund, 1.0 - share, bk)
     e = np.r_[1.0, eq.to_numpy()]
-    rows = [{"coin": o["t"]["ticker"].split("-")[0], "side": o["t"]["side"], "rule": "Ichimoku", "since": str(o["t"]["_entry_ts"].date()),
-             "entry": o["t"]["entry_price"], "last": float(data[o["t"]["ticker"]]["Close"].iloc[-1]), "money": o["val"] * cap, "pl": o["pl"] * cap}
+    rows = [{"coin": o["t"]["ticker"].split("-")[0], "side": o["t"]["side"], "rule": other.replace("boll", "Bollinger").replace("ichi", "Ichi"),
+             "since": str(o["t"]["_entry_ts"].date()), "entry": o["t"]["entry_price"], "last": float(data[o["t"]["ticker"]]["Close"].iloc[-1]), "money": o["val"] * cap, "pl": o["pl"] * cap}
             for o in op]
     rows += [{"coin": c, "side": o["side"], "rule": "Strong / weak", "since": o["since"], "entry": o["entry"], "last": o.get("last") or o["entry"],
               "money": abs(bk.val.get(c, 0.0)) * cap, "pl": o["pl"] * cap} for c, o in sorted(bk.pos.items(), key=lambda x: x[1]["side"])]

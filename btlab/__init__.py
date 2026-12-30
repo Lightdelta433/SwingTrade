@@ -19,4 +19,4 @@ Modüller
   store       kayıt (yerel klasör veya özel GitHub deposu [pulse_store]), ledger.csv, LAB_NOTES.md
   cli         Claude için komut satırı (python -m btlab.cli …)
 """
-BTLAB_VERSION = "3.3"
+BTLAB_VERSION = "3.4"

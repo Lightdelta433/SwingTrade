@@ -38,6 +38,7 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     "orb_retest": ("Opening-range retest (Pineda 2026, intraday)", ("long", "short")),
     "vp_macd": ("VP-MACD · volume-price MACD + λ (Wang 2026)", ("long",)),
     "kama": ("KAMA z-score (Mariani 2025)", ("long", "short")),
+    "bb_open": ("Bollinger bands open (your idea)", ("long", "short")),     # v3.4
     # v1.9 — öffentlich getestete Strategien (btlab/public.py)
     "rsi2": ("RSI(2) pullback (Connors)", ("long", "short")),
     "double7": ("Double 7 (Connors)", ("long",)),
@@ -49,13 +50,13 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
 TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",
            "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
 OWN = ("dip_limit", "nq_trend", "trend_duo")                 # v3.3
-STRAT_ORDER = TRADERS + OWN + ("donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
+STRAT_ORDER = TRADERS + OWN + ("bb_open", "donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
                "vix_etn", "orb_retest", "vp_macd", "kama",
                "rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
              "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
-             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both",
+             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both", "bb_open": "both",
              "rsi2": "long", "double7": "long", "ibs": "long", "turn_month": "long", "sector_trend": "long",
              "ath_trend": "long", "dip_limit": "long", "nq_trend": "long", "trend_duo": "both",
              "qm_breakout": "long", "qm_ep": "long", "qm_bounce": "long", "qm_parabolic": "short", "qm_lostmo": "short",
@@ -387,6 +388,16 @@ PARAM_SPEC = {
            show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
         _n("z_out", "Exit when z crosses back to", -2.0, 2.0, 0.05, 0.0, show=[("mode", ("revert",))],
            help="Long: first close with z ≥ this value; short: z ≤ −value. Exit at the next open."),
+    ],
+    # ---- v3.4: Bollinger-Bänder öffnen sich (Idee des Besitzers)
+    "bb_open": [
+        _i("bb_n", "Bollinger length (candles)", 5, 200, 1, 20),
+        _n("bb_k", "Bollinger width (standard deviations)", 0.5, 4.0, 0.25, 2.0),
+        _c("opening", "Bands must be opening", {"on": "Yes — upper band rising and lower band falling", "off": "No"}, "on",
+           help="4 coins, daily, 2023-2026: about 40 % a year with this condition; entries without opening bands only 15 %."),
+        _n("rsi_min", "RSI(14) at least (long; mirrored for shorts, 0 = off)", 0.0, 80.0, 5.0, 0.0),
+        _c("exit", "Exit (strategy default)", {"opp": "Close outside the opposite band", "mid": "Close beyond the middle line"}, "opp"),
+        _n("stop_k", "Stop (× ATR from the signal close)", 0.5, 8.0, 0.25, 2.0),
     ],
     # ---- v1.9: öffentlich getestete Strategien — Standardwerte = veröffentlichte Regeln
     "rsi2": [

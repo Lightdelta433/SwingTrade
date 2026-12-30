@@ -51,6 +51,14 @@
 - **Geprüft:** vier Jahre Tag für Tag gegen ein nachgebautes OKX-Konto, alle vergleichbaren Trades wie im Lab, keine doppelten Orders. Gegen das
   echte OKX-Demo-Konto noch nicht.
 
+## Neu: Kraken-Papierkonten v1.3 und Backtest Lab v3.4 (Deutsch) — Bollinger, halb und halb mit Strong / Weak
+
+- **Neues Papierkonto** *Half Bollinger, half strong / weak*: 40.000 $ Spielgeld, Start 31.12.2026. Eine Hälfte handelt „Bollinger-Bänder öffnen sich"
+  (BTC, ETH, SOL, XRP), die andere Strong / Weak. Die fünf bisherigen Konten laufen unverändert weiter.
+- **Test 2023–2026 mit Kraken-Kursen:** etwa 40 % pro Jahr, größter Rückgang etwa −19 %. Bollinger allein: 46 % und −33 %. Beide Signale zu mischen
+  (nur handeln, wenn beide dasselbe sagen) war in jedem Versuch schlechter.
+- **Backtest Lab:** neue Strategie *Bollinger bands open (your idea)* mit einstellbarer Länge, Breite, RSI-Grenze, Ausstieg und Stop.
+
 ## Neu: Kraken-Papierkonten v1.2 (Deutsch) — zweite Krypto-Regel, halb und halb mit Ichimoku
 
 - **Zwei neue Konten** mit je 40.000 $ Spielgeld, Start 31.12.2026: *Half Ichimoku, half strong / weak* (ein gemeinsames Konto) und *Strong / weak only*.

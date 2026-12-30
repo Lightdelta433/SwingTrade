@@ -503,6 +503,8 @@ def why_text(key, why, ex, P=None, long_=True):
         return f"Hold time {int(P.get('hold_min', 60))} min over — closed at the next candle's open"
     if why == "Cross" and key == "vp_macd":
         return "MACD crossed below the signal line — closed at the next open"
+    if why == "Cross" and key == "bb_open":
+        return "Close beyond the exit band — closed at the next open"
     if why == "Cross" and key == "kama":
         return f"Close back {'below' if long_ else 'above'} KAMA — closed at the next open"
     if why == "Rule":                            # v1.9: public.py

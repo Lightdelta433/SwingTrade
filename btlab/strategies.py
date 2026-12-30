@@ -76,7 +76,7 @@ def strat_params(key, sym, cfg_params):
                 "stop_line": str(p.get("stop_line", "near")), "stop_pct": float(p.get("stop_pct", 1.0)),
                 "stop_trail": str(p.get("stop_trail", "on")),
                 **{k: p.get(k, d) if p.get(k) is not None else d for k, d in CLOUD28.items()}}      # v2.8
-    if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):     # v1.8: Studien-Strategien (btlab/paper.py)
+    if key in ("vix_etn", "orb_retest", "vp_macd", "kama", "bb_open"):     # v1.8: Studien-Strategien (btlab/paper.py)
         from . import paper
         return paper.params(key, p)
     if key in OWN:                    # v3.3: eigene Suche (btlab/own.py)
@@ -119,7 +119,7 @@ def strat_params(key, sym, cfg_params):
 def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key == "ai":
         return AIGen(df, sym, P, ctx, i_from)
-    if key in ("vix_etn", "orb_retest", "vp_macd", "kama"):
+    if key in ("vix_etn", "orb_retest", "vp_macd", "kama", "bb_open"):
         from . import paper
         return paper.PaperGen(df, key, P, direction, sym, ctx)
     if key in OWN:

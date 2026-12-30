@@ -278,6 +278,11 @@ def _indicators(key, G, P, W, fl, day=None):
                                  {"id": "m_ls", "name": "λ × signal", "type": "line", "color": COL["amber"],
                                   "data": W.ser(lam * G.m_sig, 6)}],
                       "levels": [{"value": 0.0, "color": "rgba(154,163,175,0.35)", "label": ""}]})
+    elif key == "bb_open":                          # v3.4
+        line("bb_u", f"Bollinger upper ({P.get('bb_n', 20)}, {float(P.get('bb_k', 2)):g})", G.b_up, COL["coral"], 1.5)
+        line("bb_m", "Bollinger middle", G.b_mid, COL["blue"], 1)
+        line("bb_l", "Bollinger lower", G.b_lo, COL["sky"], 1.5)
+        bands.append({"id": "bb", "name": "Bollinger bands", "a": "bb_u", "b": "bb_l", "up": "rgba(91,156,246,0.07)", "dn": "rgba(91,156,246,0.07)"})
     elif key == "kama":
         line("kama", f"KAMA ({P.get('er_n', 10)}, {P.get('fast', 2)}, {P.get('slow', 30)})", G.k_line, COL["amber"], 2)
         if P.get("mode", "revert") == "revert":

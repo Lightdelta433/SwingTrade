@@ -10,6 +10,8 @@
               von unten kreuzt, Ausstieg klassisch (MACD unter Signal).
   kama        Mariani (2025): Residuum Preis − KAMA als z-Score; Mean Reversion mit festem oder dynamischem Schwellwert
               (C ÷ (1 − e^(−κH)) + R, κ aus AR(1)); wahlweise Trendmodus (Schluss über / unter KAMA).
+  bb_open     v3.4, Idee des Besitzers (30.12.2026): beide Bollinger-Bänder öffnen sich („<") und der Schluss liegt außerhalb eines Bands
+              → in diese Richtung; Ausstieg beim Schluss außerhalb des Gegenbands (oder jenseits der Mittellinie), Stop 2 × ATR.
 
 Alle Signale fallen am Schluss der Kerze i und werden zur Eröffnung von i + 1 gehandelt; jede Berechnung nutzt nur Daten
 bis i (geprüft mit checks.lookahead_signals). Ausstiege der Strategie laufen über close_exit(j, long, i) (Schluss j →
@@ -22,7 +24,7 @@ import pandas as pd
 from . import strategies as stg
 from .data import TF_SEC
 
-KEYS = ("vix_etn", "orb_retest", "vp_macd", "kama")
+KEYS = ("vix_etn", "orb_retest", "vp_macd", "kama", "bb_open")
 VIX_LONG = ("VIXY", "VXX", "UVXY", "VXZ", "VIXM")      # Long-Vola-ETNs / ETFs
 VIX_INV = ("SVXY", "SVIX")                              # inverse (Short-Vola)
 VIX_SYMS = {"vixy": ["VIXY"], "vxx": ["VXX"], "svxy_vixy": ["SVXY", "VIXY"], "svix_vxx": ["SVIX", "VXX"]}
@@ -51,7 +53,8 @@ def vix_ctx(data):
 def params(key, p):
     """strat_params für die v1.8-Strategien (Typen fixieren)."""
     ints = {"vix_etn": ("evrp_n",), "orb_retest": ("or_min", "window", "fast_max", "confirm", "hold_min"),
-            "vp_macd": ("vp_n", "fast", "slow", "sig"), "kama": ("er_n", "fast", "slow", "z_n", "h", "k_n")}[key]
+            "vp_macd": ("vp_n", "fast", "slow", "sig"), "kama": ("er_n", "fast", "slow", "z_n", "h", "k_n"),
+            "bb_open": ("bb_n",)}[key]
     out = {}
     for k_, v in (p or {}).items():
         if isinstance(v, str) and k_ not in ints:
@@ -70,7 +73,7 @@ class PaperGen(stg._Base):
         self._arrays(df)
         self.key, self.P, self.sym = key, P, sym
         self.side_long = direction in ("both", "long")
-        self.can_short = key in ("vix_etn", "orb_retest", "kama")
+        self.can_short = key in ("vix_etn", "orb_retest", "kama", "bb_open")
         self.side_short = direction in ("both", "short") and self.can_short
         self.ichi = None
         self.sess_last = None
@@ -85,6 +88,8 @@ class PaperGen(stg._Base):
     def plan(self, sg, px):
         if self.key == "orb_retest":
             return self._plan_orb(sg, px)
+        if self.key == "bb_open":
+            return ((px - sg["stop"]) if sg["long"] else (sg["stop"] - px)), None, None
         return float(sg["risk"]), None, None          # Nominal-R = 2 × ATR (kein Stop der Strategie)
 
     def _nominal(self, i, sg):
@@ -341,6 +346,29 @@ class PaperGen(stg._Base):
                                      "reason": f"z {z1:.2f} ≥ +{t1:.2f} (close {c[i]:.2f}, KAMA {k[i]:.2f})"})
         return None
 
+    # ------------------------------------------------------------------ Bollinger: Bänder öffnen sich + Schluss außerhalb (v3.4)
+    def _prep_bb_open(self, ctx):
+        P, c = self.P, pd.Series(self.c)
+        n, k = int(P.get("bb_n", 20)), float(P.get("bb_k", 2.0))
+        mid, sd = c.rolling(n, min_periods=n).mean(), c.rolling(n, min_periods=n).std(ddof=0)
+        self.b_mid, self.b_up, self.b_lo = (x.to_numpy(float) for x in (mid, mid + k * sd, mid - k * sd))
+        self.b_open = np.r_[False, (np.diff(self.b_up) > 0) & (np.diff(self.b_lo) < 0)]
+        d = c.diff()
+        u, w = (x.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean() for x in (d.clip(lower=0), -d.clip(upper=0)))
+        self.b_rsi = (100.0 - 100.0 / (1.0 + u / w.where(w > 0))).fillna(100.0).to_numpy(float)
+
+    def _at_bb_open(self, i):
+        P, c, up, lo = self.P, self.c[i], self.b_up[i], self.b_lo[i]
+        if not up == up or (str(P.get("opening", "on")) == "on" and not self.b_open[i]) or lo <= c <= up:
+            return None
+        lng, need = c > up, float(P.get("rsi_min", 0.0))
+        if need > 0 and ((self.b_rsi[i] < need) if lng else (self.b_rsi[i] > 100.0 - need)):
+            return None
+        stop = c + (-1.0 if lng else 1.0) * float(P.get("stop_k", 2.0)) * self.atr_at(i)
+        side = "above the upper" if lng else "below the lower"
+        return {"long": bool(lng), "stop": float(stop), "tp1": None, "tp2": None, "kind": "Bands open (long)" if lng else "Bands open (short)",
+                "reason": f"Bands opening, close {c:,.4g} {side} band {(up if lng else lo):,.4g}"}
+
     # ------------------------------------------------------------------ Ausstiege der Strategie (Schluss j → nächstes Open)
     def close_exit(self, j, lng, i, sg):
         key = self.key
@@ -354,6 +382,10 @@ class PaperGen(stg._Base):
         if key == "vp_macd":
             m0, m1, s0, s1 = self.m_line[j - 1], self.m_line[j], self.m_sig[j - 1], self.m_sig[j]
             return "Cross" if (m0 >= s0 and m1 < s1) else None
+        if key == "bb_open":
+            mid = str(self.P.get("exit", "opp")) == "mid"
+            z = self.b_mid[j] if mid else (self.b_lo[j] if lng else self.b_up[j])
+            return "Cross" if z == z and ((self.c[j] < z) if lng else (self.c[j] > z)) else None
         if key == "kama":
             if str(self.P.get("mode", "revert")) == "trend":
                 k_ = self.k_line[j]

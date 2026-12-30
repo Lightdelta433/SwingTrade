@@ -523,6 +523,11 @@ def form(ledger):
                            "exit when z returns to the exit level. After a grid search, Bayesian optimisation and White's "
                            "Reality Check the study found no real edge (p ≈ 1) — a control strategy rather than a "
                            "candidate. 'Trend' mode is the classic KAMA crossover for comparison.")
+            if c["strategy"] == "bb_open":          # v3.4
+                st.caption("Your idea: when both Bollinger bands open and a candle closes outside one of them, trade in that direction until "
+                           "a close outside the opposite band. Tested on BTC, ETH, SOL and XRP, daily candles (2023-2026: about 40 % a year, "
+                           "largest drop 35 %, win rate 38 %; a few big trades make the profit). Set sizing to risk 2 %, at most 25 % per coin. "
+                           "4-hour candles and commodities did not work.")
             if c["strategy"] in pub.NOTES:          # v1.9: öffentlich getestete Strategien
                 st.caption(pub.NOTES[c["strategy"]])
             if c["strategy"] in own_mod.NOTES:      # v3.3: eigene Suche
