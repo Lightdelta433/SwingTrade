@@ -781,8 +781,11 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   Rule in `kraken_rank.py`: top 20 by 30-day Binance spot volume among coins with a Kraken perp (≥ 90 days old), sum of ranks of close ÷ 30- / 60- /
   90-day high, 4 best long, 4 worst short, seven daily tranches, no stop, costs 0.15 % per side, funding. Finished days (choice, Kraken closes,
   funding) are frozen in `kraken_rank.json` on branch `bot-paper` — never edit or delete it while the test runs. Binance down → only these two
-  accounts wait, the next run catches up. Research 2023–2026: `half` ≈ 51 %/yr, largest drop −16 %; `strength` ≈ 47 %/yr, −22 %; 2021 was −21 %
-  (alt season hurts the shorts); chosen after > 300 variants with all years seen, so only the forward test counts.
+  accounts wait, the next run catches up. Research 2023–2026 with
+  Kraken's own prices, funding and listed coins (data: branch `btlab-kraken`, only contracts still listed): `half` ≈ 40 %/yr, largest drop −17 %,
+  years 52 / 45 / 49 / 17; `strength` ≈ 25 %/yr, −30 %, years 3 / 47 / 60 / −1. With every Binance perp it looked twice as good (≈ 50 %/yr):
+  much of that came from shorting small coins Kraken does not list — always test on the venue's coin list. 2021 was −21 % (alt season hurts
+  the shorts); chosen after > 300 variants with all years seen, so only the forward test counts.
 - Real orders would need the owner's own Kraken derivatives account and a separate, explicitly requested executor.
 
 ## OKX demo bot (`okx_bot.py`, v1.1 — owner, 28 Dec 2026)
