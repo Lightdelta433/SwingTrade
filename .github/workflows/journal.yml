@@ -11,6 +11,9 @@ on:
   schedule:                            # Reserve; die Optionskurse des Vortags kommen erst im Lauf des Tages
     - cron: "10 4 * * 2-6"
     - cron: "40 8 * * 2-6"
+    - cron: "10 16 * * 1-5"            # während der US-Börse: welche Limits heute schon erreicht wurden
+    - cron: "10 18 * * 1-5"
+    - cron: "15 21 * * 1-5"            # nach dem Schluss
 
 permissions:
   contents: write                      # nur für den Branch "bot-signals"

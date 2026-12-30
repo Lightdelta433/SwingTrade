@@ -30,6 +30,7 @@ if HERE not in sys.path:
 
 JOURNAL_VERSION = "1.0"
 WAIT, MISS, OPEN, DONE = "Bekliyor", "Dolmadı", "Açık", "Kapandı"
+THIN = 0.0025                           # Tief weniger als 0,25 % unter dem Limit: am 30.12.2026 blieb TNGX so in Alpaca ungefüllt
 
 
 def r2(x, n=2):
@@ -77,8 +78,9 @@ def dump(obj, path):
 
 
 # ================================================================ Aktien: Dip und Breakout
-def follow(kind, sig, df):
-    """Ein Signal auf Tageskerzen weiterverfolgen, Stops und Ziel wie alpaca_bot.targets. sig: day, sym, stop, lim (nur dip)."""
+def follow(kind, sig, df, live=None):
+    """Ein Signal auf Tageskerzen weiterverfolgen, Stops und Ziel wie alpaca_bot.targets. sig: day, sym, stop, lim (nur dip).
+    live = heute, solange die Kerze noch läuft: Käufe, Stops und Ziele zählen schon, Schlusskurs-Regeln und "Dolmadı" erst nach dem Schluss."""
     import alpaca_bot as B
     from btlab import own
     from btlab import traders as trd
@@ -90,9 +92,12 @@ def follow(kind, sig, df):
     o, h, low, c = (df[k].to_numpy(float) for k in ("Open", "High", "Low", "Close"))
     e, stop, tgt = i + 1, float(sig["stop"]), None
     out["chg"] = dstr(df.index[e])
+    note = ""
     if kind == "dip":
         if low[e] > float(sig["lim"]):
-            return dict(out, st=MISS, why="Fiyat limite inmedi")
+            return dict(out, st=MISS, why="Fiyat limite inmedi") if df.index[e] != live else dict(out, why="Bugün henüz limite inmedi")
+        if o[e] > float(sig["lim"]) and low[e] > float(sig["lim"]) * (1 - THIN):
+            note = "Limite ucu ucuna değdi, gerçek emir dolmayabilir"
         px = min(o[e], float(sig["lim"]))
         later = px - (float(sig["lim"]) - stop)                               # ab dem zweiten Tag: 4 × ATR unter dem echten Kaufkurs
         G = own.DipGen(df, B.dip_params(), "long", sig["sym"], None)
@@ -100,11 +105,12 @@ def follow(kind, sig, df):
         px, later = o[e], stop
         tgt = px + B.BRK_TGT_R * (px - stop) if px > stop else None
         G = trd.TraderGen(df, "qm_breakout", B.brk_params(), "long", sig["sym"], {"scan": {}})
-    out.update(st=OPEN, **{"in": r2(px)}, in_day=dstr(df.index[e]))
+    out.update(st=OPEN, **{"in": r2(px)}, in_day=dstr(df.index[e]), why=note)
     sg, n = {}, len(df)
 
     def close(j, p, why):
-        return dict(out, st=DONE, out=r2(p), out_day=dstr(df.index[j]), res=pct((p / px - 1) * 100), why=why, chg=dstr(df.index[j]))
+        return dict(out, st=DONE, out=r2(p), out_day=dstr(df.index[j]), res=pct((p / px - 1) * 100),
+                    why=why + ("; " + note[0].lower() + note[1:] if note else ""), chg=dstr(df.index[j]))
 
     for j in range(e, n):
         z = stop if j == e else later
@@ -112,7 +118,7 @@ def follow(kind, sig, df):
             return close(j, min(o[j], z) if j > e else min(px, z), "Stop")
         if tgt and h[j] >= tgt:
             return close(j, max(o[j], tgt) if j > e else tgt, "Hedef")
-        why = G.close_exit(j, True, i, sg)
+        why = G.close_exit(j, True, i, sg) if df.index[j] != live else None
         if why:
             txt = {"Bounce": "Toparlandı", "MaxDays": "Süre doldu", "Rule": "20 günlük ortalamanın altında kapandı"}
             txt = txt.get(why, "Kural: sat")
@@ -138,11 +144,14 @@ def stocks(root, prices=None):
     allr = rows["dip"] + rows["brk"]
     if allr:
         first = pd.Timestamp(min(r["day"] for r in allr)) - pd.Timedelta(days=120)
-        data = (prices or yahoo)(sorted({r["sym"] for r in allr}), first)
+        live = None if prices else running_day()
+        data = prices(sorted({r["sym"] for r in allr}), first) if prices else yahoo(sorted({r["sym"] for r in allr}), first, live)
         for kind, rs in rows.items():
             for r in rs:
                 df = data.get(r["sym"])
-                r.update(follow(kind, r, df) if df is not None and len(df) else {"st": WAIT, "why": "Kurs yok", "chg": r["day"]})
+                r.update(follow(kind, r, df, live) if df is not None and len(df) else {"st": WAIT, "why": "Kurs yok", "chg": r["day"]})
+                if kind == "dip" and r["rank"] > 5:                           # DIP slots = 5: die Orders davor belegen alle Plätze
+                    r["why"] = (r["why"] + "; " if r["why"] else "") + "Hesap emir vermedi: en çok 5 hisse"
                 last = max(last, r["chg"])
     path, made = os.path.join(root, "journal", "stocks.json"), now_txt()
     old = load(path)
@@ -151,10 +160,18 @@ def stocks(root, prices=None):
     return out
 
 
-def yahoo(symbols, first):
+def running_day():
+    """Heute, solange die US-Tageskerze noch läuft (ab 9:45 New York, wegen Yahoos Verzögerung), sonst None."""
+    t = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
+    return t.normalize() if t.dayofweek < 5 and 585 <= t.hour * 60 + t.minute < 985 else None
+
+
+def yahoo(symbols, first, live=None):
+    """live: laufende Tageskerze mitnehmen (nur für die Tagebücher der Aktien)."""
     from btlab import data as D
     today = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
     end = today.normalize() if today.hour * 60 + today.minute >= 985 else today.normalize() - pd.Timedelta(days=1)
+    end = live if live is not None else end
     out, want = {}, [s.replace(".", "-") for s in symbols]
     for pause in (0, 5, 20):
         left = [s for s in want if s not in out]
