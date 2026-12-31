@@ -160,17 +160,17 @@ Kraken-Papierkonto: Ichimoku + Donchian (GitHub Action, nur öffentliche Daten)
 Kraken-Papierkonto: Strong / Weak, allein und halb mit Ichimoku
 - L1 Anfang: _json():29 · contracts():46 · binance():57 · choose():74 · advance():90 · weights():110 · Book [class]:120 · read():163 · write():170 · build():175
 
-## journal.py — 612 Zeilen · JOURNAL_VERSION 1.0
+## journal.py — 634 Zeilen · JOURNAL_VERSION 1.1
 Tagebücher je Strategie: Signale mit Kaufniveau, Stand, Ergebnis (GitHub Action)
-- L1 Anfang: r2():36 · pct():41 · tag():45 · dstr():49 · load():53 · now_txt():60 · stamp():64 · dump():74 · follow():81 · stocks():132 · running_day():164 · yahoo():170 · band_levels():187 · crypto_levels():195 · tr():223 · crypto():232 · rank_rows():284 · dolt():309 · sql_sym():324 · chain():330 · black():339 · surface():347 · iv_at():360 · sell_plan():372 · buy_back():394 · sessions():409 · options():416 · _d():516 · _p():520 · _coins():524 · edits():547 · main():593
+- L1 Anfang: r2():36 · pct():41 · tag():45 · dstr():49 · load():53 · now_txt():60 · stamp():64 · dump():74 · follow():81 · placed():132 · stocks():155 · running_day():186 · yahoo():192 · band_levels():209 · crypto_levels():217 · tr():245 · crypto():254 · rank_rows():306 · dolt():331 · sql_sym():346 · chain():352 · black():361 · surface():369 · iv_at():382 · sell_plan():394 · buy_back():416 · sessions():431 · options():438 · _d():538 · _p():542 · _coins():546 · edits():569 · main():615
 
 ## okx_bot.py — 603 Zeilen · BOT_VERSION 1.2
 OKX-Demo-Bot: Ichimoku und Donchian auf X-Perps (GitHub Action, nur Spielgeld)
 - L1 Anfang: BotError [class]:77 · OkxError [class]:81 · sign():89 · Okx [class]:94 · num():140 · contracts():147 · prepare():163 · money():183 · settle():197 · positions():209 · stops():219 · fmt():236 · Desk [class]:244 · lab():328 · stop_now():361 · run():375 · enter():454 · probe():480 · keys():509 · wait_night():515 · today_data():524 · show():534 · main():543
 
-## users_bot.py — 378 Zeilen · USERS_BOT_VERSION 5.79
+## users_bot.py — 379 Zeilen · USERS_BOT_VERSION 5.79
 Bot für die Demo-Konten der Nutzer: Pläne lesen, Alpaca und OKX, Statusdateien (GitHub Action, nur Spielgeld)
-- L1 Anfang: configure():48 · read_state():57 · write_state():68 · done():79 · account_ids():88 · why():107 · run_alpaca():123 · order_counts():207 · run_watch():238 · run_okx():263 · main():314 · note():368
+- L1 Anfang: configure():48 · read_state():57 · write_state():68 · done():79 · account_ids():88 · why():107 · run_alpaca():123 · order_counts():207 · run_watch():239 · run_okx():264 · main():315 · note():369
 
 ## ai_help.py — 471 Zeilen · AI_VERSION 5.79
 Pulse AI (v5.59): Anbieter Gemini → Groq → OpenRouter mit Ausweichen, Sperrzeiten, Prompt, Glossar

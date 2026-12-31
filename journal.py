@@ -1,9 +1,9 @@
 """
 ========================================================================
- PULSE → GÜNLÜKLER  (journal.py)  —  v1.0
+ PULSE → GÜNLÜKLER  (journal.py)  —  v1.1
 ========================================================================
 Ein Tagebuch je Strategie: jedes Signal mit Kauflimit / Kaufniveau und Stop, auch wenn die Order nie gefüllt wurde, dazu
-Stand und Ergebnis. Nur öffentliche Kurse, kein Konto, keine Schlüssel, keine Orders, keine Stückzahlen.
+Stand und Ergebnis. Dip: nur Signale, zu denen der Bot eine Order legt (placed). Nur öffentliche Kurse, kein Konto, keine Schlüssel, keine Orders, keine Stückzahlen.
 
   python journal.py stocks  ORDNER     Dip und Breakout aus ORDNER/dip/<Tag>.json → ORDNER/journal/stocks.json
   python journal.py options ORDNER     Optionsverkauf vor Quartalszahlen (DoltHub) → ORDNER/journal/options.json
@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-JOURNAL_VERSION = "1.0"
+JOURNAL_VERSION = "1.1"
 WAIT, MISS, OPEN, DONE = "Bekliyor", "Dolmadı", "Açık", "Kapandı"
 THIN = 0.0025                           # Tief weniger als 0,25 % unter dem Limit: am 30.12.2026 blieb TNGX so in Alpaca ungefüllt
 
@@ -129,6 +129,29 @@ def follow(kind, sig, df, live=None):
     return dict(out, res=pct((c[-1] / px - 1) * 100), chg=dstr(df.index[-1]))
 
 
+def placed(rows, slots=5):
+    """Nur die Dip-Signale, zu denen der Bot eine Order legt (Besitzer, 31.12.2026: "was er nicht kauft, soll nicht im Tagebuch stehen"):
+    höchstens slots Aktien zugleich, keine zweite Order in einer gehaltenen Aktie. Gerechnet wie alpaca_bot.run / buy_dip an einem Musterkonto
+    aus den Zeilen selbst, nie am echten Konto (öffentliches Repo)."""
+    out = []
+    for day in sorted({r["day"] for r in rows}):
+        new = sorted((r for r in rows if r["day"] == day), key=lambda r: r["rank"])
+        held = set()
+        for r in out:
+            rule = not r["why"].startswith(("Stop", "Hedef"))                 # Regel-Verkauf: am Abend davor schon bekannt, der Platz ist frei
+            gone = r["out_day"] and (r["out_day"] <= day or (rule and r["out_day"] == new[0]["next"]))
+            soon = not r["out_day"] and "sonraki açılışta satılıyor" in r["why"] and r["chg"] <= day
+            real = not (r["why"].startswith("Limite ucu ucuna") and r["day"] < "2026-12-30")       # TNGX am 30.12.: blieb ungefüllt
+            if r["in_day"] and r["in_day"] <= day and real and not gone and not soon:
+                held.add(r["sym"])
+        free = slots - len(held)
+        for r in new:
+            if free > 0 and r["sym"] not in held:
+                out.append(r)
+                free -= 1
+    return out
+
+
 def stocks(root, prices=None):
     """prices(symbols, first day) → {Symbol: DataFrame}; Vorgabe Yahoo (nicht dividendenbereinigt, wie im Lab)."""
     rows, watch, last = {"dip": [], "brk": []}, None, ""
@@ -151,9 +174,8 @@ def stocks(root, prices=None):
             for r in rs:
                 df = data.get(r["sym"])
                 r.update(follow(kind, r, df, live) if df is not None and len(df) else {"st": WAIT, "why": "Kurs yok", "chg": r["day"]})
-                if kind == "dip" and r["rank"] > 5:                           # DIP slots = 5: die Orders davor belegen alle Plätze
-                    r["why"] = (r["why"] + "; " if r["why"] else "") + "Hesap emir vermedi: en çok 5 hisse"
                 last = max(last, r["chg"])
+        rows["dip"] = placed(rows["dip"])
     path, made = os.path.join(root, "journal", "stocks.json"), now_txt()
     old = load(path)
     out = {"v": 1, "made": made, "day": last, "watch": watch, **{k: stamp(rs, old.get(k), ("day", "sym"), made) for k, rs in rows.items()}}

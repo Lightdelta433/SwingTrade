@@ -223,7 +223,8 @@ def order_counts(accs, say, api_of=None):
             st = str(o.get("status"))
             what = "bought" if st == "filled" else "partly bought" if p["bq"] > 0 else "waiting" if st in B.OPEN else \
                 "refused" if st == "rejected" else "not bought"
-            if p["bq"] > 0 and any("_M" in str(x.get("client_order_id")) and B.fnum(x.get("filled_qty")) for x in p["buys"]):
+            if p["bq"] > 0 and any(len(z := str(x.get("client_order_id")).split("_")) > 5 and z[5][:1] == "M" and
+                                   B.fnum(x.get("filled_qty")) for x in p["buys"]):
                 what += " (at the market price)"
             d = n.setdefault((p["sig"], p["kasse"]), {})
             d[what] = d.get(what, 0) + 1

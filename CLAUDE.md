@@ -787,6 +787,10 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
 - `alpaca_bot.public` writes `dip`, `brk` (level = base top) and `watch` (10 stocks closest below their level) into `dip/<day>.json` on `bot-signals`;
   the bot's own signals are unchanged. `.github/workflows/journal.yml` (after every users-bot run + 2 crons) → `journal/stocks.json`, `journal/options.json`
   there; `kraken_bot.py run` → `journal/crypto.json` on `bot-paper` (levels for today's close, trades since the start, one strong / weak row a day).
+- v1.1 (owner, 31 Dec 2026: "do not write down what the bot will not buy"): `placed()` keeps only dip signals the bot orders — at most 5 stocks at a time, no
+  second order in a held stock — computed on a model account from the rows themselves, never from the real account. Checked: 5 / 5 / 2 rows for 28 / 29 /
+  30 Dec = the bot's real order counts. The raw signals stay complete in `dip/<day>.json`. A row removed from the file must also be removed from the Sheet
+  (`edits` counts rows).
 - `follow()` uses the bots' stops and exits: 835 of 835 dip and 364 of 364 breakout lab trades give the same day and price.
 - Options: short call + put just outside the expected move, sold at the close before earnings, bought back at the close after (`OPT` = fixed rule, do not
   tune while it runs). DoltHub SQL API, ≈ 45 s per symbol; quotes of a day arrive the next day. VIX < 20 → row stays with `rule` false. Checked against the
