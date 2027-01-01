@@ -34,6 +34,8 @@ def fill_px(G, i, sg):
     """v3.1: Einstiegskurs in Kerze i + 1 — Eröffnung, oder bei einer Stop-Order (sg["trig"]) die Order bzw. bei einer Kurslücke die
     Eröffnung darüber. None = Order nicht erreicht. Die Order steht am Schluss von i fest."""
     px, t, lim = float(G.o[i + 1]), sg.get("trig"), sg.get("lim")
+    if lim is not None and not sg["long"]:       # v3.5: Verkaufs-Limit über dem Kurs (Short)
+        return px if px >= lim else (float(lim) if G.h[i + 1] > lim * (1 + 1e-4) else None)
     if lim is not None:                          # v3.3: Limit-Order — gefüllt nur, wenn der Kurs darunter handelt
         return px if px <= lim else (float(lim) if G.l[i + 1] < lim * (1 - 1e-4) else None)
     if t is None:
@@ -88,7 +90,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
 
     # ---- hedefler
     tmode = ex.get("target", "strategy")
-    frac1, full = PART1, None
+    frac1, full = float(sg.get("part1") or PART1), None        # v3.5: fib_pull verkauft die Hälfte
     if tmode == "none":
         tp1 = tp2 = None
     elif tmode == "r":
@@ -244,6 +246,8 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if full is not None and reach(full):
             parts.append((j, fill(full), qty, "Target", False, None))
             return parts, j, stop0, sd
+        if j == ei and key == "fib_pull" and sg.get("lim") is not None:      # v3.5: Hoch evtl. vor der Füllung → Ziel erst ab dem Folgetag
+            reach = (lambda lv: False)
         if tp1 is not None and not done1 and reach(tp1):
             q1 = qty * frac1
             parts.append((j, fill(tp1), q1, "TP1", False, None))
@@ -273,7 +277,7 @@ def simulate(G, i, sg, sd, tp1, tp2, ex, last=None, opp=None, trace=None):
         if be == "r" and not be_done and mfe_r >= float(ex.get("be_r", 1.0)):
             stop = better(stop, entry)
             be_done = True
-        if struct and key not in ("donchian2", "ichimoku", "cloud_bo") and done1 and a > 0:     # v2.8: Wolke führt den Rest selbst
+        if struct and key not in ("donchian2", "ichimoku", "cloud_bo", "fib_pull") and done1 and a > 0:     # v2.8: Wolke führt den Rest selbst
             stop = better(stop, (hh - TRAIL_K * a) if lng else (ll + TRAIL_K * a))
         if trail_on and not struct:
             lvl = None
@@ -475,6 +479,7 @@ def why_text(key, why, ex, P=None, long_=True):
                     else "Stop-loss (Kijun or cloud edge)"
             return {"donchian2": "Stop-loss (exit-channel low)", "ichimoku": "Stop-loss (Kijun)",
                     "dip_limit": f"Emergency stop {_g(P.get('stop_atr', 4))} × ATR below the entry",
+                    "fib_pull": "Stop-loss below the " + {"618": "61.8 % level", "786": "78.6 % level"}.get(str(P.get("stop", "618")), "low"),
                     "donch_atr": f"Stop-loss {_g(P.get('stop_k', 2))} × ATR({int(P.get('atr_n', 14))})",
                     "orb_retest": ("Stop-loss — other side of the opening range" if P.get("stop", "or") == "or"
                                    else f"Stop-loss {_g(P.get('stop_pct'))} % beyond the level")}.get(key, "Stop-loss")
@@ -503,6 +508,8 @@ def why_text(key, why, ex, P=None, long_=True):
         return f"Hold time {int(P.get('hold_min', 60))} min over — closed at the next candle's open"
     if why == "Cross" and key == "vp_macd":
         return "MACD crossed below the signal line — closed at the next open"
+    if why == "Bounce" and not long_:            # v3.5: fib_pull Short
+        return "Close below the previous day's low — closed at the next open"
     if why == "Cross" and key == "bb_open":
         return "Close beyond the exit band — closed at the next open"
     if why == "Cross" and key == "kama":

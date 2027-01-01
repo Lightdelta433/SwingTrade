@@ -79,6 +79,9 @@ def strat_params(key, sym, cfg_params):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama", "bb_open"):     # v1.8: Studien-Strategien (btlab/paper.py)
         from . import paper
         return paper.params(key, p)
+    if key == "fib_pull":             # v3.5: btlab/fib.py
+        from . import fib
+        return fib.params(p)
     if key in OWN:                    # v3.3: eigene Suche (btlab/own.py)
         from . import own
         return own.params(key, p)
@@ -122,6 +125,9 @@ def make(key, df, sym, P, direction="both", ctx=None, i_from=0):
     if key in ("vix_etn", "orb_retest", "vp_macd", "kama", "bb_open"):
         from . import paper
         return paper.PaperGen(df, key, P, direction, sym, ctx)
+    if key == "fib_pull":
+        from . import fib
+        return fib.Fib(df, P, direction, sym, ctx)
     if key in OWN:
         from . import own
         return own.make(key, df, sym, P, direction, ctx, i_from)

@@ -541,7 +541,17 @@ need (`grep -n`, `sed -n 'A,Bp'`) — never whole files.
   provisional daily candle) on a COPY of the plan (`r["plan0"]` = original). Bots, `ai_evaluate`, `swing_plan`,
   `confirm_15m` and Ichimoku / Pairs / Rotation stay unchanged — move a rule to the bots only when the owner asks.
 
-## Backtest Lab (`backtest_app.py` + `btlab/`, v3.4)
+## Backtest Lab (`backtest_app.py` + `btlab/`, v3.5)
+- v3.5 (owner's picture, 1 Jan 2027): lab strategy `fib_pull` (`btlab/fib.py`, `Fib`, NOT in `OWN`). `entry` = `confirm` (his rule: low in the 50–61.8 % zone, confirmation
+  candle, next open) or `limit` (changed version, default: limit at `level` 38.2 %, no candle, sale `bounce`). Limit mode works like `dip_limit`: `fib_ctx` ranks all
+  orders of an evening by 90-candle momentum, `overlap` + `own.take_orders` keep only orders with a free place (without this the result is ~8 points a year too high).
+  Short limits: `exits.fill_px`, `checks._entry_bad`. `sg["part1"]` = share sold at TP1. Targets never count on the day a limit fills.
+  Universe `crypto20` (`btlab/coins.py`, `CoinSource`, members = intervals per coin) from branch `btlab-coins` (`coins.npz` + `coins.json`, built by
+  `tools/make_coin_pack.py` from `btlab-crypto`; static, to 27 Dec 2026; tests: `BTLAB_COINS` = folder). Tab "Check 3 trades" = `check_tab` / `fib.check_trade` / `check_fig`.
+  Results (10 universes, > 50,000 variants): the picture rule never got above 14 %/yr anywhere, shorts lose; limit version only on coins, daily: 42 %/−29 % (Aug 2017–2026,
+  1,202 trades, WR 64 %, PF 1.63, no funding), research engine with funding 44 %/−25 % since June 2018; 1,728 neighbours all positive, median 28 %; chosen on
+  2018–22 only → 23 %/yr in 2023–26; fills only 1 % below the limit 25 %; Kraken prices 2023–26 40 %; 2025 only 3–6 %. With 2-%-risk sizing 0 of 300 runs with random days and the same
+  order distance came close. 4H: 22 %/−60 %. Stocks at most 17 % in any setting. Do not tune further on the same data; next step is a forward test.
 - v3.4 (owner's idea): lab strategy `bb_open` (`paper.PaperGen`): both Bollinger bands opening + close outside a band → that direction, exit on a close
   outside the opposite band (`exit` opp) or beyond the middle (`mid`), reason "Cross"; stop `stop_k` × ATR from the signal close. Same entries as the
   research script (134 of 135), look-ahead check passed.

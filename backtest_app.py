@@ -20,9 +20,9 @@ import streamlit.components.v1 as components
 
 # v1.4: Streamlit Cloud bir push'tan sonra yalnız bu dosyayı yeniden çalıştırır, btlab modülleri bellekte eski kalır.
 # Sürüm değiştiyse btlab'ı burada yeniden yükle — reboot gerekmez (reboot sunucudaki yerel kayıtları siler).
-_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.usmarket", "btlab.universe", "btlab.earnings",
+_BTLAB_MODS = ("btlab", "btlab.config", "btlab.data", "btlab.usmarket", "btlab.coins", "btlab.universe", "btlab.earnings",
                "btlab.exits", "btlab.metrics", "btlab.regime",
-               "btlab.store", "btlab.filters", "btlab.bases", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders", "btlab.own",
+               "btlab.store", "btlab.filters", "btlab.bases", "btlab.strategies", "btlab.paper", "btlab.public", "btlab.traders", "btlab.own", "btlab.fib",
                "btlab.checks", "btlab.sim",
                "btlab.chartdata", "btlab.cli")
 
@@ -56,6 +56,7 @@ from btlab import chartdata as CDT
 from btlab import config as C
 from btlab import data as D
 from btlab import earnings as ern
+from btlab import fib as fib_mod
 from btlab import own as own_mod
 from btlab import public as pub
 from btlab import sim
@@ -528,6 +529,8 @@ def form(ledger):
                            "a close outside the opposite band. Tested on BTC, ETH, SOL and XRP, daily candles (2023-2026: about 40 % a year, "
                            "largest drop 35 %, win rate 38 %; a few big trades make the profit). Set sizing to risk 2 %, at most 25 % per coin. "
                            "4-hour candles and commodities did not work.")
+            if c["strategy"] == "fib_pull":         # v3.5
+                st.caption(fib_mod.NOTE)
             if c["strategy"] in pub.NOTES:          # v1.9: öffentlich getestete Strategien
                 st.caption(pub.NOTES[c["strategy"]])
             if c["strategy"] in own_mod.NOTES:      # v3.3: eigene Suche
@@ -585,6 +588,11 @@ def form(ledger):
         if cfg["strategy"] == "dip_limit" and cfg["universe"] != "us_all":                                    # v3.3
             st.info("This strategy was built for the whole US market. Few large companies move enough — in an index universe expect far "
                     "fewer trades.")
+        if cfg["strategy"] == "fib_pull" and not C.is_crypto(cfg):                                            # v3.5
+            st.info("The limit version worked only on crypto. Set Universe to Top 20 coins.")
+        if cfg["universe"] == "crypto20":
+            st.caption("🪙 The 20 coins with the highest Binance spot volume of the last 30 days, chosen again for every day, delisted coins "
+                       "included. Prices come from a fixed file (August 2017 to 27 December 2026).")
         if cfg["strategy"] == "trend_duo" and not C.is_crypto(cfg):
             st.info("Tested only on crypto. Set Universe to Crypto majors, Bitcoin or a custom list such as BTC-USD, ETH-USD, SOL-USD.")
         if cfg["strategy"] == "cloud_bo" and cfg["params"].get("tf") == "4h1d" and not C.is_crypto(cfg):      # v2.7
@@ -804,6 +812,41 @@ def hold_tab(res):
 
 
 @st.cache_data(ttl=6 * 3600, max_entries=24, show_spinner=False)
+def _check_data(run_id, sym, _rec, version):
+    """Rohkurse eines Symbols für die Trade-Kontrolle (v3.5)."""
+    per = _rec["period"]
+    a = pd.Timestamp(per["start"]) - pd.Timedelta(days=sim.warm_days("fib_pull"))
+    if _rec["cfg"]["universe"] == "crypto20":
+        from btlab import coins
+        src = coins.CoinSource()
+    else:
+        src = get_source()
+    return src.load([sym], a, pd.Timestamp(per["end"]))[sym]
+
+
+def check_tab(rec, tr):
+    """v3.5: drei zufällige Trades mit Einstiegskerze, Fib-Niveaus, SL und TP, aus den Rohkursen neu gerechnet."""
+    st.caption("Three random trades of this run, recomputed from the raw prices: entry candle (yellow), wave (blue), Fib levels (gold), "
+               "stop-loss (red) and take-profit (green).")
+    t = tr[tr["taken"].fillna(True).astype(bool)] if "taken" in tr.columns else tr
+    if not len(t):
+        st.info("No trades in the development period.")
+        return
+    k = f"fibchk_{rec['run_id']}"
+    if st.button("🎲 Three other trades", key=k + "_b"):
+        ss[k] = ss.get(k, 0) + 1
+    P = fib_mod.params(rec["cfg"]["params"])
+    for n, (_, row) in enumerate(t.sample(min(3, len(t)), random_state=ss.get(k, 0)).iterrows()):
+        try:
+            z = fib_mod.check_trade(_check_data(rec["run_id"], row["ticker"], rec, BTLAB_VERSION), P, row)
+        except Exception as ex:
+            st.warning(f"{row['ticker']} {row['entry_date']}: could not be recomputed ({type(ex).__name__}: {ex}).")
+            continue
+        st.plotly_chart(fib_mod.check_fig(z), width="stretch", key=f"{k}_{ss.get(k, 0)}_{n}")
+        st.markdown("".join(badge(ok, txt) for txt, ok in z["tests"]), unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=6 * 3600, max_entries=24, show_spinner=False)
 def _chart_payload(run_id, sym, _rec, _trades, version):
     return CDT.build(_rec, sym, _trades, get_source(), get_intraday())
 
@@ -872,6 +915,10 @@ def model_note(c, ex):
              "nq_trend": "the rule sets the size itself, 100 % at most", "trend_duo": "each coin gets the same share, split between the "
              "two rules"}[c["strategy"]]
         return f"Returns: {w}. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %)."
+    if c["strategy"] == "fib_pull" and c["params"].get("entry", "limit") == "limit" and sz.get("model", "equal") == "equal" and \
+            ex.get("avg_gross") is not None:                                                             # v3.5
+        return (f"Returns: each position gets {100 / max(1, c['params'].get('slots', 8)):.1f} % of the account, never more orders than free "
+                f"places. On average {fmt(ex.get('avg_gross'), '{:.0f}')} % invested (max. {fmt(ex.get('max_gross'), '{:.0f}')} %).")
     if c["strategy"] == "cloud_bo" and sz.get("model", "equal") == "equal" and ex.get("avg_gross") is not None:      # v2.7
         p = c["params"]
         w = (f"a 1-day trade gets {p.get('size_1d', 70):g} % and a 4-hour trade {p.get('size_4h', 30):g} %" if p.get("tf") == "4h1d"
@@ -955,7 +1002,10 @@ def show_result(res):
         st.plotly_chart(equity_chart(eq, "Equity — development period"), width="stretch")
         st.plotly_chart(dd_chart(eq), width="stretch")
     tabs = st.tabs(["Trade chart", "Trade log · Long", "Trade log · Short", "Regime analysis", "Suggestions",
-                    "Hold-out test", "Run history"])
+                    "Hold-out test", "Run history"] + (["Check 3 trades"] if c["strategy"] == "fib_pull" else []))
+    if c["strategy"] == "fib_pull":                     # v3.5
+        with tabs[7]:
+            check_tab(rec, tr)
     with tabs[0]:
         chart_tab(rec, tr)
     for tab, side in ((tabs[1], "Long"), (tabs[2], "Short")):

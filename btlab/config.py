@@ -32,6 +32,7 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
     # v1.8 — aus den Studien des Besitzers (nur im Lab)
     # v3.3 — eigene Suche (btlab/own.py)
     "dip_limit": ("Strong-stock dip · limit orders", ("long",)),
+    "fib_pull": ("Fibonacci pullback (your picture)", ("long", "short")),     # v3.5
     "nq_trend": ("Nasdaq trend + dip (3× ETF)", ("long",)),
     "trend_duo": ("Ichimoku cloud + Donchian ATR in one account", ("long", "short")),
     "vix_etn": ("VIX ETN · eVRP + term structure (Zarattini 2025)", ("long", "short")),
@@ -50,13 +51,13 @@ STRATEGIES = {   # anahtar: (görünen ad, desteklenen yönler)
 TRADERS = ("qm_breakout", "qm_ep", "qm_bounce", "qm_parabolic", "qm_lostmo",
            "ml_pullback", "ml_bounce", "ml_parabolic", "ml_pullshort", "ml_fakeout")
 OWN = ("dip_limit", "nq_trend", "trend_duo")                 # v3.3
-STRAT_ORDER = TRADERS + OWN + ("bb_open", "donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
+STRAT_ORDER = TRADERS + OWN + ("fib_pull", "bb_open", "donchian2", "donch_atr", "crypto_trend", "ai", "flag", "ichimoku", "cloud_bo", "wavetrend", "divergence",
                "vix_etn", "orb_retest", "vp_macd", "kama",
                "rsi2", "double7", "ibs", "turn_month", "sector_trend", "ath_trend")
 # Pulse botundaki yönler; Poluri ve Cloud breakout: long + short
 STRAT_DIR = {"donchian2": "long", "donch_atr": "both", "ai": "long", "flag": "long", "ichimoku": "both",
              "wavetrend": "long", "divergence": "both", "crypto_trend": "long", "cloud_bo": "both",
-             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both", "bb_open": "both",
+             "vix_etn": "both", "orb_retest": "both", "vp_macd": "long", "kama": "both", "bb_open": "both", "fib_pull": "both",
              "rsi2": "long", "double7": "long", "ibs": "long", "turn_month": "long", "sector_trend": "long",
              "ath_trend": "long", "dip_limit": "long", "nq_trend": "long", "trend_duo": "both",
              "qm_breakout": "long", "qm_ep": "long", "qm_bounce": "long", "qm_parabolic": "short", "qm_lostmo": "short",
@@ -71,6 +72,7 @@ UNIVERSES = {
     "pulse175": "Pulse 175 (US large caps)",
     "btc": "Bitcoin",
     "crypto": "Crypto majors (BTC, ETH, SOL, XRP, BNB)",
+    "crypto20": "Top 20 coins (by volume, point in time)",        # v3.5
     "etf3": "Index ETFs (SPY, QQQ, DIA)",
     "qqq": "QQQ only",
     "sectors": "Sector ETFs (29 SPDR sectors and industries)",
@@ -388,6 +390,31 @@ PARAM_SPEC = {
            show=[("mode", ("revert",)), ("thr", ("dynamic",))]),
         _n("z_out", "Exit when z crosses back to", -2.0, 2.0, 0.05, 0.0, show=[("mode", ("revert",))],
            help="Long: first close with z ≥ this value; short: z ≤ −value. Exit at the next open."),
+    ],
+    # ---- v3.5: Fibonacci-Rücksetzer (Bild des Besitzers)
+    "fib_pull": [
+        *_sec("Wave",
+              _i("look", "Swing window (candles)", 5, 100, 1, 10,
+                 help="Swing high = highest high of this window, swing low = lowest low of the same number of candles before it."),
+              _n("imp", "Wave at least X × ATR", 1.0, 15.0, 0.5, 4.0),
+              _c("trend", "Trend", {"ema50": "Close above a rising EMA50", "ema200": "… and above the EMA200"}, "ema50", help="Mirrored for shorts."),
+              _c("struct", "Higher high and higher low than the wave before", ONOFF, "off"),
+              _c("confl", "EMA20 / 50 or an old high inside the 50–61.8 % zone", ONOFF, "off")),
+        *_sec("Entry",
+              _c("entry", "Entry", {"limit": "Limit order at a Fib level (changed version)", "confirm": "Confirmation candle in the 50–61.8 % zone (your picture)"},
+                 "limit", help="Ten universes tested: the confirmation candle never came near 25 % a year."),
+              _n("level", "Limit order at the … % level", 20.0, 80.0, 0.1, 38.2, show=[("entry", ("limit",))]),
+              _i("slots", "Places = max. positions and orders", 1, 30, 1, 8, show=[("entry", ("limit",))],
+                 help="Each position gets 100 % ÷ places. An order that is not filled still blocks its place for that day."),
+              _c("candle", "Confirmation candle", {"any": "Close above the previous high or reversal candle", "high": "Close above the previous high",
+                                                   "rev": "Reversal candle (engulfing / hammer)"}, "any", show=[("entry", ("confirm",))])),
+        *_sec("Stop and sale",
+              _c("stop", "Stop below", {"618": "the 61.8 % level", "786": "the 78.6 % level", "low": "the low of the pullback / wave"}, "618"),
+              _n("buf_atr", "Stop buffer (× ATR)", 0.0, 3.0, 0.05, 0.5),
+              _c("exit", "Sale", {"bounce": "Next open after the first close above the previous day's high",
+                                  "targets": "Half at the swing high, rest at the extension (your picture)"}, "bounce"),
+              _i("max_days", "At the latest after … candles (0 = no limit)", 0, 60, 1, 10, show=[("exit", ("bounce",))]),
+              _n("ext", "Extension for the rest (%)", 110.0, 300.0, 0.1, 161.8, show=[("exit", ("targets",))])),
     ],
     # ---- v3.4: Bollinger-Bänder öffnen sich (Idee des Besitzers)
     "bb_open": [
@@ -1044,7 +1071,7 @@ def field(grp, key, strategy=None):
 
 def is_crypto(cfg):
     u = cfg.get("universe")
-    if u in ("btc", "crypto"):
+    if u in ("btc", "crypto", "crypto20"):
         return True
     t = cfg.get("tickers") or []
     return u == "custom" and bool(t) and all(str(x).upper().endswith("-USD") for x in t)

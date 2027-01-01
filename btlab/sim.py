@@ -191,6 +191,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
                              "dip — they filter by price and dollar volume every day")
         from . import usmarket as um
         source = um.PackSource(lambda f, s: prog(0.02 * f, s))
+    if cfg["universe"] == "crypto20":                            # v3.5: Top 20 Coins je Tag, eigenes Kurspaket
+        from . import coins
+        source = coins.CoinSource()
     end = pd.Timestamp(source.last_date()).normalize()
     start = end - pd.DateOffset(years=int(cfg["years"]))
     prog(0.02, "Universe")
@@ -285,6 +288,15 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         ctx["dip"] = own.dip_ctx(data, have, members, stg.strat_params(key, "", cfg["params"]),
                                  lambda f: prog(0.30 + 0.10 * f, f"Evening ranking of {len(have)} stocks"))
         vx_tag = ctx["dip"]["tag"]
+    lim_orders = key == "dip_limit"
+    if key == "fib_pull":                # v3.5: Limit-Orders jedes Abends nach Momentum
+        from . import fib
+        Pf = stg.strat_params(key, "", cfg["params"])
+        if fib.is_limit(Pf):
+            lim_orders = True
+            ctx["fib"] = fib.fib_ctx(data, have, members, Pf, cfg["direction"],
+                                     lambda f: prog(0.30 + 0.10 * f, f"Evening ranking of {len(have)} symbols"))
+            vx_tag = ctx["fib"]["tag"]
     cal = pd.DatetimeIndex([]) if big else calendar({s_: data[s_] for s_ in have}, start, end)
     if not len(cal):
         cal = idx_df.index[(idx_df.index >= start) & (idx_df.index <= end)]
@@ -422,9 +434,9 @@ def run(cfg, source, store=None, parent=None, progress=None, source_tag="app", f
         raise RuntimeError(f"The rules could not be computed for {len(failed)} of {len(have)} symbols — {failed[0][:200]}")
     t_sig = time.time() - t_sig
     prog(0.82, "Equity curve and figures")
-    if key == "dip_limit":                                       # v3.3: nur Orders, die das Konto an dem Abend aufgeben konnte
+    if lim_orders:                                               # v3.3: nur Orders, die das Konto an dem Abend aufgeben konnte
         from . import own
-        ns_ = int(cfg["params"].get("slots", 5))
+        ns_ = int(cfg["params"].get("slots", 5))               # v3.5: auch fib_pull
         n_fill = sum(1 for t in trades if t["period"] == "dev")
         trades = own.take_orders([t for t in trades if t["period"] == "dev"], ns_) + \
             own.take_orders([t for t in trades if t["period"] == "holdout"], ns_)
@@ -652,7 +664,7 @@ def _sizing_run(cfg, key, have):
         out["_acct"] = max(100.0, float(p["size_1d"]) + float(p["size_4h"])) if p.get("tf") == "4h1d" else 100.0
     if key == "trend_duo":                       # v3.3: ein Slot je Coin, die Teilgrößen stehen im Trade
         out.update(_slots=max(1, len(have)), _acct=100.0)
-    if key == "dip_limit":
+    if key == "dip_limit" or (key == "fib_pull" and cfg["params"].get("entry", "limit") == "limit"):
         out["rank"] = "ord"
         if out.get("model") == "equal":
             out.update(model="pct", pos_pct=100.0 / max(1, int(cfg["params"].get("slots", 5))), max_gross=100.0)
@@ -710,7 +722,7 @@ def _when(ts, intr):
 
 def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab, crypto, market, sig=None, tfi=None):
     d = G.dates
-    seq = tfi is not None or G.key in ("cloud_bo", "nq_trend", "dip_limit")  # v2.7: auch mit Tageskerzen — Wechsel Long → Short am selben Open
+    seq = tfi is not None or G.key in ("cloud_bo", "nq_trend", "dip_limit", "fib_pull")  # v2.7: auch mit Tageskerzen — Wechsel Long → Short am selben Open
     intr = tfi is not None                       # v1.6: gün içi mumlar — metrikler için her şey güne çevrilir
     day = (lambda x: x.normalize()) if intr else (lambda x: x)
     lng = sg["long"]
@@ -781,7 +793,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
         else:
             xt = "intraday"
         et = "intraday (stop order)" if trig is not None and entry <= trig else "00:00 UTC (open)" if crypto else "09:30 (open)"
-        if lim is not None and entry >= lim - 1e-12:             # v3.3
+        if lim is not None and (entry >= lim - 1e-12 if lng else entry <= lim + 1e-12):      # v3.3
             et = "intraday (limit order)"
     hi = float(np.nanmax(G.h[ei:xi + 1]))
     lo = float(np.nanmin(G.l[ei:xi + 1]))
@@ -797,7 +809,7 @@ def _trade(cfg, G, sym, i, sg, parts, xi, stop0, sd, ms, above, gap_atr, xp_lab,
     else:
         mom, rv = _rank_inputs(G, i, lng)
     xe_ = d[xi]                                  # v3.3: ein Verkauf zur Eröffnung macht das Geld am selben Tag frei, ein Stop nicht
-    if G.key in ("nq_trend", "dip_limit") and last[3] not in ext.RESUME:
+    if G.key in ("nq_trend", "dip_limit", "fib_pull") and last[3] not in ext.RESUME:
         xe_ = d[xi] + pd.Timedelta(hours=12)
     try:
         atr_i = float(G.atr_at(i))

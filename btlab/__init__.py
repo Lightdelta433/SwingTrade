@@ -9,6 +9,8 @@ Modüller
   public      v1.9: öffentlich getestete Strategien (RSI(2), Double 7, IBS, Monatswechsel, Sektor-Trend, Allzeithoch)
   traders     v2.0: Qullamaggie- und Martin-Luk-Strategien aus den Video-Notizen, mit Scan am Vorabend
   own         v3.3: eigene Suche — Dips in starken Aktien mit Limit-Orders, Nasdaq-Trend + Dip, Wolke + Donchian in einem Konto
+  fib         v3.5: Fibonacci-Rücksetzer (Bild des Besitzers) + Kontrolle zufälliger Trades
+  coins       v3.5: Universum Top 20 Coins je Tag (Kurspaket, Branch btlab-coins)
   earnings    v2.1: Bilanztermine (SEC 8-K Punkt 2.02, Ersatz Yahoo) für "nicht über die Zahlen halten"
   exits       çıkış motoru (strateji varsayılanı + stop / hedef / trailing / süre değişiklikleri)
   filters     piyasa rejimi (yalnız geçmiş veriyle) ve giriş filtreleri
@@ -19,4 +21,4 @@ Modüller
   store       kayıt (yerel klasör veya özel GitHub deposu [pulse_store]), ledger.csv, LAB_NOTES.md
   cli         Claude için komut satırı (python -m btlab.cli …)
 """
-BTLAB_VERSION = "3.4"
+BTLAB_VERSION = "3.5"

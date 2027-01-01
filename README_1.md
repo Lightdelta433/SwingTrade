@@ -1,4 +1,19 @@
-# Pulse — Market Dashboard (Streamlit) · v5.79 · Backtest Lab v3.4
+# Pulse — Market Dashboard (Streamlit) · v5.79 · Backtest Lab v3.5
+
+## Neu: Backtest Lab v3.5 (Deutsch) — Fibonacci-Rücksetzer und Universum „Top 20 coins“
+
+- **Strategie „Fibonacci pullback (your picture)“** (`btlab/fib.py`), long und short, zwei Einstiege: Bestätigungskerze in der Zone 50–61,8 % (Regel aus dem Bild)
+  oder Limit-Order auf einem Fib-Niveau (geänderte Fassung, Standard 38,2 %, Verkauf nach dem ersten Schluss über dem Vortageshoch).
+- **Ergebnis der Regel aus dem Bild:** in zehn Universen (S&P 500, 100 meistgehandelte, stärkste 10 %, alle US-Aktien, ETFs, Futures, Krypto 1D und 4H) bestenfalls
+  14 % im Jahr, mit einer festen Einstellung fast überall Verlust; vor allem die Shorts verlieren.
+- **Geänderte Fassung, Top 20 Coins, Tageskerzen, 8 Plätze:** Aug. 2017 bis Dez. 2026 42 % im Jahr, größter Rückgang −29 %, 1.202 Trades, Trefferquote 64 %, Profit Factor 1,63
+  (ohne Funding). Jahre ab 2018: −7 / 21 / 89 / 157 / 27 / 66 / 71 / 6 / 24.
+- **Prüfungen:** 1.182 von 1.202 Trades gleich einem zweiten, getrennt geschriebenen Motor; kein Blick in die Zukunft; alle 1.728 Nachbar-Einstellungen über den ganzen
+  Zeitraum positiv (Mitte 28 %); nur auf 2018–2022 ausgewählt, danach 23 % im Jahr; Limit 1 % durchhandelt nötig: 25 %; Kraken-Kurse 2023–2026: 40 %.
+- **Vorsicht:** nach mehr als 50.000 getesteten Varianten gefunden, 2025 kaum Gewinn. Auf Aktien schaffte die Limit-Fassung höchstens 17 %.
+- **Universum „Top 20 coins“** (`btlab/coins.py`): die 20 umsatzstärksten Coins für jeden Tag neu, auch gestrichene. Feste Kursdatei auf dem Branch `btlab-coins`
+  (Stand 27.12.2026), neu bauen mit `tools/make_coin_pack.py`.
+- **Neuer Reiter „Check 3 trades“:** drei zufällige Trades mit Einstiegskerze, Welle, Fib-Niveaus, SL und TP, aus den Rohkursen neu gerechnet.
 
 ## Neu in v5.79 (Deutsch) — Dip: berührtes Limit zum Marktpreis kaufen
 

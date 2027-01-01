@@ -98,6 +98,8 @@ def lookahead_market(build, idx_df, n_cut=3):
 
 def _entry_bad(t, o, h, lo=None):
     """Einstieg = Eröffnung; bei einer Stop-Order (v3.1) die Order selbst oder die höhere Eröffnung, und nur wenn das Hoch sie erreicht."""
+    if t.get("_lim") is not None and t.get("side") == "Short":     # v3.5
+        return abs(max(o, t["_lim"]) - t["entry_price"]) > 1e-6 * max(1.0, o) or h < t["_lim"]
     if t.get("_lim") is not None:                # v3.3: Limit-Order oder die tiefere Eröffnung
         return abs(min(o, t["_lim"]) - t["entry_price"]) > 1e-6 * max(1.0, o) or (lo is not None and lo > t["_lim"])
     g = t.get("_trig")

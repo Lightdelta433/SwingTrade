@@ -154,7 +154,7 @@ def _indicators(key, G, P, W, fl, day=None):
         a = _indicators("cloud_bo", G["Cloud"], G["Cloud"].P, W, fl)
         b = _indicators("donch_atr", G["Donchian"], G["Donchian"].P, W, dict(fl, stock_trend="off", atr_regime="off"))
         return a[0] + [x for x in b[0] if x["id"] != "sma200"], a[1] + b[1], a[2] + b[2]
-    if key in ("dip_limit", "nq_trend"):
+    if key in ("dip_limit", "nq_trend", "fib_pull"):
         for id_, nm, arr, col in G.chart_lines():
             line(id_, nm, arr, col, 1.5)
     if key == "dip_limit":
@@ -371,6 +371,17 @@ def _shapes(key, G, P, i, W, tid):
                             "p2": float(G.h[g["p"]]), "color": COL["sky"], "width": 2})
                 out.append({"pane": "price", "type": "box", "i1": W.li(g["p"]), "i2": W.li(g["e"]), "lo": g["base_lo"],
                             "hi": g["base_hi"], "color": COL["sky"], "fill": "rgba(79,195,247,0.10)"})
+        elif key == "fib_pull":                             # v3.5: Welle und Fib-Niveaus bis zum Einstieg
+            sg = G.at(i)
+            if sg:
+                f = sg["fib"]
+                a, z = W.li(max(f["iL"], W.i0)), W.li(min(i + 4, G.n - 1))
+                out.append({"pane": "price", "type": "line", "i1": a, "p1": f["L"], "i2": W.li(max(f["iH"], W.i0)), "p2": f["H"],
+                            "color": COL["sky"], "width": 2})
+                for q in (0.0, 0.382, 0.5, 0.618, 0.786):
+                    y = f["H"] - q * (f["H"] - f["L"])
+                    out.append({"pane": "price", "type": "line", "i1": a, "p1": y, "i2": z, "p2": y, "color": COL["amber"], "width": 1,
+                                "dash": [4, 4], "nodot": True})
         elif key in stg.TRADERS:
             b = G.chart_base(i)
             if b:
@@ -420,6 +431,9 @@ def build(rec, sym, trades, source, intraday=None):
     if cfg["universe"] == "us_all":                    # v2.2: gleiche Kurse wie im Lauf
         from . import usmarket as um
         source = um.PackSource()
+    if cfg["universe"] == "crypto20":                  # v3.5
+        from . import coins
+        source = coins.CoinSource()
     extra = [idx_sym] + ([] if crypto else ["^VIX", "SPY"]) + (["QQQ"] if key == "ai" or key in stg.TRADERS else []) + \
         (["^VIX3M"] if (fl["vix_term"] != "off" or key == "vix_etn") and not crypto else [])
     if key == "nq_trend":
@@ -466,6 +480,11 @@ def build(rec, sym, trades, source, intraday=None):
         tq = trades[trades["ticker"] == sym]
         dy_ = (lambda x: int(pd.Timestamp(str(x)).to_datetime64().astype("datetime64[D]").astype("int64")))
         ctx["dip"] = {"ord": {sym: {dy_(a): (int(str(b).rsplit(" ", 1)[-1]), ()) for a, b in zip(tq["signal_date"], tq["setup"])}}}
+        ctx_tag += "chart-" + str(rec.get("run_id", ""))
+    if key == "fib_pull" and str(P.get("entry", "limit")) == "limit":      # v3.5: wie dip_limit
+        tq = trades[trades["ticker"] == sym]
+        dy_ = (lambda x: int(pd.Timestamp(str(x)).to_datetime64().astype("datetime64[D]").astype("int64")))
+        ctx["fib"] = {"ord": {sym: {dy_(a): (int(str(b).rsplit(" ", 1)[-1]), ()) for a, b in zip(tq["signal_date"], tq["setup"])}}}
         ctx_tag += "chart-" + str(rec.get("run_id", ""))
     if key in stg.TRADERS:                  # v2.0: Rang-Schwellen des Laufs, Tageskerzen für Scan und Setup
         from . import traders

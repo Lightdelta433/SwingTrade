@@ -27,7 +27,7 @@ SECTORS = tuple("XLB,XLE,XLF,XLI,XLK,XLP,XLU,XLV,XLY,XLRE,XLC,XBI,KBE,KRE,KCE,KI
                 "XHS,XSW,XTN,XTL".split(","))
 CRYPTO = ("BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "BNB-USD")
 INDEX_FOR = {"sp500": "SPY", "us_all": "SPY", "ndx100": "QQQ", "r2000": "IWM", "pulse175": "SPY", "btc": "BTC-USD",
-             "crypto": "BTC-USD", "custom": "SPY", "etf3": "SPY", "qqq": "QQQ", "sectors": "SPY"}
+             "crypto": "BTC-USD", "custom": "SPY", "etf3": "SPY", "qqq": "QQQ", "sectors": "SPY", "crypto20": "BTC-USD"}
 WIKI = {
     "sp500": ("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies",
               "https://en.wikipedia.org/wiki/Historical_components_of_the_S%26P_500"),
@@ -187,6 +187,15 @@ def resolve(key, start, end, tickers=None, fetch=True):
                                   "today's index lists. But stocks that are no longer listed today (bankrupt, taken over) are "
                                   f"missing at Yahoo{f' — among them {lost} former index members' if lost else ''}: results "
                                   "look better than reality, most of all for small stocks."))
+        return _done(info)
+    if key == "crypto20":                  # v3.5: Top 20 Coins je Tag (btlab/coins.py)
+        from . import coins
+        mem, m = coins.members(), coins.pack()["meta"]
+        tick = sorted(t for t, iv in mem.items() if any(a <= en_ and b > st for a, b in iv))
+        info.update(tickers=tick, members=mem, pit=True, asof=m["asof"],
+                    source=f"Binance spot, the 20 coins with the highest 30-day volume on each day (prices to {m['asof']})",
+                    survivorship=("Coins that were delisted later are included. Not every coin can be shorted or even bought at every broker, "
+                                  "so check the list of your own platform."))
         return _done(info)
     if key in WIKI:
         try:
